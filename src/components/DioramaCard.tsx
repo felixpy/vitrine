@@ -1,5 +1,6 @@
 import { copyTextToClipboard } from '@app/clipboard';
 import { withBaseUrl } from '@app/paths';
+import { preloadSceneChunk } from '@app/scene-registry';
 import type { RegisteredScene } from '@app/scene-types';
 import { Button } from '@ui-sdk/react/button';
 import { ArrowUpRight, Check, Copy, Play } from 'lucide-react';
@@ -13,6 +14,31 @@ interface DioramaCardProps {
   readonly onToggleTag?: (tag: string) => void;
 }
 
+const prefetchedAssetUrls = new Set<string>();
+
+function lowPriorityPrefetch(url: string): void {
+  if (typeof window === 'undefined' || prefetchedAssetUrls.has(url)) return;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (conn?.saveData) return;
+  prefetchedAssetUrls.add(url);
+  void fetch(url, {
+    mode: 'cors',
+    credentials: 'omit',
+    priority: 'low',
+  } as RequestInit).catch(() => {
+    prefetchedAssetUrls.delete(url);
+  });
+}
+
+function warmSceneResources(sceneId: string, engine: RegisteredScene['meta']['engine']): void {
+  preloadSceneChunk(sceneId);
+  if (engine === 'three') {
+    lowPriorityPrefetch(withBaseUrl('/draco/draco_wasm_wrapper.js'));
+    lowPriorityPrefetch(withBaseUrl('/draco/draco_decoder.wasm'));
+    lowPriorityPrefetch(withBaseUrl(`/assets/${sceneId}/scene.glb`));
+  }
+}
+
 export function DioramaCard({ entry, index, selectedTags, onToggleTag }: DioramaCardProps) {
   const { meta, route } = entry;
   const posterUrl = meta.previewPoster ? withBaseUrl(meta.previewPoster) : undefined;
@@ -22,6 +48,7 @@ export function DioramaCard({ entry, index, selectedTags, onToggleTag }: Diorama
   const progressBarRef = useRef<HTMLDivElement | null>(null);
   const resetTimerRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const prefetchTimerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const isHoveredRef = useRef(false);
   const isFocusedRef = useRef(false);
@@ -111,25 +138,44 @@ export function DioramaCard({ entry, index, selectedTags, onToggleTag }: Diorama
     }
   }, [meta.previewVideo, startProgressLoop, stopProgressLoop]);
 
+  const schedulePrefetch = useCallback(() => {
+    if (prefetchTimerRef.current !== null) return;
+    prefetchTimerRef.current = window.setTimeout(() => {
+      prefetchTimerRef.current = null;
+      warmSceneResources(meta.id, meta.engine);
+    }, 140);
+  }, [meta.engine, meta.id]);
+
+  const cancelPrefetch = useCallback(() => {
+    if (prefetchTimerRef.current !== null) {
+      window.clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
+    }
+  }, []);
+
   const handleMouseEnter = useCallback(() => {
     isHoveredRef.current = true;
     syncPlayback();
-  }, [syncPlayback]);
+    schedulePrefetch();
+  }, [schedulePrefetch, syncPlayback]);
 
   const handleMouseLeave = useCallback(() => {
     isHoveredRef.current = false;
     syncPlayback();
-  }, [syncPlayback]);
+    cancelPrefetch();
+  }, [cancelPrefetch, syncPlayback]);
 
   const handleFocus = useCallback(() => {
     isFocusedRef.current = true;
     syncPlayback();
-  }, [syncPlayback]);
+    schedulePrefetch();
+  }, [schedulePrefetch, syncPlayback]);
 
   const handleBlur = useCallback(() => {
     isFocusedRef.current = false;
     syncPlayback();
-  }, [syncPlayback]);
+    cancelPrefetch();
+  }, [cancelPrefetch, syncPlayback]);
 
   const handleCopyPrompt = useCallback(async () => {
     if (!meta.prompt) return;
@@ -178,6 +224,9 @@ export function DioramaCard({ entry, index, selectedTags, onToggleTag }: Diorama
       }
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
+      }
+      if (prefetchTimerRef.current !== null) {
+        window.clearTimeout(prefetchTimerRef.current);
       }
     };
   }, [stopProgressLoop]);

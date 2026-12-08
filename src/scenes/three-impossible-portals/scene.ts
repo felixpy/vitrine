@@ -5,6 +5,8 @@ import {
   loadCompressedGLB,
   loadPBRTextureSet,
   type PBRTextureSet,
+  precompileSceneAsync,
+  yieldToMain,
 } from '@engine/three/assetLoader';
 import {
   createAtmosphericBackdropNode,
@@ -162,47 +164,16 @@ export async function createThreeImpossiblePortalsScene(
     return item;
   };
 
-  // Directional nocturnal & autumn sky PMREM environments (vastly richer than flat RoomEnvironment!)
-  const stationEnvMap = createProceduralSkyPMREM(renderer, bag, {
-    preset: 'nocturnal',
-    zenithColor: '#0c1626',
-    horizonColor: '#1b2b42',
-    nadirColor: '#05080f',
-    keyColor: '#98c2f4',
-    keyDirection: [-0.55, 0.72, 0.45],
-    keyIntensity: 5.4,
-    warmBounceColor: '#ffab54',
-    warmBounceDirection: [0.58, 0.16, 0.48],
-    warmBounceIntensity: 3.4,
-    rimColor: '#6ca0e8',
-    rimDirection: [0.52, 0.45, -0.72],
-    rimIntensity: 3.1,
-  });
-  const kyotoEnvMap = createProceduralSkyPMREM(renderer, bag, {
-    preset: 'autumn',
-    keyDirection: [0.58, 0.68, -0.32],
-  });
-
-  // Rich midnight rainy slate-blue radial studio backdrop cleanly silhouetting dark steel canopy, rails & 220 dangling roots!
-  stationScene.background = new THREE.Color('#152030');
-  stationScene.backgroundNode = createAtmosphericBackdropNode('#202f42', '#0f1722', {
-    center: [0.5, 0.47],
-    radius: 0.96,
-    exponent: 1.12,
-  });
-  stationScene.environment = stationEnvMap;
-  stationScene.environmentIntensity = 0.36;
-
   // =========================================================================
-  // 1. Load Draco-Compressed Blender 5.3 Studio GLB + 5× 512px WebP PBR Sets
+  // 1. Load Draco-Compressed Blender 5.3 Studio GLB + WebP PBR Sets (start fetch IMMEDIATELY!)
   // =========================================================================
   viewportControls.setLoadingProgress(0.06);
   let glbProgress = 0;
   let texDone = 0;
   const totalTexSets = 5;
   const updateLoadRatio = () => {
-    const ratio = 0.06 + glbProgress * 0.64 + (texDone / totalTexSets) * 0.26;
-    viewportControls.setLoadingProgress(Math.min(0.96, ratio));
+    const ratio = 0.06 + glbProgress * 0.4 + (texDone / totalTexSets) * 0.2;
+    viewportControls.setLoadingProgress(Math.min(0.68, ratio));
   };
 
   const bindArmUv0 = (pbr: PBRTextureSet): PBRTextureSet => {
@@ -213,17 +184,7 @@ export async function createThreeImpossiblePortalsScene(
   };
 
   const assetBase = '/assets/three-impossible-portals';
-  const [
-    loadedGlb,
-    concretePBR,
-    cedarPBR,
-    soilPBR,
-    ballastPBR,
-    bronzePBR,
-    fernPBR,
-    mapleSprayPBR,
-    cedarBoughPBR,
-  ] = await Promise.all([
+  const assetsPromise = Promise.all([
     loadCompressedGLB(`${assetBase}/scene.glb`, bag, (ratio) => {
       glbProgress = ratio;
       updateLoadRatio();
@@ -276,6 +237,54 @@ export async function createThreeImpossiblePortalsScene(
     }),
   ]);
 
+  // Directional nocturnal & autumn sky PMREM environments generated while assets stream in parallel
+  const stationEnvMap = createProceduralSkyPMREM(renderer, bag, {
+    preset: 'nocturnal',
+    zenithColor: '#0c1626',
+    horizonColor: '#1b2b42',
+    nadirColor: '#05080f',
+    keyColor: '#98c2f4',
+    keyDirection: [-0.55, 0.72, 0.45],
+    keyIntensity: 5.4,
+    warmBounceColor: '#ffab54',
+    warmBounceDirection: [0.58, 0.16, 0.48],
+    warmBounceIntensity: 3.4,
+    rimColor: '#6ca0e8',
+    rimDirection: [0.52, 0.45, -0.72],
+    rimIntensity: 3.1,
+  });
+  const kyotoEnvMap = createProceduralSkyPMREM(renderer, bag, {
+    preset: 'autumn',
+    keyDirection: [0.58, 0.68, -0.32],
+  });
+
+  // Rich midnight rainy slate-blue radial studio backdrop cleanly silhouetting dark steel canopy, rails & 220 dangling roots!
+  stationScene.background = new THREE.Color('#152030');
+  stationScene.backgroundNode = createAtmosphericBackdropNode('#202f42', '#0f1722', {
+    center: [0.5, 0.47],
+    radius: 0.96,
+    exponent: 1.12,
+  });
+  stationScene.environment = stationEnvMap;
+  stationScene.environmentIntensity = 0.36;
+
+  const [
+    loadedGlb,
+    concretePBR,
+    cedarPBR,
+    soilPBR,
+    ballastPBR,
+    bronzePBR,
+    fernPBR,
+    mapleSprayPBR,
+    cedarBoughPBR,
+  ] = await assetsPromise;
+
+  if (!bag.isDisposed) {
+    viewportControls.setLoadingProgress(0.72);
+    await yieldToMain();
+  }
+
   const requireGlbGeometry = (nodeName: string): THREE.BufferGeometry => {
     const node = loadedGlb.getNode<THREE.Mesh>(nodeName);
     if (!node || !node.geometry) {
@@ -324,15 +333,21 @@ export async function createThreeImpossiblePortalsScene(
 
   // =========================================================================
   // 2. Dual Off-Axis HDR Portal RenderTargets + TSL Portal Materials
+  //    Capped at 1280px long-edge (preserving exact viewport aspect ratio) because the
+  //    doorway occupies <25% of the viewport — razor-sharp at >2x supersampling while
+  //    cutting ~85% offscreen portal fillrate on 4K displays!
   // =========================================================================
-  const initRtW = Math.max(
-    256,
-    Math.round(canvas.clientWidth * Math.min(window.devicePixelRatio, 2) * 0.85),
-  );
-  const initRtH = Math.max(
-    256,
-    Math.round(canvas.clientHeight * Math.min(window.devicePixelRatio, 2) * 0.85),
-  );
+  const computePortalRtSize = (w: number, h: number, dpr: number): [number, number] => {
+    const rawW = Math.max(256, Math.round(w * dpr * 0.72));
+    const rawH = Math.max(256, Math.round(h * dpr * 0.72));
+    const maxLongEdge = 1280;
+    const longest = Math.max(rawW, rawH);
+    if (longest <= maxLongEdge) return [rawW, rawH];
+    const scale = maxLongEdge / longest;
+    return [Math.max(256, Math.round(rawW * scale)), Math.max(256, Math.round(rawH * scale))];
+  };
+  const initSize = ctx.getSize();
+  const [initRtW, initRtH] = computePortalRtSize(initSize.width, initSize.height, initSize.dpr);
   const rtOpts = {
     type: THREE.HalfFloatType,
     samples: 0,
@@ -1025,7 +1040,7 @@ export async function createThreeImpossiblePortalsScene(
   // 4b. True 1:1 Real-Time `TSL reflector()` Wet Mirror Puddles & Full Exposed Rain Sheen
   //     with Dense 3-Layer Cellular Raindrop Ripples!
   // =========================================================================
-  const puddleReflection = reflector({ resolutionScale: 0.72, bounces: false });
+  const puddleReflection = reflector({ resolutionScale: 0.48, bounces: false });
   disposables.push(() => puddleReflection.dispose());
 
   // Spans the full concrete platform surface (`X: [-3.41, 6.26]`, `Z: [-4.68, 4.68]`) with zero clipped rectangle edges!
@@ -2733,7 +2748,7 @@ export async function createThreeImpossiblePortalsScene(
   splashSprites.renderOrder = 10;
   stationScene.add(splashSprites);
 
-  void renderer.computeAsync(computeRainInit).catch(() => {
+  await renderer.computeAsync(computeRainInit).catch(() => {
     renderer.compute(computeRainInit);
   });
 
@@ -3013,9 +3028,18 @@ export async function createThreeImpossiblePortalsScene(
   ]);
   disposables.push(unregisterLayers);
 
-  // Clear loading progress once studio GLB + WebP PBR assets are mounted
-  viewportControls.setLoadingProgress(1);
-  viewportControls.setLoadingProgress(null);
+  // Asynchronously precompile station + visible portal WGSL pipelines in parallel before dismissing loader
+  if (!bag.isDisposed) {
+    viewportControls.setLoadingProgress(0.86);
+    await Promise.all([
+      precompileSceneAsync(renderer, stationScene, camera, bag),
+      precompileSceneAsync(renderer, tokyoRealm.scene, portalCam, bag),
+    ]);
+  }
+  if (!bag.isDisposed) {
+    viewportControls.setLoadingProgress(1);
+    viewportControls.setLoadingProgress(null);
+  }
 
   // =========================================================================
   // 10. Frame Update & Render Controller
@@ -3028,8 +3052,7 @@ export async function createThreeImpossiblePortalsScene(
     },
 
     resize(width: number, height: number, dpr: number) {
-      const rtW = Math.max(256, Math.round(width * dpr * 0.85));
-      const rtH = Math.max(256, Math.round(height * dpr * 0.85));
+      const [rtW, rtH] = computePortalRtSize(width, height, dpr);
       rtTokyo.setSize(rtW, rtH);
       rtKyoto.setSize(rtW, rtH);
       rtReturnTokyo.setSize(rtW, rtH);

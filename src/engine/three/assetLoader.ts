@@ -58,6 +58,88 @@ export interface PBRTextureSet {
 
 const DEFAULT_DRACO_PATH = '/draco/';
 
+let sharedDracoLoader: DRACOLoader | null = null;
+const prefetchedUrls = new Set<string>();
+
+/**
+ * Returns a persistent module-level `DRACOLoader` worker pool so Draco WASM and decoder
+ * workers are initialized once per browser session rather than torn down & re-spawned on
+ * every scene mount.
+ */
+function getSharedDracoLoader(): DRACOLoader {
+  if (!sharedDracoLoader) {
+    const loader = new DRACOLoader();
+    loader.setDecoderPath(withBaseUrl(DEFAULT_DRACO_PATH));
+    const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
+    loader.setWorkerLimit(Math.max(2, Math.min(4, Math.floor(cores / 2))));
+    sharedDracoLoader = loader;
+  }
+  return sharedDracoLoader;
+}
+
+/**
+ * Warms the shared Draco WASM decoder + worker pool ahead of scene entry (idempotent).
+ */
+export function preloadDracoDecoder(): void {
+  if (typeof window === 'undefined') return;
+  getSharedDracoLoader().preload();
+}
+
+/**
+ * Low-priority background prefetch for a scene's primary GLB + Draco decoder into the
+ * browser HTTP cache (called on gallery card hover/focus for near-instant scene entry).
+ */
+export function prefetchSceneAssets(sceneId: string): void {
+  if (typeof window === 'undefined' || !sceneId) return;
+  preloadDracoDecoder();
+  const glbUrl = withBaseUrl(`/assets/${sceneId}/scene.glb`);
+  if (prefetchedUrls.has(glbUrl)) return;
+  prefetchedUrls.add(glbUrl);
+  void fetch(glbUrl, {
+    mode: 'cors',
+    credentials: 'omit',
+    priority: 'low',
+  } as RequestInit).catch(() => {
+    prefetchedUrls.delete(glbUrl);
+  });
+}
+
+/**
+ * Yields one animation frame to the browser so loading progress bars, CSS transitions,
+ * and input remain fluid between heavy scene assembly steps.
+ */
+export function yieldToMain(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => resolve());
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
+}
+
+/**
+ * Asynchronously precompiles WGSL/GLSL render pipelines via `renderer.compileAsync()`
+ * before clearing the loading overlay, preventing the multi-second main-thread freeze
+ * that otherwise occurs on the first `render()` call.
+ */
+export async function precompileSceneAsync(
+  renderer: THREE.WebGPURenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  disposables?: DisposableBag,
+): Promise<void> {
+  if (disposables?.isDisposed) return;
+  await yieldToMain();
+  if (disposables?.isDisposed) return;
+  try {
+    await renderer.compileAsync(scene, camera);
+  } catch (error) {
+    // Graceful fallback: first live render will still compile any remaining pipelines.
+    console.warn('[assetLoader] compileAsync fallback:', error);
+  }
+}
+
 /**
  * Loads a Draco- and/or Meshopt-compressed `.glb` model 100% offline (local `/draco/`
  * decoders + bundled `MeshoptDecoder`) and automatically registers all geometries,
@@ -69,61 +151,48 @@ export async function loadCompressedGLB(
   onProgress?: (ratio: number) => void,
 ): Promise<LoadedGLB> {
   const loader = new GLTFLoader();
-  const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath(withBaseUrl(DEFAULT_DRACO_PATH));
-  loader.setDRACOLoader(dracoLoader);
+  loader.setCrossOrigin('anonymous');
+  loader.setDRACOLoader(getSharedDracoLoader());
   loader.setMeshoptDecoder(MeshoptDecoder);
 
-  let dracoDisposed = false;
-  const disposeDraco = () => {
-    if (dracoDisposed) return;
-    dracoDisposed = true;
-    dracoLoader.dispose();
-  };
-  disposables.add(disposeDraco);
+  const gltf = await new Promise<GLTF>((resolve, reject) => {
+    loader.load(
+      withBaseUrl(url),
+      (result) => resolve(result),
+      (event) => {
+        if (onProgress && event.lengthComputable && event.total > 0) {
+          onProgress(Math.min(1, Math.max(0, event.loaded / event.total)));
+        }
+      },
+      (error) => reject(error),
+    );
+  });
 
-  try {
-    const gltf = await new Promise<GLTF>((resolve, reject) => {
-      loader.load(
-        withBaseUrl(url),
-        (result) => resolve(result),
-        (event) => {
-          if (onProgress && event.lengthComputable && event.total > 0) {
-            onProgress(Math.min(1, Math.max(0, event.loaded / event.total)));
-          }
-        },
-        (error) => reject(error),
-      );
-    });
-
-    if (disposables.isDisposed) {
+  if (disposables.isDisposed) {
+    disposeObject3D(gltf.scene);
+  } else {
+    disposables.add(() => {
       disposeObject3D(gltf.scene);
-    } else {
-      disposables.add(() => {
-        disposeObject3D(gltf.scene);
-      });
-    }
-
-    const byName = new Map<string, THREE.Object3D>();
-    gltf.scene.traverse((obj) => {
-      if (obj.name) {
-        byName.set(obj.name, obj);
-      }
     });
-
-    onProgress?.(1);
-
-    return {
-      scene: gltf.scene,
-      animations: gltf.animations,
-      gltf,
-      byName,
-      getNode: <T extends THREE.Object3D = THREE.Object3D>(name: string) =>
-        byName.get(name) as T | undefined,
-    };
-  } finally {
-    disposeDraco();
   }
+
+  const byName = new Map<string, THREE.Object3D>();
+  gltf.scene.traverse((obj) => {
+    if (obj.name) {
+      byName.set(obj.name, obj);
+    }
+  });
+
+  onProgress?.(1);
+
+  return {
+    scene: gltf.scene,
+    animations: gltf.animations,
+    gltf,
+    byName,
+    getNode: <T extends THREE.Object3D = THREE.Object3D>(name: string) =>
+      byName.get(name) as T | undefined,
+  };
 }
 
 function configureTexture(
@@ -132,13 +201,14 @@ function configureTexture(
   options: Required<
     Pick<PBRTextureSetOptions, 'repeat' | 'anisotropy' | 'wrapS' | 'wrapT' | 'flipY'>
   >,
+  bakedFlipY: boolean,
 ): THREE.Texture {
   texture.colorSpace = colorSpace;
   texture.wrapS = options.wrapS;
   texture.wrapT = options.wrapT;
   texture.repeat.set(options.repeat[0], options.repeat[1]);
   texture.anisotropy = options.anisotropy;
-  texture.flipY = options.flipY;
+  texture.flipY = bakedFlipY ? false : options.flipY;
   texture.generateMipmaps = true;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
@@ -146,21 +216,57 @@ function configureTexture(
   return texture;
 }
 
-function loadTextureAsync(loader: THREE.TextureLoader, url: string): Promise<THREE.Texture> {
-  return new Promise<THREE.Texture>((resolve, reject) => {
-    loader.load(
+interface DecodedTextureResult {
+  readonly texture: THREE.Texture;
+  readonly bakedFlipY: boolean;
+  readonly bitmap?: ImageBitmap;
+}
+
+const sharedFallbackTextureLoader = new THREE.TextureLoader();
+sharedFallbackTextureLoader.setCrossOrigin('anonymous');
+
+async function loadTextureOffThread(url: string, flipY: boolean): Promise<DecodedTextureResult> {
+  if (typeof createImageBitmap === 'function' && typeof fetch === 'function') {
+    try {
+      const response = await fetch(url, { mode: 'cors', credentials: 'omit' });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} loading texture ${url}`);
+      }
+      const blob = await response.blob();
+      const bitmap = await createImageBitmap(blob, {
+        imageOrientation: flipY ? 'flipY' : 'none',
+        premultiplyAlpha: 'none',
+        colorSpaceConversion: 'none',
+      });
+      return {
+        texture: new THREE.Texture(bitmap),
+        bakedFlipY: true,
+        bitmap,
+      };
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('HTTP ')) {
+        throw error;
+      }
+      // Fall through to HTMLImageElement loader if createImageBitmap options are unsupported.
+    }
+  }
+
+  const texture = await new Promise<THREE.Texture>((resolve, reject) => {
+    sharedFallbackTextureLoader.load(
       url,
       (tex) => resolve(tex),
       undefined,
       (err) => reject(err),
     );
   });
+  return { texture, bakedFlipY: false };
 }
 
 /**
  * Loads a WebP PBR texture set (`color.webp`, `normal.webp`, and optional `arm.webp`
- * where R=AO, G=Roughness, B=Metalness) with mipmaps, RepeatWrapping, and anisotropy=8.
- * Every loaded texture is automatically tracked in `disposables`.
+ * where R=AO, G=Roughness, B=Metalness) using off-thread `createImageBitmap` decoding
+ * with mipmaps, RepeatWrapping, and anisotropy=8.
+ * Every loaded texture and ImageBitmap is automatically tracked in `disposables`.
  */
 export async function loadPBRTextureSet(
   basePath: string,
@@ -176,18 +282,18 @@ export async function loadPBRTextureSet(
     flipY: options?.flipY ?? true,
   };
 
-  const loader = new THREE.TextureLoader();
+  const colorPromise = loadTextureOffThread(`${cleanBase}/color.webp`, resolved.flipY);
+  const normalPromise = loadTextureOffThread(`${cleanBase}/normal.webp`, resolved.flipY);
 
-  const colorPromise = loadTextureAsync(loader, `${cleanBase}/color.webp`);
-  const normalPromise = loadTextureAsync(loader, `${cleanBase}/normal.webp`);
-
-  let armPromise: Promise<THREE.Texture | undefined>;
+  let armPromise: Promise<DecodedTextureResult | undefined>;
   if (options?.hasArm === false) {
     armPromise = Promise.resolve(undefined);
   } else if (options?.hasArm === true) {
-    armPromise = loadTextureAsync(loader, `${cleanBase}/arm.webp`);
+    armPromise = loadTextureOffThread(`${cleanBase}/arm.webp`, resolved.flipY);
   } else {
-    armPromise = loadTextureAsync(loader, `${cleanBase}/arm.webp`).catch(() => undefined);
+    armPromise = loadTextureOffThread(`${cleanBase}/arm.webp`, resolved.flipY).catch(
+      () => undefined,
+    );
   }
 
   const [rawColor, rawNormal, rawArm] = await Promise.all([
@@ -196,20 +302,40 @@ export async function loadPBRTextureSet(
     armPromise,
   ]);
 
-  const map = configureTexture(rawColor, THREE.SRGBColorSpace, resolved);
-  const normalMap = configureTexture(rawNormal, THREE.NoColorSpace, resolved);
-  const armMap = rawArm ? configureTexture(rawArm, THREE.NoColorSpace, resolved) : undefined;
+  const map = configureTexture(
+    rawColor.texture,
+    THREE.SRGBColorSpace,
+    resolved,
+    rawColor.bakedFlipY,
+  );
+  const normalMap = configureTexture(
+    rawNormal.texture,
+    THREE.NoColorSpace,
+    resolved,
+    rawNormal.bakedFlipY,
+  );
+  const armMap = rawArm
+    ? configureTexture(rawArm.texture, THREE.NoColorSpace, resolved, rawArm.bakedFlipY)
+    : undefined;
+
+  const closeBitmaps = () => {
+    rawColor.bitmap?.close();
+    rawNormal.bitmap?.close();
+    rawArm?.bitmap?.close();
+  };
 
   if (disposables.isDisposed) {
     map.dispose();
     normalMap.dispose();
     armMap?.dispose();
+    closeBitmaps();
   } else {
-    disposables.track(map);
-    disposables.track(normalMap);
-    if (armMap) {
-      disposables.track(armMap);
-    }
+    disposables.add(() => {
+      map.dispose();
+      normalMap.dispose();
+      armMap?.dispose();
+      closeBitmaps();
+    });
   }
 
   return {

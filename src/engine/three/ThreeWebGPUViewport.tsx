@@ -103,7 +103,12 @@ export function ThreeWebGPUViewport({
 
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
-    const getDpr = () => viewportControls.resolveDpr(maxDpr);
+    const getDpr = (w = currentWidth, h = currentHeight) =>
+      viewportControls.resolveDpr(maxDpr, w, h);
+
+    let currentWidth = width;
+    let currentHeight = height;
+    let currentDpr = getDpr(width, height);
 
     const renderer = new THREE.WebGPURenderer({
       antialias,
@@ -111,7 +116,7 @@ export function ThreeWebGPUViewport({
       powerPreference: 'high-performance',
     });
 
-    renderer.setPixelRatio(getDpr());
+    renderer.setPixelRatio(currentDpr);
     renderer.setSize(width, height, false);
     renderer.toneMapping = toneMapping;
     renderer.toneMappingExposure = toneMappingExposure;
@@ -136,16 +141,17 @@ export function ThreeWebGPUViewport({
 
     telemetry.reset();
 
-    let currentWidth = width;
-    let currentHeight = height;
-
-    const applyResize = () => {
+    const applyResize = (force = false) => {
       if (cancelled || !initialized) return;
       const nextW = Math.max(container.clientWidth, 1);
       const nextH = Math.max(container.clientHeight, 1);
-      const dpr = getDpr();
+      const dpr = getDpr(nextW, nextH);
+      if (!force && nextW === currentWidth && nextH === currentHeight && dpr === currentDpr) {
+        return;
+      }
       currentWidth = nextW;
       currentHeight = nextH;
+      currentDpr = dpr;
 
       const nextAspect = nextW / nextH;
       camera.aspect = nextAspect;
@@ -169,7 +175,7 @@ export function ThreeWebGPUViewport({
         const backendLabel = isWebGPU ? 'WebGPU (TSL)' : 'WebGL2 (TSL)';
         telemetry.setBackend(backendLabel);
 
-        const resizeObserver = new ResizeObserver(applyResize);
+        const resizeObserver = new ResizeObserver(() => applyResize(false));
         resizeObserver.observe(container);
         disposables.add(() => resizeObserver.disconnect());
 
@@ -178,7 +184,7 @@ export function ThreeWebGPUViewport({
           viewportControls.subscribe(() => {
             if (viewportControls.state.dprMode !== lastDprMode) {
               lastDprMode = viewportControls.state.dprMode;
-              applyResize();
+              applyResize(true);
             }
           }),
         );
@@ -209,7 +215,7 @@ export function ThreeWebGPUViewport({
           return;
         }
         controller = ctrl;
-        applyResize();
+        applyResize(false);
 
         if (controller.reset) {
           const resetFn = controller.reset;

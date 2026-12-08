@@ -54,6 +54,7 @@ interface ActiveLayerHandle {
   readonly id: string;
   gainNode: GainNode | null;
   targetGain: number;
+  lastGainUpdateAt?: number;
   stop: () => void;
 }
 
@@ -269,8 +270,16 @@ export class SoundscapeController {
 
     const active = this.activeLayers.get(id);
     if (active && active.gainNode && this.ctx) {
-      active.targetGain = clamped;
       const now = this.ctx.currentTime;
+      const delta = Math.abs(active.targetGain - clamped);
+      const elapsed = now - (active.lastGainUpdateAt ?? -1);
+      // Skip sub-perceptual updates and cap scheduling rate (~20Hz) so 60–240Hz render
+      // loops never flood the audio thread with redundant automation events.
+      if (delta < 0.004 && (clamped > 0.001 || active.targetGain === 0)) return;
+      if (elapsed < 0.045 && delta < 0.08 && clamped > 0.001) return;
+
+      active.targetGain = clamped;
+      active.lastGainUpdateAt = now;
       active.gainNode.gain.cancelScheduledValues(now);
       active.gainNode.gain.setTargetAtTime(clamped, now, Math.max(0.02, rampSeconds / 3));
     }

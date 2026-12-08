@@ -36,7 +36,7 @@ export function TelemetryStrip({ store, accentColor }: TelemetryStripProps) {
     <Popover>
       <PopoverTrigger
         aria-label="Open performance diagnostics"
-        className="pointer-events-auto group flex cursor-pointer items-center gap-2 rounded-full border border-white/[0.12] bg-[#0b0e14]/56 px-3 py-1.5 font-mono text-[11px] tracking-tight text-[#d6dce8] shadow-[0_8px_28px_rgba(0,0,0,0.28)] backdrop-blur-xl backdrop-saturate-150 transition-colors hover:border-white/[0.2] hover:bg-[#0b0e14]/70 hover:text-white focus-visible:outline-1 focus-visible:outline-white/30 sm:gap-3 sm:px-3.5"
+        className="pointer-events-auto group flex cursor-pointer items-center gap-2 rounded-full border border-white/[0.12] bg-[#0b0e14]/74 px-3 py-1.5 font-mono text-[11px] tracking-tight text-[#d6dce8] shadow-[0_8px_28px_rgba(0,0,0,0.28)] backdrop-blur-sm transition-colors hover:border-white/[0.2] hover:bg-[#0b0e14]/84 hover:text-white focus-visible:outline-1 focus-visible:outline-white/30 sm:gap-3 sm:px-3.5"
       >
         <span className="flex items-center gap-1.5">
           <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />

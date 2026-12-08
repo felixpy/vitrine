@@ -64,10 +64,30 @@ export class ViewportControlStore {
     return this.current;
   }
 
-  resolveDpr(maxDpr = 2): number {
+  /**
+   * Resolves effective rendering DPR. In `auto` mode, caps total backing-store pixels to a
+   * crisp QHD+ budget (~3.8M pixels, e.g. ~2580×1450 on 4K displays) so 4K/ultrawide
+   * monitors with MSAA + HDR bloom + planar reflectors stay locked at 60–120+ fps while
+   * smaller laptops and mobile screens stay at full Retina sharpness. Selecting `2` in
+   * Studio Inspector always unlocks full native 2× DPR.
+   */
+  resolveDpr(maxDpr = 2, viewportWidth?: number, viewportHeight?: number): number {
     const mode = this.current.dprMode;
-    if (mode === 'auto') return Math.min(window.devicePixelRatio || 1, maxDpr);
-    return Number(mode);
+    if (mode !== 'auto') return Number(mode);
+
+    const nativeDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    if (!viewportWidth || !viewportHeight || viewportWidth <= 0 || viewportHeight <= 0) {
+      return nativeDpr;
+    }
+
+    const AUTO_MAX_PIXELS = 3_800_000;
+    const cssPixels = viewportWidth * viewportHeight;
+    if (cssPixels * nativeDpr * nativeDpr <= AUTO_MAX_PIXELS) {
+      return nativeDpr;
+    }
+
+    const budgeted = Math.sqrt(AUTO_MAX_PIXELS / cssPixels);
+    return Math.max(1, Math.min(nativeDpr, Math.round(budgeted * 20) / 20));
   }
 
   setPaused(paused: boolean): void {

@@ -1,7 +1,12 @@
 import type { ParamRecord, Vec2Value } from '@engine/core/inspector';
 import { SoundscapeController } from '@engine/core/soundscape';
 import type { ViewportControlStore } from '@engine/core/viewport-controls';
-import { loadCompressedGLB, loadPBRTextureSet } from '@engine/three/assetLoader';
+import {
+  loadCompressedGLB,
+  loadPBRTextureSet,
+  precompileSceneAsync,
+  yieldToMain,
+} from '@engine/three/assetLoader';
 import { createAtmosphericBackdrop, createProceduralSkyPMREM } from '@engine/three/atmosphere';
 import { proceduralBumpNormal } from '@engine/three/proceduralBump';
 import {
@@ -306,7 +311,57 @@ export async function createSnowyRiverScene(
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = MOOD_PALETTES[params.mood].exposure;
 
-  // Directional moonlit procedural studio PMREM (superior highlight modeling vs flat RoomEnvironment!)
+  // Progressive loading of Blender 5.3 sculpted Draco GLB + 7 crisp WebP PBR sets (start fetch IMMEDIATELY!)
+  viewportControls?.setLoadingProgress(0.06);
+  disposables.add(() => {
+    viewportControls?.setLoadingProgress(null);
+  });
+
+  let glbProgress = 0;
+  let texDone = 0;
+  const updateProgress = () => {
+    const ratio = Math.min(0.68, 0.06 + glbProgress * 0.34 + (texDone / 7) * 0.28);
+    viewportControls?.setLoadingProgress(ratio);
+  };
+
+  const loadTexTracked = async (
+    subPath: string,
+    repeat: [number, number] = [1, 1],
+    flipY = false,
+    hasArm = true,
+    clampEdge = false,
+  ) => {
+    const res = await loadPBRTextureSet(
+      `/assets/three-snowy-river/textures/${subPath}`,
+      disposables,
+      {
+        repeat,
+        hasArm,
+        flipY,
+        wrapS: clampEdge ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping,
+        wrapT: clampEdge ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping,
+      },
+    );
+    texDone += 1;
+    updateProgress();
+    return res;
+  };
+
+  const assetsPromise = Promise.all([
+    loadCompressedGLB('/assets/three-snowy-river/scene.glb', disposables, (r) => {
+      glbProgress = r;
+      updateProgress();
+    }),
+    loadTexTracked('granite', [1, 1], false, true, false),
+    loadTexTracked('cedar', [1, 1], false, true, false),
+    loadTexTracked('clay-tile', [1, 1], false, true, false),
+    loadTexTracked('soil', [1, 1], false, true, false),
+    loadTexTracked('riverbed', [1, 1], false, true, false),
+    loadTexTracked('pine_bough', [1, 1], false, false, true),
+    loadTexTracked('fern_frond', [1, 1], false, false, true),
+  ]);
+
+  // Directional moonlit procedural studio PMREM generated while assets stream in parallel
   const skyEnvTex = createProceduralSkyPMREM(renderer, disposables, {
     preset: 'moonlit',
     keyDirection: [-0.52, 0.76, 0.4],
@@ -356,42 +411,6 @@ export async function createSnowyRiverScene(
   scene.backgroundNode = backdrop.node;
   scene.fog = null;
 
-  // Progressive loading of Blender 5.3 sculpted Draco GLB + 5 crisp 1024px WebP PBR texture sets!
-  viewportControls?.setLoadingProgress(0.06);
-  disposables.add(() => {
-    viewportControls?.setLoadingProgress(null);
-  });
-
-  let glbProgress = 0;
-  let texDone = 0;
-  const updateProgress = () => {
-    const ratio = Math.min(0.98, 0.06 + glbProgress * 0.5 + (texDone / 7) * 0.42);
-    viewportControls?.setLoadingProgress(ratio);
-  };
-
-  const loadTexTracked = async (
-    subPath: string,
-    repeat: [number, number] = [1, 1],
-    flipY = false,
-    hasArm = true,
-    clampEdge = false,
-  ) => {
-    const res = await loadPBRTextureSet(
-      `/assets/three-snowy-river/textures/${subPath}`,
-      disposables,
-      {
-        repeat,
-        hasArm,
-        flipY,
-        wrapS: clampEdge ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping,
-        wrapT: clampEdge ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping,
-      },
-    );
-    texDone += 1;
-    updateProgress();
-    return res;
-  };
-
   const [
     glbAsset,
     graniteWebP,
@@ -401,20 +420,12 @@ export async function createSnowyRiverScene(
     riverbedWebP,
     pineBoughWebP,
     fernFrondWebP,
-  ] = await Promise.all([
-    loadCompressedGLB('/assets/three-snowy-river/scene.glb', disposables, (r) => {
-      glbProgress = r;
-      updateProgress();
-    }),
-    loadTexTracked('granite', [1, 1], false, true, false),
-    loadTexTracked('cedar', [1, 1], false, true, false),
-    loadTexTracked('clay-tile', [1, 1], false, true, false),
-    loadTexTracked('soil', [1, 1], false, true, false),
-    loadTexTracked('riverbed', [1, 1], false, true, false),
-    loadTexTracked('pine_bough', [1, 1], false, false, true),
-    loadTexTracked('fern_frond', [1, 1], false, false, true),
-  ]);
-  viewportControls?.setLoadingProgress(null);
+  ] = await assetsPromise;
+
+  if (!disposables.isDisposed) {
+    viewportControls?.setLoadingProgress(0.74);
+    await yieldToMain();
+  }
 
   // Narrow 26° telephoto pseudo-isometric camera lens (auto-widened on portrait viewports)!
   camera.fov = computeResponsiveFov(26, camera.aspect);
@@ -1102,7 +1113,7 @@ export async function createSnowyRiverScene(
   //    (`viewportDepthTexture` + `aBedY`) + Spectral Beer-Lambert absorption +
   //    Physical Schlick Fresnel (F0=0.02) + 0.72 planar mirror + 3D vertex waves!
   // =========================================================================
-  const waterReflection = reflector({ resolutionScale: 0.72, bounces: false });
+  const waterReflection = reflector({ resolutionScale: 0.5, bounces: false });
   disposables.add(() => waterReflection.dispose());
 
   const waterGeo = disposables.track(createBoundedCoveWaterGeometry(84, 80));
@@ -2619,7 +2630,10 @@ export async function createSnowyRiverScene(
   for (let i = 0; i < CHIMNEY_SMOKE_COUNT; i++) {
     const uSmokeOp = uniform(0.16);
     const uSmokeLife = uniform(0.0);
-    const puffSeed = float(i * 7.31 + 1.4);
+    // Keep per-wisp seed & spin sign as uniforms (NOT baked float literals) so all 14 wisps
+    // hit ONE shared cached WGSL pipeline instead of compiling 14 separate fBM shaders!
+    const puffSeed = uniform(i * 7.31 + 1.4);
+    const rotRate = uniform(i % 2 === 0 ? 1.45 : -1.35);
     const smokeMat = disposables.track(
       new THREE.SpriteNodeMaterial({
         transparent: true,
@@ -2627,7 +2641,7 @@ export async function createSnowyRiverScene(
       }),
     );
     const centered = uv().sub(0.5);
-    const rotAng = puffSeed.mul(0.85).add(uSmokeLife.mul(i % 2 === 0 ? 1.45 : -1.35));
+    const rotAng = puffSeed.mul(0.85).add(uSmokeLife.mul(rotRate));
     const rc = cos(rotAng);
     const rs = sin(rotAng);
     const rotP = vec2(
@@ -3628,7 +3642,7 @@ export async function createSnowyRiverScene(
   snowSprites.renderOrder = 12;
   snowLayerGroup.add(snowSprites);
 
-  void renderer.computeAsync(computeSnowInit).catch(() => {
+  await renderer.computeAsync(computeSnowInit).catch(() => {
     renderer.compute(computeSnowInit);
   });
 
@@ -3926,6 +3940,15 @@ export async function createSnowyRiverScene(
     entities: SNOW_PARTICLE_COUNT,
     entityLabel: `snow · ${MOOD_PALETTES[targetMood].label}`,
   });
+
+  if (!disposables.isDisposed) {
+    viewportControls?.setLoadingProgress(0.86);
+    await precompileSceneAsync(renderer, scene, camera, disposables);
+  }
+  if (!disposables.isDisposed) {
+    viewportControls?.setLoadingProgress(1);
+    viewportControls?.setLoadingProgress(null);
+  }
 
   const controller: ThreeWebGPUController = {
     update(dt, _elapsed) {
@@ -4757,6 +4780,7 @@ export async function createSnowyRiverScene(
       triggerRipple(worldBobberPos.x, worldBobberPos.z, 1.0);
     },
     dispose() {
+      renderPipeline.dispose();
       controls.removeEventListener('start', onUserControlStart);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointerup', onPointerUp);

@@ -486,7 +486,7 @@ export function createVolumetricWaterSurface(
 
   const waterReflection = enableReflection
     ? reflector({
-        resolutionScale: config.reflectionResolutionScale ?? 0.8,
+        resolutionScale: config.reflectionResolutionScale ?? 0.5,
         bounces: false,
       })
     : null;
@@ -522,21 +522,19 @@ export function createVolumetricWaterSurface(
   const evalSurfaceHeight = (pt: THREE.Node<'vec2'>): THREE.Node<'float'> => {
     const swell = evalSharedWaveHeight(pt, uTime, uWaveAmp, waveFrequency, uWaveSpeed);
     const tW = uTime.mul(uWaveSpeed);
-    const capillaryA = mx_fractal_noise_float(
-      vec3(pt.x.mul(3.1).add(tW.mul(0.28)), pt.y.mul(3.1).sub(tW.mul(0.22)), tW.mul(0.14)),
-      3,
-      2.15,
-      0.52,
-    ).mul(max(uWaveAmp.mul(0.68), float(0.011)));
-    // High-frequency cross-chop capillary wavelets catching crisp sun/moonlight sparkles
-    const capillaryB = mx_fractal_noise_float(
-      vec3(pt.x.mul(7.4).sub(tW.mul(0.45)), pt.y.mul(7.4).add(tW.mul(0.38)), tW.mul(0.24).add(5.1)),
-      2,
-      2.2,
-      0.5,
-    ).mul(max(uWaveAmp.mul(0.32), float(0.0055)));
+    // Fast irrational-ratio multi-directional capillary wavelets (~10× faster than 15× 3D fBM
+    // across 3-tap finite differences while producing crisp, tile-free specular micro-glints!)
+    const capAmpA = max(uWaveAmp.mul(0.58), float(0.0085));
+    const capAmpB = max(uWaveAmp.mul(0.28), float(0.0042));
+    const c1 = sin(pt.x.mul(3.45).add(pt.y.mul(2.18)).add(tW.mul(1.55)))
+      .mul(cos(pt.y.mul(3.12).sub(pt.x.mul(1.74)).sub(tW.mul(1.22))))
+      .mul(capAmpA);
+    const c2 = sin(pt.x.mul(-5.82).add(pt.y.mul(4.36)).add(tW.mul(2.18))).mul(capAmpA.mul(0.55));
+    const c3 = cos(pt.x.mul(8.64).add(pt.y.mul(6.92)).sub(tW.mul(2.65)))
+      .mul(sin(pt.x.mul(6.42).sub(pt.y.mul(9.18)).add(tW.mul(2.35))))
+      .mul(capAmpB);
 
-    let height: THREE.Node<'float'> = swell.add(capillaryA).add(capillaryB);
+    let height: THREE.Node<'float'> = swell.add(c1).add(c2).add(c3);
     for (const rU of rippleUniforms) {
       const rPos = vec2(rU.x, rU.y);
       const age = max(uTime.sub(rU.z), float(0));
@@ -601,23 +599,28 @@ export function createVolumetricWaterSurface(
   const specTight = pow(ndoth, float(240.0)).mul(1.85);
   surfaceCol = surfaceCol.add(uKeySpecColor.mul(specBroad.add(specTight)).mul(uKeySpecIntensity));
 
-  // Organic shoreline / obstacle foam lace
-  const shoreDist = config.shoreDistanceNode ? config.shoreDistanceNode(wp) : waterDepth.mul(0.85);
-  const foamNoise = mx_fractal_noise_float(
-    vec3(p2.x.mul(5.2).add(uTime.mul(0.22)), p2.y.mul(5.2).sub(uTime.mul(0.18)), uTime.mul(0.12)),
-    3,
-    2.1,
-    0.5,
-  )
-    .mul(0.5)
-    .add(0.5);
-  const foamBand = float(1.0).sub(smoothstep(float(0.02), float(foamWidth), shoreDist));
-  const foamLace = smoothstep(float(0.36), float(0.78), foamNoise.add(foamBand.mul(0.65))).mul(
-    foamBand,
-  );
-  const foamAmount = clamp(foamLace.mul(uFoamIntensity), float(0), float(1));
+  // Organic shoreline / obstacle foam lace (skipped completely when foamIntensity === 0)
+  let foamAmount: THREE.Node<'float'> = float(0);
+  if ((config.foamIntensity ?? 0.65) > 0) {
+    const shoreDist = config.shoreDistanceNode
+      ? config.shoreDistanceNode(wp)
+      : waterDepth.mul(0.85);
+    const foamNoise = mx_fractal_noise_float(
+      vec3(p2.x.mul(5.2).add(uTime.mul(0.22)), p2.y.mul(5.2).sub(uTime.mul(0.18)), uTime.mul(0.12)),
+      2,
+      2.1,
+      0.5,
+    )
+      .mul(0.5)
+      .add(0.5);
+    const foamBand = float(1.0).sub(smoothstep(float(0.02), float(foamWidth), shoreDist));
+    const foamLace = smoothstep(float(0.36), float(0.78), foamNoise.add(foamBand.mul(0.65))).mul(
+      foamBand,
+    );
+    foamAmount = clamp(foamLace.mul(uFoamIntensity), float(0), float(1));
 
-  surfaceCol = mix(surfaceCol, uFoamColor, foamAmount);
+    surfaceCol = mix(surfaceCol, uFoamColor, foamAmount);
+  }
 
   const depthAlpha = mix(float(deepOpacity), float(shallowOpacity), transmittance);
   const finalAlpha = clamp(

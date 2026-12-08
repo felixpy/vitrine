@@ -251,7 +251,7 @@ export function SceneShell({ scene }: SceneShellProps) {
                 className="h-full w-full scale-[1.02] object-cover opacity-55 blur-[2px]"
               />
             )}
-            <div className="absolute flex flex-col items-center gap-2 rounded-full border border-white/[0.12] bg-[#0b0e14]/72 px-4 py-2 shadow-[0_12px_36px_rgba(0,0,0,0.42)] backdrop-blur-xl backdrop-saturate-150">
+            <div className="absolute flex flex-col items-center gap-2 rounded-full border border-white/[0.12] bg-[#0b0e14]/82 px-4 py-2 shadow-[0_12px_36px_rgba(0,0,0,0.42)] backdrop-blur-sm">
               <div className="flex items-center gap-2 font-mono text-[11px] tracking-[0.04em] text-[#dce3ef]">
                 <span
                   className="h-1.5 w-1.5 animate-pulse rounded-full"
@@ -277,7 +277,7 @@ export function SceneShell({ scene }: SceneShellProps) {
           <Button
             onClick={() => setHudVisible(true)}
             aria-label="Restore HUD"
-            className="fixed top-[max(0.75rem,env(safe-area-inset-top))] right-3 z-30 flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#0b0e14]/64 px-3.5 text-[11.5px] font-medium text-[#d6dce8] shadow-[0_8px_28px_rgba(0,0,0,0.28)] backdrop-blur-xl backdrop-saturate-150 transition-colors hover:border-white/25 hover:bg-[#0b0e14]/76 hover:text-white md:h-auto md:px-3 md:py-1.5 md:text-[11px]"
+            className="fixed top-[max(0.75rem,env(safe-area-inset-top))] right-3 z-30 flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#0b0e14]/78 px-3.5 text-[11.5px] font-medium text-[#d6dce8] shadow-[0_8px_28px_rgba(0,0,0,0.28)] backdrop-blur-sm transition-colors hover:border-white/25 hover:bg-[#0b0e14]/88 hover:text-white md:h-auto md:px-3 md:py-1.5 md:text-[11px]"
           >
             <Eye className="h-3.5 w-3.5" />
             <span>HUD</span>
@@ -290,7 +290,7 @@ export function SceneShell({ scene }: SceneShellProps) {
             hudVisible ? 'opacity-100' : 'opacity-0'
           }`}
         >
-          <div className="pointer-events-auto flex h-11 w-full items-center justify-between gap-1 rounded-full border border-white/[0.12] bg-[#0b0e14]/60 px-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.28)] backdrop-blur-xl backdrop-saturate-150 md:h-10 md:w-auto md:justify-start md:gap-0.5 md:bg-[#0b0e14]/56">
+          <div className="pointer-events-auto flex h-11 w-full items-center justify-between gap-1 rounded-full border border-white/[0.12] bg-[#0b0e14]/76 px-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.28)] backdrop-blur-sm md:h-10 md:w-auto md:justify-start md:gap-0.5 md:bg-[#0b0e14]/74">
             <div className="flex min-w-0 flex-1 items-center gap-0.5 md:flex-initial">
               <Button
                 onClick={() => void navigate('/')}
@@ -447,7 +447,7 @@ export function SceneShell({ scene }: SceneShellProps) {
         {/* Ephemeral bottom-right interaction whisper — adapts copy for touch vs desktop */}
         <div
           aria-hidden="true"
-          className={`pointer-events-none fixed right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 max-w-[56vw] truncate rounded-full border border-white/[0.1] bg-[#0b0e14]/56 px-3 py-1.5 font-mono text-[10px] tracking-wide text-[#c8d0de] shadow-[0_8px_24px_rgba(0,0,0,0.24)] backdrop-blur-xl backdrop-saturate-150 transition-opacity duration-700 md:max-w-[52vw] md:text-[10.5px] ${
+          className={`pointer-events-none fixed right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 max-w-[56vw] truncate rounded-full border border-white/[0.1] bg-[#0b0e14]/74 px-3 py-1.5 font-mono text-[10px] tracking-wide text-[#c8d0de] shadow-[0_8px_24px_rgba(0,0,0,0.24)] backdrop-blur-sm transition-opacity duration-700 md:max-w-[52vw] md:text-[10.5px] ${
             hintVisible && hudVisible && !(isCompact && controlsOpen) ? 'opacity-100' : 'opacity-0'
           }`}
         >

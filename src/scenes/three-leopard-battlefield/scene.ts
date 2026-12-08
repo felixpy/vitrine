@@ -1,7 +1,13 @@
 import type { ParamRecord } from '@engine/core/inspector';
 import { SoundscapeController } from '@engine/core/soundscape';
 import type { ViewportControlStore } from '@engine/core/viewport-controls';
-import { type LoadedGLB, loadCompressedGLB, loadPBRTextureSet } from '@engine/three/assetLoader';
+import {
+  type LoadedGLB,
+  loadCompressedGLB,
+  loadPBRTextureSet,
+  precompileSceneAsync,
+  yieldToMain,
+} from '@engine/three/assetLoader';
 import {
   createAtmosphericBackdropNode,
   createProceduralSkyPMREM,
@@ -276,73 +282,17 @@ export async function createLeopardBattlefieldScene(
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
 
-  // Directional nocturnal studio PMREM (crisp moonlight + warm barrel/sodium bounce + cool steel rim)
-  const envTex = createProceduralSkyPMREM(renderer, disposables, {
-    preset: 'nocturnal',
-    zenithColor: '#0c192c',
-    horizonColor: '#20324a',
-    nadirColor: '#060a10',
-    keyColor: '#a8ccf8',
-    keyDirection: [0.52, 0.74, 0.42],
-    keyIntensity: 5.8,
-    warmBounceColor: '#ff8e3a',
-    warmBounceDirection: [0.48, 0.18, -0.32],
-    warmBounceIntensity: 3.6,
-    rimColor: '#6fa4e4',
-    rimDirection: [-0.55, 0.56, -0.58],
-    rimIntensity: 3.8,
-  });
-  scene.environment = envTex;
-  scene.environmentIntensity = 0.52;
-  disposables.add(() => {
-    scene.environment = null;
-  });
-
-  const initialShot = CAMERA_SHOTS[0] ?? {
-    id: 1,
-    label: 'Isometric Vignette',
-    position: [22.2, 17.2, 24.2] as const,
-    target: [-0.25, 0.8, 0.15] as const,
-  };
-  camera.fov = computeResponsiveFov(26, camera.aspect);
-  camera.near = 0.2;
-  camera.far = 160;
-  camera.position.set(...initialShot.position);
-  camera.updateProjectionMatrix();
-
-  const controls = new OrbitControls(camera, canvas);
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.065;
-  controls.target.set(...initialShot.target);
-  controls.minDistance = 4.4;
-  controls.maxDistance = 46;
-  // Strictly <= 0.485*PI (paired with per-frame Y floor clamp in update()) so camera can NEVER clip underground!
-  controls.maxPolarAngle = Math.PI * 0.48;
-  controls.minPolarAngle = 0.12;
-  controls.update();
-  disposables.add(() => controls.dispose());
-
   // =========================================================================
-  // 1. Progressive Blender 5.3 Draco GLB + WebP PBR Texture Sets & Uniforms
+  // 1. Progressive Blender 5.3 Draco GLB + WebP PBR Texture Sets (start fetch IMMEDIATELY!)
   // =========================================================================
   viewportControls?.setLoadingProgress(0.05);
   disposables.add(() => viewportControls?.setLoadingProgress(null));
 
   const ASSET_BASE = '/assets/three-leopard-battlefield';
-  const [
-    loadedGlb,
-    natoArmorPBR,
-    asphaltPBR,
-    masonryPBR,
-    concretePBR,
-    strataPBR,
-    rustedSteelPBR,
-    burlapPBR,
-    weedFernPBR,
-  ] = await Promise.all([
+  const assetsPromise = Promise.all([
     loadCompressedGLB(`${ASSET_BASE}/scene.glb`, disposables, (ratio) => {
       if (!disposables.isDisposed) {
-        viewportControls?.setLoadingProgress(0.08 + ratio * 0.62);
+        viewportControls?.setLoadingProgress(0.06 + ratio * 0.58);
       }
     }),
     loadPBRTextureSet(`${ASSET_BASE}/textures/nato_armor`, disposables, {
@@ -389,8 +339,67 @@ export async function createLeopardBattlefieldScene(
     }),
   ]);
 
+  // Directional nocturnal studio PMREM built while assets stream in parallel
+  const envTex = createProceduralSkyPMREM(renderer, disposables, {
+    preset: 'nocturnal',
+    zenithColor: '#0c192c',
+    horizonColor: '#20324a',
+    nadirColor: '#060a10',
+    keyColor: '#a8ccf8',
+    keyDirection: [0.52, 0.74, 0.42],
+    keyIntensity: 5.8,
+    warmBounceColor: '#ff8e3a',
+    warmBounceDirection: [0.48, 0.18, -0.32],
+    warmBounceIntensity: 3.6,
+    rimColor: '#6fa4e4',
+    rimDirection: [-0.55, 0.56, -0.58],
+    rimIntensity: 3.8,
+  });
+  scene.environment = envTex;
+  scene.environmentIntensity = 0.52;
+  disposables.add(() => {
+    scene.environment = null;
+  });
+
+  const initialShot = CAMERA_SHOTS[0] ?? {
+    id: 1,
+    label: 'Isometric Vignette',
+    position: [22.2, 17.2, 24.2] as const,
+    target: [-0.25, 0.8, 0.15] as const,
+  };
+  camera.fov = computeResponsiveFov(26, camera.aspect);
+  camera.near = 0.2;
+  camera.far = 160;
+  camera.position.set(...initialShot.position);
+  camera.updateProjectionMatrix();
+
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.065;
+  controls.target.set(...initialShot.target);
+  controls.minDistance = 4.4;
+  controls.maxDistance = 46;
+  // Strictly <= 0.485*PI (paired with per-frame Y floor clamp in update()) so camera can NEVER clip underground!
+  controls.maxPolarAngle = Math.PI * 0.48;
+  controls.minPolarAngle = 0.12;
+  controls.update();
+  disposables.add(() => controls.dispose());
+
+  const [
+    loadedGlb,
+    natoArmorPBR,
+    asphaltPBR,
+    masonryPBR,
+    concretePBR,
+    strataPBR,
+    rustedSteelPBR,
+    burlapPBR,
+    weedFernPBR,
+  ] = await assetsPromise;
+
   if (!disposables.isDisposed) {
-    viewportControls?.setLoadingProgress(0.92);
+    viewportControls?.setLoadingProgress(0.72);
+    await yieldToMain();
   }
 
   const uTime = uniform(0);
@@ -453,12 +462,10 @@ export async function createLeopardBattlefieldScene(
   scene.add(heroTankSpot);
   scene.add(heroTankSpot.target);
 
-  // Practical 1: Blazing Burning Oil Drum warm orange firelight (sculpted without clipping or circular drum coaster shadow!)
+  // Practical 1: Blazing Burning Oil Drum warm orange firelight (shadow-free to avoid 6-face per-frame cube shadow passes!)
   const drumFireLight = new THREE.PointLight('#ff7624', 9.2, 10.5, 1.8);
   drumFireLight.position.set(2.45, 1.36, -0.78);
-  drumFireLight.castShadow = true;
-  drumFireLight.shadow.mapSize.set(512, 512);
-  drumFireLight.shadow.bias = -0.0015;
+  drumFireLight.castShadow = false;
   scene.add(drumFireLight);
 
   // Practical 2: Smoldering Ember Hearth inside the Ruined Corner Building (restrained so ruins frame, not outshine, tank)
@@ -960,7 +967,7 @@ export async function createLeopardBattlefieldScene(
     waveFrequency: 4.6,
     waveSpeed: 0.52,
     enableReflection: true,
-    reflectionResolutionScale: 0.82,
+    reflectionResolutionScale: 0.5,
     reflectionGain: 0.62,
     reflectionDistortion: 0.005,
     shallowOpacity: 0.62,
@@ -2729,7 +2736,7 @@ export async function createLeopardBattlefieldScene(
   emberSprites.renderOrder = 16;
   scene.add(emberSprites);
 
-  void renderer.computeAsync(computeEmbersInit).catch(() => {
+  await renderer.computeAsync(computeEmbersInit).catch(() => {
     renderer.compute(computeEmbersInit);
   });
 
@@ -3532,12 +3539,20 @@ export async function createLeopardBattlefieldScene(
   }
 
   if (!disposables.isDisposed) {
+    viewportControls?.setLoadingProgress(0.86);
+    await precompileSceneAsync(renderer, scene, camera, disposables);
+  }
+  if (!disposables.isDisposed) {
     viewportControls?.setLoadingProgress(1);
     viewportControls?.setLoadingProgress(null);
   }
 
   // Fire an immediate opening tracer burst on startup so the battlefield feels alive from frame 1!
   spawnIncomingRicochet(false);
+
+  let laserRaycastCooldown = 0;
+  let lastLaserDist = 0;
+  const lastLaserDotPos = new THREE.Vector3();
 
   // =========================================================================
   // 11. MAIN REAL-TIME SIMULATION & WEBGPU RENDER LOOP
@@ -3742,21 +3757,35 @@ export async function createLeopardBattlefieldScene(
     }
 
     // Raycast-terminate the EMES-15 laser beam cleanly on a REAL physical surface inside the diorama + impact dot!
+    // Throttled to ~20Hz so high-poly Blender mesh raycasts never spike high-refresh frame pacing.
     if (laserAlpha > 0.01 && layerState.tracers && !particlesForcedOff) {
       laserBeam.rotation.x = -gunPitch;
-      tankRoot.updateMatrixWorld(true);
-      laserBeam.getWorldPosition(laserOriginWorld);
-      laserAimWorld.set(0, 0, 1).applyQuaternion(laserBeam.getWorldQuaternion(tmpQuat)).normalize();
-      laserDirWorld.copy(laserAimWorld);
-      laserRaycaster.set(laserOriginWorld, laserDirWorld);
-      laserRaycaster.far = 11.5;
-      const lHits = laserRaycaster.intersectObjects(laserHitTargets, false);
-      const firstHit = lHits[0];
-      if (firstHit && firstHit.distance > 0.35) {
+      laserRaycastCooldown -= rawDt;
+      if (laserRaycastCooldown <= 0 || lastLaserDist <= 0) {
+        laserRaycastCooldown = 0.05;
+        tankRoot.updateMatrixWorld(true);
+        laserBeam.getWorldPosition(laserOriginWorld);
+        laserAimWorld
+          .set(0, 0, 1)
+          .applyQuaternion(laserBeam.getWorldQuaternion(tmpQuat))
+          .normalize();
+        laserDirWorld.copy(laserAimWorld);
+        laserRaycaster.set(laserOriginWorld, laserDirWorld);
+        laserRaycaster.far = 11.5;
+        const lHits = laserRaycaster.intersectObjects(laserHitTargets, false);
+        const firstHit = lHits[0];
+        if (firstHit && firstHit.distance > 0.35) {
+          lastLaserDist = firstHit.distance;
+          lastLaserDotPos.copy(firstHit.point).addScaledVector(laserDirWorld, -0.02);
+        } else {
+          lastLaserDist = 0;
+        }
+      }
+      if (lastLaserDist > 0.35) {
         laserMat.opacity = laserAlpha;
-        laserBeam.scale.set(1, 1, firstHit.distance);
+        laserBeam.scale.set(1, 1, lastLaserDist);
         laserBeam.visible = true;
-        laserDot.position.copy(firstHit.point).addScaledVector(laserDirWorld, -0.02);
+        laserDot.position.copy(lastLaserDotPos);
         laserDotMat.opacity = laserAlpha;
         laserDot.visible = true;
       } else {
@@ -3764,6 +3793,8 @@ export async function createLeopardBattlefieldScene(
         laserDot.visible = false;
       }
     } else {
+      laserRaycastCooldown = 0;
+      lastLaserDist = 0;
       laserMat.opacity = 0;
       laserBeam.visible = false;
       laserDot.visible = false;
@@ -4085,12 +4116,13 @@ export async function createLeopardBattlefieldScene(
     if (debrisDirty) {
       debrisInstanced.instanceMatrix.needsUpdate = true;
     }
+
+    if (dt > 0 && layerState.fire && !particlesForcedOff) {
+      renderer.compute(computeEmbersUpdate);
+    }
   };
 
   const render = () => {
-    void renderer.computeAsync(computeEmbersUpdate).catch(() => {
-      renderer.compute(computeEmbersUpdate);
-    });
     renderPipeline.render();
   };
 

@@ -69,6 +69,21 @@ function buildRegistry(): readonly RegisteredScene[] {
 export const SCENES: readonly RegisteredScene[] = buildRegistry();
 
 const SCENE_MAP = new Map<string, RegisteredScene>(SCENES.map((entry) => [entry.meta.id, entry]));
+const PRELOADED_SCENES = new Set<string>();
+
+/**
+ * Triggers a background dynamic import for a scene's JS chunk (+ engine vendor chunk)
+ * so navigating from the gallery opens near-instantly. Safe & idempotent.
+ */
+export function preloadSceneChunk(id: string): void {
+  if (!id || PRELOADED_SCENES.has(id)) return;
+  const loader = sceneLoaders[`../scenes/${id}/index.tsx`];
+  if (!loader) return;
+  PRELOADED_SCENES.add(id);
+  void loader().catch(() => {
+    PRELOADED_SCENES.delete(id);
+  });
+}
 
 export function getSceneById(id: string | undefined): RegisteredScene | undefined {
   if (!id) return undefined;

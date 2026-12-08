@@ -322,7 +322,7 @@ export function createShorelineRockPBR(disposables: DisposableBag): ProceduralPB
  * 1024px Tactile Powdery Winter Snow Micro-Grain PBR (细腻风蚀积雪颗粒与月光微晶反光)
  */
 export function createSnowMicroPBR(disposables: DisposableBag): ProceduralPBRMaps {
-  return buildPBRFromPixelKernel(1024, 2.6, disposables, 6, 6, (u, v) => {
+  return buildPBRFromPixelKernel(256, 2.6, disposables, 6, 6, (u, v) => {
     const windRipple = tileableFbm(u, v, 4, 10, 4);
     const drift = tileableFbm(u, v, 10, 10, 4);
     const grain = tileableFbm(u, v, 48, 48, 3);
@@ -365,7 +365,7 @@ export function createSpruceNeedlePBR(disposables: DisposableBag): ProceduralPBR
 
 /** 1024px Authentic matte dark soot-cured oiled woven bamboo texture (乌篷细密烟熏油竹席 — zero moiré) */
 export function createWovenBambooPBR(disposables: DisposableBag): ProceduralPBRMaps {
-  return buildPBRFromPixelKernel(1024, 2.8, disposables, 2, 2, (u, v) => {
+  return buildPBRFromPixelKernel(256, 2.8, disposables, 2, 2, (u, v) => {
     const scaleX = 20;
     const scaleY = 20;
     const gx = u * scaleX;
@@ -397,7 +397,7 @@ export function createWovenBambooPBR(disposables: DisposableBag): ProceduralPBRM
 
 /** 1024px Layered shingled straw reed fibers (蓑衣 — deep weathered rain-damp reed cloak) */
 export function createStrawCloakPBR(disposables: DisposableBag): ProceduralPBRMaps {
-  return buildPBRFromPixelKernel(1024, 4.5, disposables, 3, 2, (u, v) => {
+  return buildPBRFromPixelKernel(256, 4.5, disposables, 3, 2, (u, v) => {
     const tiers = 6;
     const tierF = v * tiers;
     const tierFrac = tierF - Math.floor(tierF);
@@ -418,7 +418,7 @@ export function createStrawCloakPBR(disposables: DisposableBag): ProceduralPBRMa
 
 /** 1024px Deeply furrowed dark umber conifer/pine bark (雪松龟裂树皮) */
 export function createPineBarkPBR(disposables: DisposableBag): ProceduralPBRMaps {
-  return buildPBRFromPixelKernel(1024, 5.2, disposables, 2, 4, (u, v) => {
+  return buildPBRFromPixelKernel(256, 5.2, disposables, 2, 4, (u, v) => {
     const plates = 1 - Math.abs(tileableFbm(u, v, 14, 6, 4) * 2 - 1);
     const grain = tileableFbm(u, v, 28, 18, 3);
     const micro = tileableValueNoise(u, v, 64, 64);

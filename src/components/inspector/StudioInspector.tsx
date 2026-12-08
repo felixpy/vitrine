@@ -561,7 +561,7 @@ export function StudioInspector({
   return (
     <aside
       aria-label="Studio Inspector"
-      className={`fixed top-3 right-3 z-20 flex w-[304px] flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0b0e14]/56 shadow-[0_12px_36px_rgba(0,0,0,0.32)] backdrop-blur-xl backdrop-saturate-150 transition-opacity duration-200 ${
+      className={`fixed top-3 right-3 z-20 flex w-[304px] flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0b0e14]/76 shadow-[0_12px_36px_rgba(0,0,0,0.32)] backdrop-blur-sm transition-opacity duration-200 ${
         hudVisible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
       }`}
     >

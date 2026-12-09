@@ -60,5 +60,24 @@
   <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      (() => {
+        try {
+          const host = location.hostname;
+          if (
+            (host === 'felixpy.com' ||
+              host === 'www.felixpy.com' ||
+              host === 'vitrine.felixpy.com') &&
+            !new URLSearchParams(location.search).has('clean')
+          ) {
+            const s = document.createElement('script');
+            s.type = 'module';
+            s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+            s.setAttribute('data-cf-beacon', '{"token":"5f8f54c9c4dd46b298a619ca67ef50c9"}');
+            document.head.appendChild(s);
+          }
+        } catch {}
+      })();
+    </script>
   </body>
 </html>

@@ -122,21 +122,35 @@ export function yieldToMain(): Promise<void> {
  * Asynchronously precompiles WGSL/GLSL render pipelines via `renderer.compileAsync()`
  * before clearing the loading overlay, preventing the multi-second main-thread freeze
  * that otherwise occurs on the first `render()` call.
+ *
+ * Never invoke concurrently on the same `WebGPURenderer` instance (`compileAsync`
+ * mutates single-slot internal precompilation state). Pass `renderTarget` when
+ * precompiling an offscreen/portal scene so cached pipelines match its HDR format
+ * and sample count.
  */
 export async function precompileSceneAsync(
   renderer: THREE.WebGPURenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,
   disposables?: DisposableBag,
+  renderTarget?: THREE.RenderTarget | null,
 ): Promise<void> {
   if (disposables?.isDisposed) return;
   await yieldToMain();
   if (disposables?.isDisposed) return;
+  const previousTarget = renderTarget !== undefined ? renderer.getRenderTarget() : undefined;
   try {
+    if (renderTarget !== undefined) {
+      renderer.setRenderTarget(renderTarget);
+    }
     await renderer.compileAsync(scene, camera);
   } catch (error) {
     // Graceful fallback: first live render will still compile any remaining pipelines.
     console.warn('[assetLoader] compileAsync fallback:', error);
+  } finally {
+    if (renderTarget !== undefined) {
+      renderer.setRenderTarget(previousTarget ?? null);
+    }
   }
 }
 
@@ -234,7 +248,7 @@ async function loadTextureOffThread(url: string, flipY: boolean): Promise<Decode
       }
       const blob = await response.blob();
       const bitmap = await createImageBitmap(blob, {
-        imageOrientation: flipY ? 'flipY' : 'none',
+        imageOrientation: flipY ? 'flipY' : 'from-image',
         premultiplyAlpha: 'none',
         colorSpaceConversion: 'none',
       });

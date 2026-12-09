@@ -70,15 +70,19 @@ When a separate pass _is_ justified in a post-processing graph:
 Every full-scene offscreen camera pass re-runs culling, draw submission, and shading for everything
 it sees. Budget passes before writing them:
 
-| Pass type                   | Resolution scale    | Update rate          | Typical cost (vs main) |
-| --------------------------- | ------------------- | -------------------- | ---------------------- |
-| MRT attachments (same pass) | 1.0 (shared raster) | every frame          | +10–25% bandwidth      |
-| Half-res volumetric / post  | 0.5                 | every frame          | 0.25× fragment cost    |
-| Top-down height / occlusion | 512²–1024²          | once / on change     | ~0 ms amortized        |
-| Planar mirror (`reflector`) | 0.5–0.8             | every frame          | 0.3–0.7×               |
-| Security monitor / scope    | 0.25–0.5            | 10–30 Hz (throttled) | 0.1–0.3×               |
-| Portal / window-to-world    | 0.75–0.85           | every frame          | 0.6–0.8×               |
-| Env cube (`CubeCamera`)     | 128–256 per face    | on change only       | 6 renders              |
+| Pass type                   | Resolution scale & cap                              | Update rate          | Typical cost (vs main) |
+| --------------------------- | --------------------------------------------------- | -------------------- | ---------------------- |
+| MRT attachments (same pass) | 1.0 (shared raster)                                 | every frame          | +10–25% bandwidth      |
+| Half-res volumetric / post  | 0.5                                                 | every frame          | 0.25× fragment cost    |
+| Top-down height / occlusion | 512²–1024²                                          | once / on change     | ~0 ms amortized        |
+| Planar mirror (`reflector`) | 0.48–0.50 rough/rippled; 0.60–0.75 mirror-calm\*    | every frame          | 0.25–0.6×              |
+| Security monitor / scope    | 0.25–0.5 (long edge `≤ 720 px`)                     | 10–30 Hz (throttled) | 0.1–0.3×               |
+| Portal / window-to-world    | 0.70–0.85, **long edge `≤ 1280 px`** (`≤ 720` mob.) | every frame          | 0.3–0.6×               |
+| Env cube (`CubeCamera`)     | 128–256 per face                                    | on change only       | 6 renders              |
+
+\*`reflector({ resolutionScale })` multiplies the live drawing buffer directly with no built-in pixel
+cap — on large HiDPI canvases, clamp `resolutionScale` dynamically with
+`Math.min(targetScale, maxLongEdge / Math.max(drawW, drawH))` when reflection fillrate exceeds budget.
 
 Skip any secondary camera pass when its receiving surface is outside the main camera frustum or
 back-facing (`dot(surfaceNormal, camToSurface) < 0`).
@@ -86,16 +90,26 @@ back-facing (`dot(surfaceNormal, camToSurface) < 0`).
 ```ts
 import * as THREE from 'three/webgpu';
 
+// Pair proportional scale with a resolution-independent maxLongEdge cap: on large HiDPI viewports,
+// uncapped `css * dpr * 0.75` balloons each HalfFloatType RT to 2880x1620+ and wastes ~80%+
+// fillrate & VRAM for zero perceptual gain inside a portal/mirror.
 const SCALE = 0.75;
-const rtSize = (cssW: number, cssH: number) => {
-  const dpr = Math.min(window.devicePixelRatio, 2);
-  return [
-    Math.max(256, Math.round(cssW * dpr * SCALE)),
-    Math.max(256, Math.round(cssH * dpr * SCALE)),
-  ];
+const MAX_LONG_EDGE = 1280; // 1280 desktop portals; 720 mobile or secondary views
+const rtSize = (cssW: number, cssH: number, dpr: number) => {
+  const safeW = Math.max(1, cssW);
+  const safeH = Math.max(1, cssH);
+  let w = Math.max(64, Math.round(safeW * dpr * SCALE));
+  let h = Math.max(64, Math.round(safeH * dpr * SCALE));
+  const longEdge = Math.max(w, h);
+  if (longEdge > MAX_LONG_EDGE) {
+    const k = MAX_LONG_EDGE / longEdge;
+    w = Math.max(64, Math.round(w * k)); // small floor preserves aspect ratio on ultrawide/short viewports
+    h = Math.max(64, Math.round(h * k));
+  }
+  return [w, h] as const;
 };
 
-const [w, h] = rtSize(canvas.clientWidth, canvas.clientHeight);
+const [w, h] = rtSize(canvas.clientWidth, canvas.clientHeight, renderer.getPixelRatio());
 const rt = new THREE.RenderTarget(w, h, {
   type: THREE.HalfFloatType, // linear HDR preserves highlights > 1 until final tone mapping
   samples: 0, // MSAA on RTs multiplies memory by samples; keep 0 unless hero edges demand 4
@@ -104,8 +118,8 @@ const rt = new THREE.RenderTarget(w, h, {
   depthBuffer: true,
 });
 
-function onResize(cssW: number, cssH: number) {
-  const [nw, nh] = rtSize(cssW, cssH);
+function onResize(cssW: number, cssH: number, dpr: number) {
+  const [nw, nh] = rtSize(cssW, cssH, dpr);
   rt.setSize(nw, nh); // resize in place; never recreate on resize
 }
 // Teardown: rt.dispose()
@@ -113,8 +127,9 @@ function onResize(cssW: number, cssH: number) {
 
 - View-aligned passes (mirrors, portals): size from the canvas, camera aspect = main camera aspect.
 - Physical displays (monitors, scopes): size from the screen aspect (e.g. `512×288` for 16:9).
-- Memory math: RGBA16F = `8 B/px`. A `0.85`-scale 1440p DPR-2 target is `~85 MB`. Drop to `0.5`
-  scale or `UnsignedByteType` for LDR security screens.
+- Memory math: RGBA16F = `8 B/px`. An **uncapped** `0.85`-scale 1440p DPR-2 target consumes `~85 MB`
+  per RT, whereas capping the long edge to `1280 px` (`1280×720`) holds color VRAM to `~7.4 MB`
+  (`~11 MB` with depth). Drop to `0.5` scale or `UnsignedByteType` for LDR security screens.
 
 ## 3. Sampling, UV orientation, and single tone mapping
 
@@ -287,6 +302,19 @@ function renderPortal(
   so each keeps its own lights, `environment`, `fogNode`, and `backgroundNode` (shared geometries/
   materials are disposed once). Cap recursion at depth 1 (hide return portals or swap them to a
   static frame); never mutate `exit.matrixWorld` in place.
+- **Sequential startup precompilation with target binding**: compile the main scene first, then
+  compile each initially visible destination scene sequentially with its `RenderTarget` bound so
+  cached WGSL pipelines match the portal RT's `HalfFloatType` format and sample count (`compileAsync`
+  is not re-entrant on one renderer instance — never wrap multiple calls in `Promise.all`):
+  ```ts
+  await renderer.compileAsync(mainScene, camera);
+  renderer.setRenderTarget(portalRT);
+  try {
+    await renderer.compileAsync(visibleDestScene, portalCam);
+  } finally {
+    renderer.setRenderTarget(null);
+  }
+  ```
 - At extreme grazing angles where oblique clipping degrades depth precision, wrap destination meshes
   in `THREE.ClippingGroup` with `clippingPlanes = [exitPlane]` instead.
 

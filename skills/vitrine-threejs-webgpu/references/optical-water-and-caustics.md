@@ -44,7 +44,7 @@ Share one evaluator between the surface vertex shader, fragment normals, and any
 edge so the meniscus stays locked to the waves.
 
 ```ts
-import { cos, float, max, mx_fractal_noise_float, sin, vec2, vec3 } from 'three/tsl';
+import { cos, sin } from 'three/tsl';
 import type * as THREE from 'three/webgpu';
 
 // Three directional swells with non-commensurate frequencies (no visible repeat period).
@@ -83,27 +83,35 @@ export function swellHeight(
   to wavelength or water reads as syrup or buzz.
 - Keep coordinate spaces identical between vertex and fragment stages (`positionWorld.xz` in both, or
   origin-placed geometry with local XZ). Subdivide pond planes to `~10 cm` vertex spacing (`96×96`
-  for `10 m`); finer wind chop belongs in fragment normals only:
+  for `10 m`); finer wind chop belongs in fragment normals only.
+- **Fragment ALU budget (critical on HiDPI viewports):** evaluating `3 + 2` octaves of 3D
+  `mx_fractal_noise_float` across 3 finite-difference taps (§3) runs **15 octaves of 3D gradient
+  noise per pixel** and quickly becomes the dominant fragment bottleneck. For large water planes,
+  replace 3D fractal chop with **irrational-ratio multi-wave analytic harmonics** (4–7 crossed
+  directional `sin`/`cos` octaves with non-commensurate wavevectors and dispersion-matched speeds,
+  giving rich multi-scale micro-chop at ~10× lower ALU cost) — or compute analytic partial
+  derivatives `(∂h/∂x, ∂h/∂z)` directly in one pass instead of 3 finite-difference taps. Also
+  branch-skip shoreline foam noise at JS graph-build time whenever `foamIntensity === 0`.
 
 ```ts
-const chopA = mx_fractal_noise_float(
-  vec3(p.x.mul(3.1).add(t.mul(0.28)), p.y.mul(3.1).sub(t.mul(0.22)), t.mul(0.14)),
-  3,
-  2.15,
-  0.52,
-).mul(max(amp.mul(0.68), float(0.011)));
-const chopB = mx_fractal_noise_float(
-  vec3(p.x.mul(7.4).sub(t.mul(0.45)), p.y.mul(7.4).add(t.mul(0.38)), t.mul(0.24).add(5.1)),
-  2,
-  2.2,
-  0.5,
-).mul(max(amp.mul(0.32), float(0.0055)));
+// Fast irrational-ratio analytic micro-chop (zero 3D noise taps; scales cleanly to HiDPI screens).
+// Scales strictly with `amp` so `amp = 0` yields a dead-calm mirror pond (add a tiny floor only if
+// constant breeze shimmer is desired even at zero swell).
+function analyticWindChop(p: THREE.Node<'vec2'>, t: THREE.Node<'float'>, amp: THREE.Node<'float'>) {
+  const c1 = sin(p.x.mul(3.17).add(p.y.mul(1.93)).add(t.mul(1.82))).mul(0.36);
+  const c2 = cos(p.x.mul(-4.61).add(p.y.mul(3.37)).sub(t.mul(2.14))).mul(0.24);
+  const c3 = sin(p.x.mul(6.89).sub(p.y.mul(5.23)).add(t.mul(2.91))).mul(0.18);
+  const c4 = cos(p.x.mul(-9.43).sub(p.y.mul(7.71)).sub(t.mul(3.47))).mul(0.13);
+  const c5 = sin(p.x.mul(13.27).add(p.y.mul(11.13)).add(t.mul(4.19))).mul(0.09);
+  return c1.add(c2).add(c3).add(c4).add(c5).mul(amp.mul(0.55));
+}
 ```
 
 ## 3. Normals by finite differences
 
 ```ts
-const height = (q: THREE.Node<'vec2'>) => swellHeight(q, t, amp, freq).add(windChop(q));
+const height = (q: THREE.Node<'vec2'>) =>
+  swellHeight(q, t, amp, freq).add(analyticWindChop(q, t, amp));
 const eps = float(0.024); // ~2.4 cm: smaller aliases, larger blurs micro-chop
 const p2 = vec2(positionWorld.x, positionWorld.z);
 const hC = height(p2);
@@ -377,24 +385,27 @@ function rainRipples(p2: THREE.Node<'vec2'>, t: THREE.Node<'float'>, cellSize = 
 
 ## 10. Shoreline foam, cutaway walls, and underwater god rays
 
-- **Shoreline foam**: drive from analytic SDF, baked distance texture, or `depth.mul(0.85)`:
+- **Shoreline foam**: drive from analytic SDF, baked distance texture, or `depth.mul(0.85)`, and
+  skip building the 3D noise graph whenever `foamIntensity === 0`:
 
 ```ts
-const foamN = mx_fractal_noise_float(
-  vec3(
-    p2.x.mul(5.2).add(uElapsed.mul(0.22)),
-    p2.y.mul(5.2).sub(uElapsed.mul(0.18)),
-    uElapsed.mul(0.12),
-  ),
-  3,
-  2.1,
-  0.5,
-)
-  .mul(0.5)
-  .add(0.5);
-const band = smoothstep(float(0.02), float(0.36), shoreDist).oneMinus(); // ~36 cm shore band
-const lace = smoothstep(float(0.36), float(0.78), foamN.add(band.mul(0.65))).mul(band);
-surface = mix(surface, uFoamColor, clamp(lace.mul(uFoamIntensity), float(0), float(1)));
+if (foamIntensity > 0) {
+  const foamN = mx_fractal_noise_float(
+    vec3(
+      p2.x.mul(5.2).add(uElapsed.mul(0.22)),
+      p2.y.mul(5.2).sub(uElapsed.mul(0.18)),
+      uElapsed.mul(0.12),
+    ),
+    3,
+    2.1,
+    0.5,
+  )
+    .mul(0.5)
+    .add(0.5);
+  const band = smoothstep(float(0.02), float(0.36), shoreDist).oneMinus(); // ~36 cm shore band
+  const lace = smoothstep(float(0.36), float(0.78), foamN.add(band.mul(0.65))).mul(band);
+  surface = mix(surface, uFoamColor, clamp(lace.mul(uFoamIntensity), float(0), float(1)));
+}
 ```
 
 - **Cutaway walls** (aquarium/basin cross-section): vertical strip mesh from bed (`uv.y = 0`) to rest
@@ -472,16 +483,16 @@ mat.opacityNode = smoothstep(float(0.0), float(0.06), depth); // crisp feathered
 mesh.renderOrder = 4;
 ```
 
-| Knob                          | Range             | Impact                                               |
-| ----------------------------- | ----------------- | ---------------------------------------------------- |
-| `reflector` `resolutionScale` | 0.6–0.8           | Keep `>= 0.6` on hero macro water; `0.5` mobile only |
-| Finite-difference height eval | 3×                | Keep wind-chop octaves ≤ `3 + 2`                     |
-| Caustic layers                | 2 (fast 2D or 3D) | Use 2D 3×3 Voronoi before cutting sharpness          |
-| Chromatic caustics            | off by default    | 3× caustic cost                                      |
-| Interactive ripple slots      | 4–6               | Use tiled rain ripples for mass impacts              |
-| Surface segments              | 64²–128²          | Keep `~10 cm` vertex spacing on ponds                |
+| Knob                          | Range               | Impact                                                                                    |
+| ----------------------------- | ------------------- | ----------------------------------------------------------------------------------------- |
+| `reflector` `resolutionScale` | 0.48–0.75           | `0.60–0.75` on mirror-calm hero macro water; `0.48–0.50` on choppy/rippled water & mobile |
+| Wind-chop / normals           | Analytic waves / 3× | Prefer irrational-ratio analytic chop (or analytic gradients) over 3D fractal noise taps  |
+| Caustic layers                | 2 (fast 2D or 3D)   | Use 2D 3×3 Voronoi before cutting sharpness                                               |
+| Chromatic caustics            | off by default      | 3× caustic cost                                                                           |
+| Interactive ripple slots      | 4–6                 | Use tiled rain ripples for mass impacts                                                   |
+| Surface segments              | 64²–128²            | Keep `~10 cm` vertex spacing on ponds                                                     |
 
 **Never-downgrade optical rule:** When profiling for 60 fps, cut invisible waste first (see
 `post-and-shadows.md` §8 Perf Triage Ladder). Never trade away screen-space refraction
-(`viewportSharedTexture`), `F0 ≈ 0.02` Fresnel, Voronoi caustic filament sharpness, or hero
-close-up reflection resolution `< 0.60` just to shave milliseconds.
+(`viewportSharedTexture`), `F0 ≈ 0.02` Fresnel, Voronoi caustic filament sharpness, or mirror-calm
+hero close-up reflection resolution `< 0.60` just to shave milliseconds.

@@ -183,6 +183,17 @@ Enable shadows on the renderer: `renderer.shadowMap.enabled = true;`.
 `PCFSoftShadowMap` was removed from the WebGPU `ShadowNode` filter library — always use
 `PCFShadowMap` + `light.shadow.radius` instead.
 
+### Shadow pass discipline (never use `PointLight` shadows by default)
+
+- **Avoid `PointLight.castShadow = true`**: every shadow-casting `PointLight` renders a **6-face
+  cube shadow map** — adding **6 full-scene rasterization passes per frame**, which regularly
+  halves frame rate even on high-end desktop GPUs. Cast shadows from one tight `DirectionalLight`
+  (or `CSMShadowNode`) and keep local practical lights (lamps, fires, neon spills) non-shadowing,
+  or substitute a single tightly scoped `SpotLight` (1 pass) when directional interior shadows are
+  essential.
+- Disable `castShadow` on alpha-tested foliage cards, distant background silhouettes, and tiny
+  scatter debris that contribute no readable shadow mass.
+
 ### Tight frustum & bias discipline
 
 Every wasted meter of orthographic shadow frustum wastes texels and forces larger bias (which causes
@@ -223,7 +234,7 @@ sun.shadow.shadowNode = csm;
 // Call csm.updateFrustums() whenever camera fov, aspect, near, or far changes.
 ```
 
-## 6. Offline asset loading (GLTF, Draco, KTX2, Meshopt)
+## 6. Offline asset loading, cold-start pipeline & zero-freeze startup
 
 Host all decoders locally under `<project>/public/` (e.g. `/draco/`, `/basis/`) so scenes load
 offline and never fail on CDN blocks. **Critical order**: `ktx2Loader.detectSupport(renderer)`
@@ -236,8 +247,19 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
+// Reuse one singleton DRACOLoader worker pool across route/scene switches so WASM decoders
+// never tear down and cold-boot on every navigation (dispose only on full app teardown).
+let sharedDraco: DRACOLoader | null = null;
+function getSharedDraco(): DRACOLoader {
+  if (!sharedDraco) {
+    sharedDraco = new DRACOLoader().setDecoderPath('/draco/');
+    sharedDraco.setWorkerLimit(Math.min(4, navigator.hardwareConcurrency || 2));
+  }
+  return sharedDraco;
+}
+
 export function createAssetLoader(renderer: THREE.WebGPURenderer) {
-  const draco = new DRACOLoader().setDecoderPath('/draco/');
+  const draco = getSharedDraco();
   const ktx2 = new KTX2Loader().setTranscoderPath('/basis/').detectSupport(renderer); // post-init()
   const gltf = new GLTFLoader()
     .setDRACOLoader(draco)
@@ -247,17 +269,49 @@ export function createAssetLoader(renderer: THREE.WebGPURenderer) {
   return {
     gltf,
     dispose() {
-      draco.dispose();
+      // Keep sharedDraco warm across route changes; dispose per-renderer KTX2 transcoder.
       ktx2.dispose();
     },
   };
 }
 ```
 
-- Enforce the project asset budget (default `<= 3.0 MB` compressed per scene; see `vitrine-blender`).
-- After loading, walk `gltf.scene`: verify `castShadow`/`receiveShadow`, confirm albedo/emissive
-  textures have `SRGBColorSpace` and data maps have `NoColorSpace`, and register every geometry,
-  material, and texture with your disposable bag.
+### Cold-start & asset delivery architecture (eliminate post-load stalls)
+
+1. **Overlap network I/O with GPU setup**: kick off GLB + texture fetches _before_ synchronous
+   `PMREMGenerator` / sky baking so downloads complete while the GPU builds the environment map.
+2. **Decode WebP/PNG off the main thread (`createImageBitmap` gotchas)**: fetch texture blobs and
+   decode with `createImageBitmap(blob, { imageOrientation: flipY ? 'flipY' : 'from-image',
+   premultiplyAlpha: 'none', colorSpaceConversion: 'none' })` into `const tex = new THREE.Texture(bitmap)`.
+   Because WebGL2 ignores `texture.flipY` on `ImageBitmap` while WebGPU applies it, **always** bake
+   orientation via `imageOrientation` and set `tex.flipY = false` on the bitmap path (apply
+   `tex.flipY = flipY` only on the `TextureLoader` fallback). Set `tex.colorSpace` (`SRGBColorSpace`
+   for albedo/emissive, `NoColorSpace` for normal/ARM), **set `tex.needsUpdate = true`** (without
+   it `version === 0` skips GPU upload), and register `bitmap.close()` in your disposable bag
+   (`texture.dispose()` does not release `ImageBitmap` backing memory).
+3. **Cap synchronous CPU procedural textures at `≤ 256²`**: generating `1024²` JS noise maps on
+   the main thread evaluates 16× more pixels and freezes startup for seconds; pre-bake larger
+   detail maps offline as WebP/KTX2.
+4. **Sequential async WGSL precompilation per render target**: yield a frame between heavy
+   assembly stages so the loader UI stays responsive, then run `await renderer.compileAsync(scene,
+   camera)` mapped truthfully across the final 20–30% of the progress bar. **Never** run
+   `Promise.all([renderer.compileAsync(...), ...])` concurrently on one `WebGPURenderer` instance
+   (`compileAsync` mutates single-slot internal precompilation state and already parallelizes
+   up to 16 pipeline compiles internally). For offscreen/portal scenes, compile sequentially with
+   the destination `RenderTarget` bound (`renderer.setRenderTarget(rt); try { await
+   renderer.compileAsync(destScene, destCam); } finally { renderer.setRenderTarget(null); }`) so
+   pipelines match the target's HDR format and sample count.
+5. **Direct edge-CDN delivery & intent prefetching**: serve large immutable binaries (`.glb`,
+   `.webp`, `.ktx2`, `.wasm`) directly from an edge CDN with `Cache-Control: public, max-age=31536000,
+   immutable`, `Access-Control-Allow-Origin: *`, and `Cross-Origin-Resource-Policy: cross-origin`
+   (plus `<link rel="preconnect" href="https://cdn.example.com" crossorigin>` so CORS fetches reuse
+   the preconnected socket) to avoid reverse-proxy double-hop cache misses. In multi-scene
+   galleries, prefetch the target route chunk, WASM decoder, and primary `.glb` at low priority
+   after ~120–150 ms card hover/focus while keeping the gallery entry bundle free of Three.js code.
+6. **Post-load hygiene**: enforce the asset budget (default `<= 3.0 MB` compressed per scene; see
+   `vitrine-blender`). Walk `gltf.scene` to verify `castShadow`/`receiveShadow`, confirm
+   albedo/emissive textures have `SRGBColorSpace` and data maps have `NoColorSpace`, and register
+   every geometry, material, texture, and `ImageBitmap.close()` with your disposable bag.
 
 ## 7. `LOD`, impostors, `InstancedMesh` wind, and `AnimationMixer`
 
@@ -326,7 +380,10 @@ mixer.uncacheRoot(actor);
 Dispose every pass and node you created before `renderer.dispose()`:
 `renderPipeline.dispose()`, `scenePass.dispose()`, `bloomPass.dispose()`, `aoPass.dispose()`,
 `ssrPass.dispose()`, `dofPass.dispose()`, `traaPass.dispose()`, `lutResult.texture3D.dispose()`,
-`draco.dispose()`, `ktx2.dispose()`, `csm.dispose()` (owned via light disposal).
+`ktx2.dispose()`, `csm.dispose()` (owned via light disposal), and `bitmap.close()` for any
+off-thread `ImageBitmap` textures. Call `draco.dispose()` **only** for per-scene `DRACOLoader`
+instances — never dispose an app-wide singleton `sharedDraco` on route teardown (it revokes its
+worker blob URL without clearing `decoderPending`, breaking subsequent loads).
 
 | Feature               | Desktop budget                               | Mobile / fallback guidance             |
 | --------------------- | -------------------------------------------- | -------------------------------------- |
@@ -342,8 +399,8 @@ Dispose every pass and node you created before `renderer.dispose()`:
 When a scene misses its frame budget (`16.7 ms` @ 60 fps), optimize strictly top-down so craft never
 quietly regresses:
 
-| Priority                                             | Action                                                                                                                                                                                                                                                                   | Visual impact   |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
-| **Tier 1 (cut first)**                               | Cull off-screen / discarded compute particles; disable `castShadow` on distant or alpha-tested foliage cards; batch repeats via `EXT_mesh_gpu_instancing`; drop far/secondary textures to `512 px`; replace 3D Worley caustics with equivalent 2D `3×3` cellular Voronoi | Zero            |
-| **Tier 2 (bounded)**                                 | Trim secondary-light shadow resolution (`1024²`); cap DPR to `1.5–2.0`; reduce volumetric raymarch steps with blue-noise jitter                                                                                                                                          | Minimal         |
-| **Tier 3 (forbidden silent downgrades in Flagship)** | Never downgrade real screen-space refractive water to alpha-blended film, drop hero `reflector` `< 0.60`, replace Voronoi caustics with soft sine blobs, strip multi-octave water micro-chop to 2–3 low-freq sines, or flatten hero bevels/silhouettes                   | Breaks Flagship |
+| Priority                                             | Action                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Visual impact   |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| **Tier 1 (cut first)**                               | Remove `PointLight.castShadow = true` (6 cube passes/frame); replace `computeAsync()` in frame loops with sync `compute()` after `init()`; deduplicate WGSL pipelines (use `uniform()`/`InstancedMesh` instead of literal seeds in loops); bound DPR via pixel budget (`~3.8M px`) and cap offscreen HDR RT long edge (`≤ 1280 px`); replace multi-octave 3D `mx_fractal_noise_float` in finite-difference surface/water normals with irrational-ratio analytic waves and skip zero-weight branches (`foamIntensity === 0`); throttle per-frame `Raycaster` and Web Audio `AudioParam` ramps (`setTargetAtTime`/`linearRampToValueAtTime`, `≤ 20 Hz`, dirty-checked); replace large-radius CSS `backdrop-filter: blur(...)` on always-on HUD overlays with `≤ 4–8 px` blur or none; cull discarded compute particles; disable `castShadow` on distant/alpha foliage; batch repeats via instancing; drop far/secondary textures to `512 px`; replace 3D Worley caustics with 2D `3×3` Voronoi | Zero            |
+| **Tier 2 (bounded)**                                 | Trim secondary-light shadow resolution (`1024²`); scale planar `reflector` to `0.48–0.50` on choppy water or rough wet pavement (keep `≥ 0.60` for mirror-calm hero water/architectural glass); reduce volumetric raymarch steps with blue-noise jitter                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Minimal         |
+| **Tier 3 (forbidden silent downgrades in Flagship)** | Never downgrade real screen-space refractive water to alpha-blended film, drop mirror-calm hero `reflector` `< 0.60`, replace Voronoi caustics with soft sine blobs, strip multi-scale water micro-chop to 2–3 flat low-freq sines, or flatten hero bevels/silhouettes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Breaks Flagship |

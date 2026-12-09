@@ -3614,13 +3614,15 @@ export async function createThreeImpossiblePortalsScene(
   ]);
   disposables.push(unregisterLayers);
 
-  // Asynchronously precompile station + visible portal WGSL pipelines in parallel before dismissing loader
+  // Sequentially precompile station + visible portal WGSL pipelines (binding `rtTokyo` so
+  // portal pipelines match its HalfFloatType format & sample count) before dismissing loader
   if (!bag.isDisposed) {
     viewportControls.setLoadingProgress(0.86);
-    await Promise.all([
-      precompileSceneAsync(renderer, stationScene, camera, bag),
-      precompileSceneAsync(renderer, tokyoRealm.scene, portalCam, bag),
-    ]);
+    await precompileSceneAsync(renderer, stationScene, camera, bag);
+  }
+  if (!bag.isDisposed) {
+    viewportControls.setLoadingProgress(0.94);
+    await precompileSceneAsync(renderer, tokyoRealm.scene, portalCam, bag, rtTokyo);
   }
   if (!bag.isDisposed) {
     viewportControls.setLoadingProgress(1);

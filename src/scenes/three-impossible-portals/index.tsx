@@ -157,6 +157,8 @@ export default function ThreeImpossiblePortalsPage() {
       setCamera: (pos: [number, number, number], target: [number, number, number]) =>
         handleRef.current?.setCamera(pos, target),
       setDoorYaw: (yaw: number) => handleRef.current?.setDoorYaw(yaw),
+      setLoopPeriod: (periodSimSec: number, startDoorYaw?: number) =>
+        handleRef.current?.setLoopPeriod(periodSimSec, startDoorYaw),
       setParticlesVisible: (visible: boolean) => handleRef.current?.setParticlesVisible(visible),
       getActiveRealm: () => handleRef.current?.getActiveRealm(),
     });

@@ -136,6 +136,7 @@ export interface ThreeImpossiblePortalsHandle {
   setShot: (shotId: number) => void;
   setCamera: (pos: [number, number, number], target: [number, number, number]) => void;
   setDoorYaw: (yaw: number) => void;
+  setLoopPeriod: (periodSimSec: number, startDoorYaw?: number) => void;
   setParticlesVisible: (visible: boolean) => void;
   stepThroughPortal: (realm: PortalRealmId) => void;
   getActiveRealm: () => PortalRealmId;
@@ -2452,59 +2453,634 @@ export async function createThreeImpossiblePortalsScene(
   frameWarmAccentFront.position.set(0.0, 1.95, 0.82);
   doorGroup.add(frameWarmAccentFront);
 
-  // 9 Fallen Kyoto maple leaves scattered organically on the wet concrete around the rotating doorway
-  // + 10 Drifting 5-Pointed Kyoto Maple Leaves spilling out from the reverse (-Z) doorway!
-  const stationLeafGeo = track(new THREE.PlaneGeometry(0.15, 0.15));
+  // 850 Instanced 3D-Cupped Kyoto Maple Leaves (530 Crimson + 320 Autumn Gold — only 2 Draw Calls!)
+  // Continuously spill from the live rotating Kyoto (-Z) doorway, flutter organically across the
+  // rain-slicked midnight platform & trackside ballast, rest on the wet ground for 60 seconds,
+  // then gracefully curl/fade away and respawn back at the portal!
+  const stationLeafGeo = track(new THREE.PlaneGeometry(0.285, 0.285, 2, 2));
+  {
+    // Subtle 8mm organic saddle-cup curvature so every leaf catches wet moonlight & amber portal sheen
+    const lPos = stationLeafGeo.attributes.position as THREE.BufferAttribute;
+    for (let vi = 0; vi < lPos.count; vi++) {
+      const lx = lPos.getX(vi);
+      const ly = lPos.getY(vi);
+      const curl = (lx * lx - ly * ly * 0.65) * 0.65;
+      lPos.setZ(vi, curl);
+    }
+    lPos.needsUpdate = true;
+    stationLeafGeo.computeVertexNormals();
+  }
   const stLeafCrimsonMat = track(
     new THREE.MeshStandardMaterial({
       map: leafCrimsonTex,
-      alphaTest: 0.35,
-      roughness: 0.58,
+      alphaTest: 0.32,
+      roughness: 0.34,
+      metalness: 0.04,
+      emissive: new THREE.Color('#5a1408'),
+      emissiveIntensity: 0.55,
       side: THREE.DoubleSide,
     }),
   );
   const stLeafGoldMat = track(
     new THREE.MeshStandardMaterial({
       map: leafGoldTex,
-      alphaTest: 0.35,
-      roughness: 0.56,
+      alphaTest: 0.32,
+      roughness: 0.32,
+      metalness: 0.05,
+      emissive: new THREE.Color('#663806'),
+      emissiveIntensity: 0.52,
       side: THREE.DoubleSide,
     }),
   );
 
-  for (let i = 0; i < 9; i++) {
-    const angle = (i / 9) * Math.PI * 2 + 0.35;
-    const radius = 1.92 + (i % 3) * 0.36;
-    const lf = new THREE.Mesh(stationLeafGeo, i % 2 === 0 ? stLeafCrimsonMat : stLeafGoldMat);
-    lf.position.set(
-      DOOR_POS.x + Math.cos(angle) * radius,
-      0.01,
-      DOOR_POS.z + Math.sin(angle) * radius,
+  const CRIMSON_LEAF_COUNT = 530;
+  const GOLD_LEAF_COUNT = 320;
+  const TOTAL_MAPLE_LEAVES = CRIMSON_LEAF_COUNT + GOLD_LEAF_COUNT;
+  const LEAF_GROUND_LIFE = 60.0; // Every landed leaf stays on the wet ground for 60 seconds before vanishing
+  const LEAF_FADE_OUT_SEC = 4.5;
+
+  const crimsonLeavesInst = new THREE.InstancedMesh(
+    stationLeafGeo,
+    stLeafCrimsonMat,
+    CRIMSON_LEAF_COUNT,
+  );
+  crimsonLeavesInst.frustumCulled = false;
+  crimsonLeavesInst.renderOrder = 2;
+  stationScene.add(crimsonLeavesInst);
+
+  const goldLeavesInst = new THREE.InstancedMesh(stationLeafGeo, stLeafGoldMat, GOLD_LEAF_COUNT);
+  goldLeavesInst.frustumCulled = false;
+  goldLeavesInst.renderOrder = 2;
+  stationScene.add(goldLeavesInst);
+  disposables.push(() => {
+    crimsonLeavesInst.dispose();
+    goldLeavesInst.dispose();
+  });
+
+  const leafColorPaletteCrimson = [
+    new THREE.Color('#c8261d'),
+    new THREE.Color('#e63d24'),
+    new THREE.Color('#f06422'),
+    new THREE.Color('#b01f1b'),
+    new THREE.Color('#dc4820'),
+  ];
+  const leafColorPaletteGold = [
+    new THREE.Color('#f4b434'),
+    new THREE.Color('#e88a24'),
+    new THREE.Color('#f7cf54'),
+    new THREE.Color('#d97120'),
+  ];
+  for (let i = 0; i < CRIMSON_LEAF_COUNT; i++) {
+    crimsonLeavesInst.setColorAt(
+      i,
+      leafColorPaletteCrimson[i % leafColorPaletteCrimson.length] ?? leafColorPaletteCrimson[0]!,
     );
-    lf.rotation.set(-Math.PI / 2, 0, i * 1.15);
-    lf.scale.setScalar(0.85 + (i % 3) * 0.15);
-    stationScene.add(lf);
+  }
+  if (crimsonLeavesInst.instanceColor) crimsonLeavesInst.instanceColor.needsUpdate = true;
+  for (let i = 0; i < GOLD_LEAF_COUNT; i++) {
+    goldLeavesInst.setColorAt(
+      i,
+      leafColorPaletteGold[i % leafColorPaletteGold.length] ?? leafColorPaletteGold[0]!,
+    );
+  }
+  if (goldLeavesInst.instanceColor) goldLeavesInst.instanceColor.needsUpdate = true;
+
+  interface DynamicMapleLeaf {
+    readonly isGold: boolean;
+    readonly instIndex: number;
+    state: 'airborne' | 'grounded';
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    rx: number;
+    ry: number;
+    rz: number;
+    vrx: number;
+    vry: number;
+    vrz: number;
+    baseScale: number;
+    flutterPhase: number;
+    flutterFreq: number;
+    flutterAmp: number;
+    groundedAge: number;
+    groundY: number;
+    groundYaw: number;
+    groundTiltX: number;
+    groundTiltZ: number;
+    layerOffset: number;
   }
 
-  interface SpilledLeaf {
-    mesh: THREE.Mesh;
-    x0: number;
-    z0: number;
-    phase: number;
-    speed: number;
-  }
-  const spilledLeaves: SpilledLeaf[] = [];
-  for (let i = 0; i < 10; i++) {
-    const lf = new THREE.Mesh(stationLeafGeo, i % 3 === 0 ? stLeafGoldMat : stLeafCrimsonMat);
-    doorGroup.add(lf);
-    spilledLeaves.push({
-      mesh: lf,
-      x0: (((i * 41) % 100) / 100 - 0.5) * 2.1,
-      z0: -0.25 - (i % 5) * 0.32,
-      phase: i * 1.18,
-      speed: 0.36 + (i % 4) * 0.06,
+  // Deterministic pseudo-random helper so opening scatter looks curated yet organic
+  let leafRngState = 133791;
+  const leafRand = () => {
+    leafRngState = (leafRngState * 1664525 + 1013904223) >>> 0;
+    return leafRngState / 4294967296;
+  };
+
+  // Avoid solid prop footprints on the platform (bench, postbox, trashcan, locker, wet floor sign)
+  const isInsideStationProp = (x: number, z: number): boolean => {
+    if (x > -0.68 && x < 1.38 && z > -3.98 && z < -3.12) return true; // wooden bench
+    if (x > 3.92 && x < 5.75 && z > -4.45 && z < -3.28) return true; // coin locker
+    if (Math.hypot(x - 1.92, z + 3.54) < 0.36) return true; // Showa postbox
+    if (Math.hypot(x - 2.58, z + 3.68) < 0.36) return true; // trash bin
+    if (Math.hypot(x + 1.92, z + 0.32) < 0.28) return true; // wet floor sign
+    return false;
+  };
+
+  const sampleLeafGroundY = (x: number, z: number, layerOffset: number): number | null => {
+    if (z >= -4.58 && z <= 4.58) {
+      // Main concrete platform slab & wet puddles (Y = 0.0, puddles at 0.0045)
+      if (x >= -3.36 && x <= 6.18) {
+        if (isInsideStationProp(x, z)) return null;
+        return 0.009 + layerOffset;
+      }
+      // Left 1067mm railway track ballast bed (Y = -0.42)
+      if (x >= -6.22 && x <= -3.56) {
+        return -0.398 + layerOffset;
+      }
+    }
+    return null;
+  };
+
+  const spawnLeafAtKyotoDoor = (leaf: DynamicMapleLeaf, preflightSeconds = 0) => {
+    const yaw = doorGroup.rotation.y;
+    const sinY = Math.sin(yaw);
+    const cosY = Math.cos(yaw);
+    // Local Kyoto doorway face is -Z; world outward normal is (-sinY, 0, -cosY)
+    const outX = -sinY;
+    const outZ = -cosY;
+    const rightX = cosY;
+    const rightZ = -sinY;
+
+    const localX = (leafRand() - 0.5) * (PORTAL_W * 0.92);
+    const localY = 0.38 + leafRand() * (PORTAL_H * 0.88);
+    const localOut = 0.06 + leafRand() * 0.22;
+
+    leaf.state = 'airborne';
+    leaf.x = DOOR_POS.x + rightX * localX + outX * localOut;
+    leaf.y = localY;
+    leaf.z = DOOR_POS.z + rightZ * localX + outZ * localOut;
+
+    // Gusty outward breeze from the sunlit Kyoto shrine carrying leaves wide across the platform & tracks
+    const outSpeed = 0.65 + leafRand() * 1.95;
+    const sideSpread = (leafRand() - 0.5) * 1.45;
+    // Gentle station wind bias sweeping across open platform + toward tracks
+    const ambientWindX = -0.32 + (leafRand() - 0.5) * 0.68;
+    const ambientWindZ = 0.18 + (leafRand() - 0.5) * 0.86;
+    leaf.vx = outX * outSpeed + rightX * sideSpread + ambientWindX;
+    leaf.vz = outZ * outSpeed + rightZ * sideSpread + ambientWindZ;
+    leaf.vy = -(0.24 + leafRand() * 0.38);
+
+    leaf.rx = leafRand() * Math.PI * 2;
+    leaf.ry = leafRand() * Math.PI * 2;
+    leaf.rz = leafRand() * Math.PI * 2;
+    leaf.vrx = (leafRand() - 0.5) * 3.2;
+    leaf.vry = (leafRand() - 0.5) * 2.6;
+    leaf.vrz = (leafRand() - 0.5) * 3.4;
+    leaf.baseScale = 0.86 + leafRand() * 0.6;
+    leaf.flutterPhase = leafRand() * Math.PI * 2;
+    leaf.flutterFreq = 1.6 + leafRand() * 1.8;
+    leaf.flutterAmp = 0.26 + leafRand() * 0.38;
+    leaf.groundedAge = 0;
+
+    if (preflightSeconds > 0) {
+      leaf.x += leaf.vx * preflightSeconds;
+      leaf.z += leaf.vz * preflightSeconds;
+      leaf.y = Math.max(0.24, leaf.y + leaf.vy * preflightSeconds);
+    }
+  };
+
+  const mapleLeaves: DynamicMapleLeaf[] = [];
+  for (let i = 0; i < TOTAL_MAPLE_LEAVES; i++) {
+    const isGold = i >= CRIMSON_LEAF_COUNT;
+    const instIndex = isGold ? i - CRIMSON_LEAF_COUNT : i;
+    mapleLeaves.push({
+      isGold,
+      instIndex,
+      state: 'airborne',
+      x: 0,
+      y: 1,
+      z: 0,
+      vx: 0,
+      vy: -0.4,
+      vz: 0,
+      rx: 0,
+      ry: 0,
+      rz: 0,
+      vrx: 1,
+      vry: 1,
+      vrz: 1,
+      baseScale: 1,
+      flutterPhase: 0,
+      flutterFreq: 2,
+      flutterAmp: 0.3,
+      groundedAge: 0,
+      groundY: 0.01,
+      groundYaw: 0,
+      groundTiltX: 0,
+      groundTiltZ: 0,
+      layerOffset: (i % 16) * 0.00045,
     });
   }
+
+  const leafTmpMat = new THREE.Matrix4();
+  const leafTmpPos = new THREE.Vector3();
+  const leafTmpQuat = new THREE.Quaternion();
+  const leafTmpEuler = new THREE.Euler();
+  const leafTmpScale = new THREE.Vector3();
+
+  const writeLeafInstanceMatrix = (leaf: DynamicMapleLeaf) => {
+    let sc = leaf.baseScale;
+    if (leaf.state === 'grounded') {
+      const remaining = LEAF_GROUND_LIFE - leaf.groundedAge;
+      if (remaining < LEAF_FADE_OUT_SEC) {
+        const t = Math.max(0, remaining / LEAF_FADE_OUT_SEC);
+        sc *= t * t;
+      }
+      leafTmpPos.set(leaf.x, leaf.groundY, leaf.z);
+      leafTmpEuler.set(-Math.PI / 2 + leaf.groundTiltX, leaf.groundTiltZ, leaf.groundYaw, 'XYZ');
+    } else {
+      // Fade cleanly if drifting below cutaway edge outside the platform/track slab
+      if (leaf.y < -0.45) {
+        const edgeFade = Math.max(0, 1 - (-0.45 - leaf.y) / 1.35);
+        sc *= edgeFade;
+      }
+      leafTmpPos.set(leaf.x, leaf.y, leaf.z);
+      leafTmpEuler.set(leaf.rx, leaf.ry, leaf.rz, 'XYZ');
+    }
+    leafTmpQuat.setFromEuler(leafTmpEuler);
+    leafTmpScale.setScalar(Math.max(0.0001, sc));
+    leafTmpMat.compose(leafTmpPos, leafTmpQuat, leafTmpScale);
+    if (leaf.isGold) {
+      goldLeavesInst.setMatrixAt(leaf.instIndex, leafTmpMat);
+    } else {
+      crimsonLeavesInst.setMatrixAt(leaf.instIndex, leafTmpMat);
+    }
+  };
+
+  // Pre-warm the leaf simulation so frame 1 already shows rich crimson & golden leaves carpeting
+  // the rain-slicked platform + a lush swirling flurry actively pouring out of the Kyoto doorway!
+  const seedInitialMapleLeaves = () => {
+    leafRngState = 133791;
+    const AIRBORNE_SEED_COUNT = 175;
+    for (let i = 0; i < mapleLeaves.length; i++) {
+      const leaf = mapleLeaves[i]!;
+      if (i < AIRBORNE_SEED_COUNT) {
+        spawnLeafAtKyotoDoor(leaf, leafRand() * 3.6);
+      } else {
+        // Scatter grounded leaves naturally across the ENTIRE station platform & track ballast,
+        // lushly banking around the rotating doorway and open wet puddles while carpeting the whole station!
+        let gx = 0;
+        let gz = 0;
+        let gy: number | null = null;
+        for (let attempt = 0; attempt < 12 && gy === null; attempt++) {
+          const clusterRoll = leafRand();
+          if (clusterRoll < 0.42) {
+            // Concentrated scatter around the rotating doorway & wet puddles
+            const ang = leafRand() * Math.PI * 2;
+            const rad = 0.65 + Math.pow(leafRand(), 0.72) * 4.1;
+            gx = DOOR_POS.x + Math.cos(ang) * rad;
+            gz = DOOR_POS.z + Math.sin(ang) * rad;
+          } else if (clusterRoll < 0.84) {
+            // Broad lush carpet across the entire concrete platform, tactile tiles & canopy edge
+            gx = -3.3 + leafRand() * 9.42;
+            gz = -4.46 + leafRand() * 8.92;
+          } else {
+            // Wind-blown leaves settled down onto the dark trackside gravel ballast & sleepers
+            gx = -6.16 + leafRand() * 2.54;
+            gz = -4.46 + leafRand() * 8.92;
+          }
+          gy = sampleLeafGroundY(gx, gz, leaf.layerOffset);
+        }
+        if (gy === null) {
+          spawnLeafAtKyotoDoor(leaf, leafRand() * 1.8);
+        } else {
+          leaf.state = 'grounded';
+          leaf.x = gx;
+          leaf.y = gy;
+          leaf.z = gz;
+          leaf.groundY = gy;
+          leaf.groundYaw = leafRand() * Math.PI * 2;
+          leaf.groundTiltX = (leafRand() - 0.5) * 0.08;
+          leaf.groundTiltZ = (leafRand() - 0.5) * 0.08;
+          leaf.baseScale = 0.84 + leafRand() * 0.58;
+          // Stagger initial grounded ages evenly across 0..60s for continuous steady respawn cadence
+          leaf.groundedAge =
+            ((i - AIRBORNE_SEED_COUNT) / (mapleLeaves.length - AIRBORNE_SEED_COUNT)) *
+            LEAF_GROUND_LIFE;
+        }
+      }
+      writeLeafInstanceMatrix(leaf);
+    }
+    crimsonLeavesInst.instanceMatrix.needsUpdate = true;
+    goldLeavesInst.instanceMatrix.needsUpdate = true;
+  };
+  seedInitialMapleLeaves();
+
+  // Optional recording-only deterministic periodic loop mode (activated strictly via
+  // `window.__STAGE__.call('setLoopPeriod', periodSimSec, startDoorYaw)` so normal live
+  // web interaction retains the exact real-time 60s random leaf drift with zero overhead).
+  interface LoopLeafTrajectory {
+    readonly isGold: boolean;
+    readonly instIndex: number;
+    readonly birthPhase: number;
+    readonly baseScale: number;
+    readonly samples: Float32Array;
+    readonly sampleCount: number;
+    readonly landed: boolean;
+    readonly landAge: number;
+    readonly fellOffEdge: boolean;
+    readonly offEdgeAge: number;
+    readonly groundX: number;
+    readonly groundY: number;
+    readonly groundZ: number;
+    readonly groundYaw: number;
+    readonly groundTiltX: number;
+    readonly groundTiltZ: number;
+  }
+
+  interface LoopModeState {
+    readonly period: number;
+    readonly baseYaw: number;
+    readonly stepDt: number;
+    readonly trajectories: LoopLeafTrajectory[];
+    phaseTime: number;
+  }
+
+  let loopMode: LoopModeState | null = null;
+
+  const bakeLoopLeaves = (periodSimSec: number, baseYaw: number): LoopModeState => {
+    const STEP_DT = 1 / 30;
+    const DYNAMIC_CRIMSON = 230;
+    const DYNAMIC_GOLD = 140;
+    const DYNAMIC_TOTAL = DYNAMIC_CRIMSON + DYNAMIC_GOLD;
+    let rng = 24681357;
+    const rand = () => {
+      rng = (rng * 1664525 + 1013904223) >>> 0;
+      return rng / 4294967296;
+    };
+
+    const trajectories: LoopLeafTrajectory[] = [];
+    const maxSteps = Math.ceil(periodSimSec / STEP_DT) + 1;
+    const scratchBuf = new Float32Array(maxSteps * 6);
+
+    for (let m = 0; m < DYNAMIC_TOTAL; m++) {
+      const isGold = m >= DYNAMIC_CRIMSON;
+      const instIndex = isGold ? m - DYNAMIC_CRIMSON : m;
+      // Golden-ratio quasi-random stagger ensures uniform lush flow around all 360° of door rotation
+      const birthFrac = (((m * 0.61803398875 + 0.137) % 1) + 1) % 1;
+      const birthPhase = birthFrac * periodSimSec;
+      const birthYaw = baseYaw + birthFrac * Math.PI * 2;
+      const sinY = Math.sin(birthYaw);
+      const cosY = Math.cos(birthYaw);
+      const outX = -sinY;
+      const outZ = -cosY;
+      const rightX = cosY;
+      const rightZ = -sinY;
+
+      const localX = (rand() - 0.5) * (PORTAL_W * 0.92);
+      const localY = 0.38 + rand() * (PORTAL_H * 0.88);
+      const localOut = 0.06 + rand() * 0.22;
+
+      let x = DOOR_POS.x + rightX * localX + outX * localOut;
+      let y = localY;
+      let z = DOOR_POS.z + rightZ * localX + outZ * localOut;
+
+      const outSpeed = 0.65 + rand() * 1.95;
+      const sideSpread = (rand() - 0.5) * 1.45;
+      const ambientWindX = -0.32 + (rand() - 0.5) * 0.68;
+      const ambientWindZ = 0.18 + (rand() - 0.5) * 0.86;
+      let vx = outX * outSpeed + rightX * sideSpread + ambientWindX;
+      let vz = outZ * outSpeed + rightZ * sideSpread + ambientWindZ;
+      const vy = -(0.24 + rand() * 0.38);
+
+      let rx = rand() * Math.PI * 2;
+      let ry = rand() * Math.PI * 2;
+      let rz = rand() * Math.PI * 2;
+      const vrx = (rand() - 0.5) * 3.2;
+      const vry = (rand() - 0.5) * 2.6;
+      const vrz = (rand() - 0.5) * 3.4;
+      const baseScale = 0.86 + rand() * 0.6;
+      const flutterPhase = rand() * Math.PI * 2;
+      const flutterFreq = 1.6 + rand() * 1.8;
+      const flutterAmp = 0.26 + rand() * 0.38;
+      const layerOffset = (m % 16) * 0.00045;
+
+      let landed = false;
+      let landAge = periodSimSec;
+      let fellOffEdge = false;
+      let offEdgeAge = periodSimSec;
+      let groundX = x;
+      let groundY = 0.01;
+      let groundZ = z;
+      let groundYaw = ry;
+      let groundTiltX = 0;
+      let groundTiltZ = 0;
+
+      let sampleCount = 0;
+      for (let step = 0; step < maxSteps; step++) {
+        const off = step * 6;
+        scratchBuf[off] = x;
+        scratchBuf[off + 1] = y;
+        scratchBuf[off + 2] = z;
+        scratchBuf[off + 3] = rx;
+        scratchBuf[off + 4] = ry;
+        scratchBuf[off + 5] = rz;
+        sampleCount = step + 1;
+
+        const age = step * STEP_DT;
+        const tWorld = birthPhase + age;
+        const loopAng = (tWorld / periodSimSec) * Math.PI * 2;
+        const breezeX = Math.sin(loopAng * 2) * 0.24 - 0.12;
+        const breezeZ = Math.cos(loopAng * 2) * 0.22 + 0.06;
+
+        const drag = Math.exp(-STEP_DT * 0.55);
+        vx = vx * drag + breezeX * STEP_DT * 0.72;
+        vz = vz * drag + breezeZ * STEP_DT * 0.72;
+        const flutter = Math.sin(age * flutterFreq + flutterPhase);
+        const crossFlutter = Math.cos(age * flutterFreq * 0.83 + flutterPhase);
+        x += (vx + flutter * flutterAmp) * STEP_DT;
+        z += (vz + crossFlutter * flutterAmp * 0.82) * STEP_DT;
+        y += (vy + Math.abs(flutter) * 0.14) * STEP_DT;
+        rx += vrx * STEP_DT;
+        ry += vry * STEP_DT;
+        rz += vrz * STEP_DT;
+
+        const surfaceY = sampleLeafGroundY(x, z, layerOffset);
+        if (surfaceY !== null && y <= surfaceY) {
+          landed = true;
+          landAge = (step + 1) * STEP_DT;
+          groundX = x;
+          groundY = surfaceY;
+          groundZ = z;
+          groundYaw = ry;
+          groundTiltX = flutter * 0.04;
+          groundTiltZ = crossFlutter * 0.04;
+          if (step + 1 < maxSteps) {
+            const nextOff = (step + 1) * 6;
+            scratchBuf[nextOff] = groundX;
+            scratchBuf[nextOff + 1] = groundY;
+            scratchBuf[nextOff + 2] = groundZ;
+            scratchBuf[nextOff + 3] = -Math.PI / 2 + groundTiltX;
+            scratchBuf[nextOff + 4] = groundTiltZ;
+            scratchBuf[nextOff + 5] = groundYaw;
+            sampleCount = step + 2;
+          }
+          break;
+        }
+        if (y < -1.85) {
+          fellOffEdge = true;
+          offEdgeAge = (step + 1) * STEP_DT;
+          break;
+        }
+      }
+
+      trajectories.push({
+        isGold,
+        instIndex,
+        birthPhase,
+        baseScale,
+        samples: scratchBuf.slice(0, sampleCount * 6),
+        sampleCount,
+        landed,
+        landAge,
+        fellOffEdge,
+        offEdgeAge,
+        groundX,
+        groundY,
+        groundZ,
+        groundYaw,
+        groundTiltX,
+        groundTiltZ,
+      });
+    }
+
+    // Remaining 480 leaves form the lush wet grounded carpet across the platform, puddles & track ballast
+    // (wet leaves naturally adhere to rain-slicked concrete for 60s+, so they stay steady across a 10s loop).
+    const writeCarpetSlot = (isGold: boolean, instIndex: number, slotOrder: number) => {
+      const layerOffset = (slotOrder % 16) * 0.00045;
+      let gx = 0;
+      let gz = 0;
+      let gy: number | null = null;
+      for (let attempt = 0; attempt < 16 && gy === null; attempt++) {
+        const clusterRoll = rand();
+        if (clusterRoll < 0.42) {
+          const ang = rand() * Math.PI * 2;
+          const rad = 0.65 + Math.pow(rand(), 0.72) * 4.1;
+          gx = DOOR_POS.x + Math.cos(ang) * rad;
+          gz = DOOR_POS.z + Math.sin(ang) * rad;
+        } else if (clusterRoll < 0.84) {
+          gx = -3.3 + rand() * 9.42;
+          gz = -4.46 + rand() * 8.92;
+        } else {
+          gx = -6.16 + rand() * 2.54;
+          gz = -4.46 + rand() * 8.92;
+        }
+        gy = sampleLeafGroundY(gx, gz, layerOffset);
+      }
+      if (gy === null) {
+        leafTmpPos.set(0, -10, 0);
+        leafTmpEuler.set(0, 0, 0);
+        leafTmpScale.setScalar(0.0001);
+      } else {
+        const yaw = rand() * Math.PI * 2;
+        const tiltX = (rand() - 0.5) * 0.08;
+        const tiltZ = (rand() - 0.5) * 0.08;
+        const sc = 0.84 + rand() * 0.58;
+        leafTmpPos.set(gx, gy, gz);
+        leafTmpEuler.set(-Math.PI / 2 + tiltX, tiltZ, yaw, 'XYZ');
+        leafTmpScale.setScalar(sc);
+      }
+      leafTmpQuat.setFromEuler(leafTmpEuler);
+      leafTmpMat.compose(leafTmpPos, leafTmpQuat, leafTmpScale);
+      if (isGold) {
+        goldLeavesInst.setMatrixAt(instIndex, leafTmpMat);
+      } else {
+        crimsonLeavesInst.setMatrixAt(instIndex, leafTmpMat);
+      }
+    };
+
+    let carpetOrder = 0;
+    for (let idx = DYNAMIC_CRIMSON; idx < CRIMSON_LEAF_COUNT; idx++) {
+      writeCarpetSlot(false, idx, carpetOrder++);
+    }
+    for (let idx = DYNAMIC_GOLD; idx < GOLD_LEAF_COUNT; idx++) {
+      writeCarpetSlot(true, idx, carpetOrder++);
+    }
+
+    return {
+      period: periodSimSec,
+      baseYaw,
+      stepDt: STEP_DT,
+      trajectories,
+      phaseTime: 0,
+    };
+  };
+
+  const evaluateLoopLeaves = (lm: LoopModeState) => {
+    const period = lm.period;
+    const invStepDt = 1 / lm.stepDt;
+    const BIRTH_FADE = 0.28;
+    const END_FADE = Math.min(2.6, period * 0.22);
+
+    for (let i = 0; i < lm.trajectories.length; i++) {
+      const tr = lm.trajectories[i]!;
+      const age = (((lm.phaseTime - tr.birthPhase) % period) + period) % period;
+      let sc = tr.baseScale;
+
+      if (age < BIRTH_FADE) {
+        const u = age / BIRTH_FADE;
+        sc *= u * u * (3 - 2 * u);
+      }
+      const remaining = period - age;
+      if (remaining < END_FADE) {
+        const u = Math.max(0, remaining / END_FADE);
+        sc *= u * u;
+      }
+
+      if (tr.landed && age >= tr.landAge) {
+        leafTmpPos.set(tr.groundX, tr.groundY, tr.groundZ);
+        leafTmpEuler.set(-Math.PI / 2 + tr.groundTiltX, tr.groundTiltZ, tr.groundYaw, 'XYZ');
+      } else if (tr.fellOffEdge && age >= tr.offEdgeAge) {
+        leafTmpPos.set(0, -10, 0);
+        leafTmpEuler.set(0, 0, 0);
+        sc = 0;
+      } else {
+        const fStep = age * invStepDt;
+        const idx0 = Math.min(tr.sampleCount - 1, Math.floor(fStep));
+        const idx1 = Math.min(tr.sampleCount - 1, idx0 + 1);
+        const frac = fStep - idx0;
+        const o0 = idx0 * 6;
+        const o1 = idx1 * 6;
+        const s = tr.samples;
+        const lx = s[o0]! + (s[o1]! - s[o0]!) * frac;
+        const ly = s[o0 + 1]! + (s[o1 + 1]! - s[o0 + 1]!) * frac;
+        const lz = s[o0 + 2]! + (s[o1 + 2]! - s[o0 + 2]!) * frac;
+        const lrx = s[o0 + 3]! + (s[o1 + 3]! - s[o0 + 3]!) * frac;
+        const lry = s[o0 + 4]! + (s[o1 + 4]! - s[o0 + 4]!) * frac;
+        const lrz = s[o0 + 5]! + (s[o1 + 5]! - s[o0 + 5]!) * frac;
+        if (ly < -0.45) {
+          sc *= Math.max(0, 1 - (-0.45 - ly) / 1.35);
+        }
+        leafTmpPos.set(lx, ly, lz);
+        leafTmpEuler.set(lrx, lry, lrz, 'XYZ');
+      }
+
+      leafTmpQuat.setFromEuler(leafTmpEuler);
+      leafTmpScale.setScalar(Math.max(0.0001, sc));
+      leafTmpMat.compose(leafTmpPos, leafTmpQuat, leafTmpScale);
+      if (tr.isGold) {
+        goldLeavesInst.setMatrixAt(tr.instIndex, leafTmpMat);
+      } else {
+        crimsonLeavesInst.setMatrixAt(tr.instIndex, leafTmpMat);
+      }
+    }
+    crimsonLeavesInst.instanceMatrix.needsUpdate = true;
+    goldLeavesInst.instanceMatrix.needsUpdate = true;
+  };
 
   // =========================================================================
   // 6. Midnight Station Atmospheric Lighting Rig + Volumetric Canopy Lamp Cones
@@ -2969,17 +3545,18 @@ export async function createThreeImpossiblePortalsScene(
   });
 
   let rainLayerEnabled = true;
+  let leavesLayerEnabled = true;
   let particlesVisible = true;
   let lastKyotoMix = 0;
   let lastChimeTime = -10;
 
   const syncParticleVisibility = () => {
-    const show = rainLayerEnabled && particlesVisible;
-    rainSprites.visible = show;
-    splashSprites.visible = show;
-    for (const sl of spilledLeaves) {
-      sl.mesh.visible = particlesVisible;
-    }
+    const showRain = rainLayerEnabled && particlesVisible;
+    const showLeaves = leavesLayerEnabled && particlesVisible;
+    rainSprites.visible = showRain;
+    splashSprites.visible = showRain;
+    crimsonLeavesInst.visible = showLeaves;
+    goldLeavesInst.visible = showLeaves;
   };
 
   const unregisterLayers = viewportControls.registerLayerToggles([
@@ -2989,6 +3566,15 @@ export async function createThreeImpossiblePortalsScene(
       visible: true,
       onChange: (visible) => {
         rainLayerEnabled = visible;
+        syncParticleVisibility();
+      },
+    },
+    {
+      id: 'leaves',
+      label: 'Maple Leaves',
+      visible: true,
+      onChange: (visible) => {
+        leavesLayerEnabled = visible;
         syncParticleVisibility();
       },
     },
@@ -3046,8 +3632,10 @@ export async function createThreeImpossiblePortalsScene(
   // =========================================================================
   const controller: ThreeWebGPUController = {
     reset() {
+      loopMode = null;
       doorGroup.rotation.y = DOOR_YAW;
       syncDoorSpillUniforms();
+      seedInitialMapleLeaves();
       setShot(1);
     },
 
@@ -3100,42 +3688,99 @@ export async function createThreeImpossiblePortalsScene(
 
       controls.update();
 
-      // 1. Live station clock sweeping red second hand + railway signal 2s aspect toggle
+      // 1. Live station clock sweeping red second hand + railway signal aspect toggle
       //    + swaying industrial lamps + lifelike tabby cat
       //    + slow graceful Y-axis rotation of the freestanding Impossible Doorway!
-      const signalIsGreen = Math.floor(simTime / 2.0) % 2 === 0;
-      if (signalIsGreen !== lastSignalIsGreen) {
-        lastSignalIsGreen = signalIsGreen;
-        sigBottomLens.material = signalIsGreen ? sigGreenGlassMat : sigUnlitGlassMat;
-        sigTopLens.material = signalIsGreen ? sigUnlitGlassMat : sigRedGlassMat;
-        sigAspectLight.color.copy(signalIsGreen ? sigGreenColor : sigRedColor);
-        sigAspectLight.position.y = signalIsGreen ? 3.36 : 3.72;
-      }
-      if (params.doorSpin && activeRealm === 'station') {
-        doorGroup.rotation.y += motionDt * params.doorSpinSpeed;
-        syncDoorSpillUniforms();
-      }
-      secPivot.rotation.z = -(simTime * Math.PI * 2) / 60;
-      for (const l of swayingLamps) {
-        l.group.rotation.z = Math.sin(simTime * 1.15 + l.phase) * 0.032;
-        l.group.rotation.x = Math.cos(simTime * 0.92 + l.phase) * 0.018;
-      }
-      catHandle.update(simTime);
+      if (loopMode) {
+        loopMode.phaseTime = (loopMode.phaseTime + motionDt) % loopMode.period;
+        const loopFrac = loopMode.phaseTime / loopMode.period;
+        const loopAngle = loopFrac * Math.PI * 2;
+        const signalIsGreen = Math.floor(loopFrac * 8) % 2 === 0;
+        if (signalIsGreen !== lastSignalIsGreen) {
+          lastSignalIsGreen = signalIsGreen;
+          sigBottomLens.material = signalIsGreen ? sigGreenGlassMat : sigUnlitGlassMat;
+          sigTopLens.material = signalIsGreen ? sigUnlitGlassMat : sigRedGlassMat;
+          sigAspectLight.color.copy(signalIsGreen ? sigGreenColor : sigRedColor);
+          sigAspectLight.position.y = signalIsGreen ? 3.36 : 3.72;
+        }
+        if (params.doorSpin && activeRealm === 'station') {
+          doorGroup.rotation.y = loopMode.baseYaw + loopAngle;
+          syncDoorSpillUniforms();
+        }
+        secPivot.rotation.z = -loopAngle;
+        for (const l of swayingLamps) {
+          l.group.rotation.z = Math.sin(loopAngle * 4 + l.phase) * 0.032;
+          l.group.rotation.x = Math.cos(loopAngle * 3 + l.phase) * 0.018;
+        }
+        catHandle.update(Math.sin(loopAngle) * 4.2);
 
-      // 3. Drifting 5-pointed Kyoto maple leaves spilling out of the reverse doorway
-      for (const sl of spilledLeaves) {
-        const span = 3.2;
-        const drop = (simTime * sl.speed + sl.phase * 1.4) % span;
-        sl.mesh.position.set(
-          sl.x0 + Math.sin(simTime * 1.3 + sl.phase) * 0.35,
-          span - drop + 0.08,
-          sl.z0 - drop * 0.22 + Math.cos(simTime * 0.9 + sl.phase) * 0.14,
-        );
-        sl.mesh.rotation.set(
-          simTime * 1.1 + sl.phase,
-          simTime * 0.8 + sl.phase,
-          Math.sin(simTime * 1.5 + sl.phase) * 0.7,
-        );
+        if (leavesLayerEnabled && particlesVisible) {
+          evaluateLoopLeaves(loopMode);
+        }
+      } else {
+        const signalIsGreen = Math.floor(simTime / 2.0) % 2 === 0;
+        if (signalIsGreen !== lastSignalIsGreen) {
+          lastSignalIsGreen = signalIsGreen;
+          sigBottomLens.material = signalIsGreen ? sigGreenGlassMat : sigUnlitGlassMat;
+          sigTopLens.material = signalIsGreen ? sigUnlitGlassMat : sigRedGlassMat;
+          sigAspectLight.color.copy(signalIsGreen ? sigGreenColor : sigRedColor);
+          sigAspectLight.position.y = signalIsGreen ? 3.36 : 3.72;
+        }
+        if (params.doorSpin && activeRealm === 'station') {
+          doorGroup.rotation.y += motionDt * params.doorSpinSpeed;
+          syncDoorSpillUniforms();
+        }
+        secPivot.rotation.z = -(simTime * Math.PI * 2) / 60;
+        for (const l of swayingLamps) {
+          l.group.rotation.z = Math.sin(simTime * 1.15 + l.phase) * 0.032;
+          l.group.rotation.x = Math.cos(simTime * 0.92 + l.phase) * 0.018;
+        }
+        catHandle.update(simTime);
+
+        // 3. Physical Kyoto maple leaf drift, landing across the wet platform & 60s ground lifecycle
+        if (motionDt > 0 && leavesLayerEnabled && particlesVisible) {
+          const breezeX = Math.sin(simTime * 0.37) * 0.24 - 0.12;
+          const breezeZ = Math.cos(simTime * 0.29) * 0.22 + 0.06;
+          for (let i = 0; i < mapleLeaves.length; i++) {
+            const leaf = mapleLeaves[i]!;
+            if (leaf.state === 'grounded') {
+              leaf.groundedAge += motionDt;
+              if (leaf.groundedAge >= LEAF_GROUND_LIFE) {
+                spawnLeafAtKyotoDoor(leaf);
+              }
+            } else {
+              // Aerodynamic leaf flutter + gentle air drag + swirling midnight breeze
+              const drag = Math.exp(-motionDt * 0.55);
+              leaf.vx = leaf.vx * drag + breezeX * motionDt * 0.72;
+              leaf.vz = leaf.vz * drag + breezeZ * motionDt * 0.72;
+              const flutter = Math.sin(simTime * leaf.flutterFreq + leaf.flutterPhase);
+              const crossFlutter = Math.cos(simTime * leaf.flutterFreq * 0.83 + leaf.flutterPhase);
+              leaf.x += (leaf.vx + flutter * leaf.flutterAmp) * motionDt;
+              leaf.z += (leaf.vz + crossFlutter * leaf.flutterAmp * 0.82) * motionDt;
+              leaf.y += (leaf.vy + Math.abs(flutter) * 0.14) * motionDt;
+              leaf.rx += leaf.vrx * motionDt;
+              leaf.ry += leaf.vry * motionDt;
+              leaf.rz += leaf.vrz * motionDt;
+
+              const surfaceY = sampleLeafGroundY(leaf.x, leaf.z, leaf.layerOffset);
+              if (surfaceY !== null && leaf.y <= surfaceY) {
+                leaf.state = 'grounded';
+                leaf.y = surfaceY;
+                leaf.groundY = surfaceY;
+                leaf.groundedAge = 0;
+                leaf.groundYaw = leaf.ry;
+                leaf.groundTiltX = flutter * 0.04;
+                leaf.groundTiltZ = crossFlutter * 0.04;
+              } else if (leaf.y < -1.85) {
+                // Drifted past cutaway slab rim — respawn cleanly back at the Kyoto doorway
+                spawnLeafAtKyotoDoor(leaf);
+              }
+            }
+            writeLeafInstanceMatrix(leaf);
+          }
+          crimsonLeavesInst.instanceMatrix.needsUpdate = true;
+          goldLeavesInst.instanceMatrix.needsUpdate = true;
+        }
       }
 
       // 4. Advance GPU compute rain simulation when on station platform
@@ -3166,8 +3811,14 @@ export async function createThreeImpossiblePortalsScene(
       lastKyotoMix = kyotoMix;
 
       // 5. Update Tokyo & Kyoto real-time animations
-      tokyoRealm.update(simTime);
-      kyotoRealm.update(simTime);
+      if (loopMode) {
+        const tokyoLoopTime = (loopMode.phaseTime / loopMode.period) * (26 / 1.35);
+        tokyoRealm.update(tokyoLoopTime);
+        kyotoRealm.update(loopMode.phaseTime);
+      } else {
+        tokyoRealm.update(simTime);
+        kyotoRealm.update(simTime);
+      }
     },
 
     render() {
@@ -3224,6 +3875,7 @@ export async function createThreeImpossiblePortalsScene(
     },
 
     dispose() {
+      loopMode = null;
       for (let i = disposables.length - 1; i >= 0; i--) {
         disposables[i]?.();
       }
@@ -3240,6 +3892,22 @@ export async function createThreeImpossiblePortalsScene(
     setDoorYaw: (yaw: number) => {
       doorGroup.rotation.y = yaw;
       syncDoorSpillUniforms();
+    },
+    setLoopPeriod: (periodSimSec: number, startDoorYaw?: number) => {
+      if (!Number.isFinite(periodSimSec) || periodSimSec <= 0) {
+        loopMode = null;
+        seedInitialMapleLeaves();
+        return;
+      }
+      const baseYaw =
+        typeof startDoorYaw === 'number' && Number.isFinite(startDoorYaw)
+          ? startDoorYaw
+          : doorGroup.rotation.y;
+      simTime = 0;
+      doorGroup.rotation.y = baseYaw;
+      syncDoorSpillUniforms();
+      loopMode = bakeLoopLeaves(periodSimSec, baseYaw);
+      evaluateLoopLeaves(loopMode);
     },
     setParticlesVisible: (visible: boolean) => {
       particlesVisible = Boolean(visible);

@@ -143,7 +143,7 @@ def save_webp(
         tf.write(header)
         tf.write(img.tobytes())
     try:
-        cmd = ["cwebp", "-quiet", "-q", str(quality), "-m", "5"]
+        cmd = ["cwebp", "-quiet", "-q", str(quality), "-m", "6"]
         if c == 4:
             cmd += ["-alpha_q", "96"]
             if exact:
@@ -396,29 +396,29 @@ def generate_all_textures() -> None:
 
         # 2024 Cirrus SR22T G7 Xi Carbon sweeping lower obsidian-slate + geometric apex wedge + tail sweep
         slate_curve = (
-            0.220
-            + 0.012 * smoothstep(0.04, 0.23, ul)
-            - 0.014 * smoothstep(0.24, 0.52, ul)
-            + 0.105 * smoothstep(0.52, 0.77, ul)
-            + 0.585 * (smoothstep(0.73, 0.955, ul) ** 1.24)
+            0.225
+            + 0.014 * smoothstep(0.03, 0.18, ul)
+            - 0.016 * smoothstep(0.20, 0.48, ul)
+            + 0.110 * smoothstep(0.48, 0.74, ul)
+            + 0.620 * (smoothstep(0.71, 0.93, ul) ** 1.22)
         )
         slate_mask = (1.0 - smoothstep(slate_curve - 0.0024, slate_curve + 0.0024, vl)) * in_z
 
         # Authentic G7 geometric forward-pointing apex accent spear (seen on real N20GH & N410AS G7 GTS!)
-        wedge_top = slate_curve + 0.048 * smoothstep(0.46, 0.82, ul) * (1.0 - 0.22 * smoothstep(0.88, 0.99, ul))
+        wedge_top = slate_curve + 0.048 * smoothstep(0.44, 0.79, ul) * (1.0 - 0.22 * smoothstep(0.86, 0.98, ul))
         wedge_mask = (
             smoothstep(slate_curve - 0.0018, slate_curve + 0.0018, vl)
             * (1.0 - smoothstep(wedge_top - 0.0024, wedge_top + 0.0024, vl))
-            * smoothstep(0.44, 0.53, ul)
+            * smoothstep(0.42, 0.51, ul)
             * in_z
         )
 
         # Vibrant burnt-copper / apex-crimson metallic speed ribbon
-        cop_c = slate_curve + 0.024 + 0.034 * smoothstep(0.54, 0.94, ul)
-        cop_hw = 0.0125 + 0.0095 * smoothstep(0.45, 0.85, ul) * (1.0 - 0.35 * smoothstep(0.90, 0.99, ul))
+        cop_c = slate_curve + 0.024 + 0.034 * smoothstep(0.50, 0.92, ul)
+        cop_hw = 0.0125 + 0.0095 * smoothstep(0.42, 0.82, ul) * (1.0 - 0.35 * smoothstep(0.88, 0.98, ul))
         cop_mask = (
             (1.0 - smoothstep(cop_hw * 0.72, cop_hw * 1.05, np.abs(vl - cop_c)))
-            * smoothstep(0.018, 0.068, ul)
+            * smoothstep(0.016, 0.055, ul)
             * in_z
         )
 
@@ -426,16 +426,16 @@ def generate_all_textures() -> None:
         pin_c = slate_curve + 0.0068
         pin_mask = (
             (1.0 - smoothstep(0.0016, 0.0030, np.abs(vl - pin_c)))
-            * smoothstep(0.018, 0.065, ul)
+            * smoothstep(0.016, 0.055, ul)
             * in_z
         )
 
-        # Satin-matte anti-glare upper cowling crown panel ahead of windshield (ul 0.04..0.245, vl > 0.365)
-        ag_border = 0.368 - 0.018 * smoothstep(0.04, 0.24, ul)
+        # Satin-matte anti-glare upper cowling crown panel ahead of windshield (ul 0.03..0.175, vl > 0.385)
+        ag_border = 0.392 - 0.018 * smoothstep(0.03, 0.175, ul)
         antiglare_mask = (
             smoothstep(ag_border - 0.0025, ag_border + 0.0025, vl)
-            * smoothstep(0.032, 0.045, ul)
-            * (1.0 - smoothstep(0.240, 0.248, ul))
+            * smoothstep(0.024, 0.038, ul)
+            * (1.0 - smoothstep(0.170, 0.178, ul))
             * in_z
         )
 
@@ -457,29 +457,29 @@ def generate_all_textures() -> None:
 
         # Subtle realistic turbo exhaust soot plume under lower forward belly
         soot = (
-            np.exp(-((ul - 0.215) / 0.062) ** 2)
-            * np.exp(-((vl - 0.065) / 0.036) ** 2)
-            * (ul > 0.17)
+            np.exp(-((ul - 0.160) / 0.052) ** 2)
+            * np.exp(-((vl - 0.055) / 0.034) ** 2)
+            * (ul > 0.12)
             * in_z
             * (0.48 + 0.52 * micro)
         )
         col = col * (1.0 - soot[..., None] * 0.28)
         rough = np.clip(rough + soot * 0.26, 0.11, 0.92)
 
-        # Crisp 4K aerospace panel lines: firewall (ul=0.242), horizontal cowling split (vl=0.232 — cleanly below CIRRUS!)
-        seam = np.maximum(seam, (1.0 - smoothstep(0.0005, 0.0011, np.abs(ul - 0.242))) * (vl < 0.39) * in_z * 0.82)
-        seam = np.maximum(seam, (1.0 - smoothstep(0.0007, 0.0015, np.abs(vl - 0.232))) * (ul > 0.016) * (ul < 0.242) * in_z * 0.76)
+        # Crisp 4K aerospace panel lines: firewall (ul=0.174), horizontal cowling split (vl=0.238 — cleanly below CIRRUS!)
+        seam = np.maximum(seam, (1.0 - smoothstep(0.0005, 0.0011, np.abs(ul - 0.174))) * (vl < 0.42) * in_z * 0.82)
+        seam = np.maximum(seam, (1.0 - smoothstep(0.0007, 0.0015, np.abs(vl - 0.238))) * (ul > 0.016) * (ul < 0.174) * in_z * 0.76)
 
         # Upper cowling oil filler access door + push-latch dimple
-        oil_l = (1.0 - smoothstep(0.0005, 0.0010, np.abs(ul - 0.162))) * (vl > 0.305) * (vl < 0.352)
-        oil_r = (1.0 - smoothstep(0.0005, 0.0010, np.abs(ul - 0.198))) * (vl > 0.305) * (vl < 0.352)
-        oil_t = (1.0 - smoothstep(0.0007, 0.0015, np.abs(vl - 0.352))) * (ul > 0.162) * (ul < 0.198)
-        oil_b = (1.0 - smoothstep(0.0007, 0.0015, np.abs(vl - 0.305))) * (ul > 0.162) * (ul < 0.198)
+        oil_l = (1.0 - smoothstep(0.0005, 0.0010, np.abs(ul - 0.105))) * (vl > 0.315) * (vl < 0.362)
+        oil_r = (1.0 - smoothstep(0.0005, 0.0010, np.abs(ul - 0.138))) * (vl > 0.315) * (vl < 0.362)
+        oil_t = (1.0 - smoothstep(0.0007, 0.0015, np.abs(vl - 0.362))) * (ul > 0.105) * (ul < 0.138)
+        oil_b = (1.0 - smoothstep(0.0007, 0.0015, np.abs(vl - 0.315))) * (ul > 0.105) * (ul < 0.138)
         seam = np.maximum(seam, np.maximum(np.maximum(oil_l, oil_r), np.maximum(oil_t, oil_b)) * in_z * 0.68)
 
         # Recessed aft-cowling cooling gill louvers (5 crisp slanted slots on lower cowling cheek!)
         for k_lv in range(5):
-            u_lv = 0.185 + k_lv * 0.0082
+            u_lv = 0.125 + k_lv * 0.0074
             lv_slot = (
                 (1.0 - smoothstep(0.0012, 0.0024, np.abs((ul - u_lv) + (vl - 0.145) * 0.14)))
                 * (vl > 0.118) * (vl < 0.172) * in_z
@@ -487,78 +487,78 @@ def generate_all_textures() -> None:
             louvers = np.maximum(louvers, lv_slot * 0.85)
 
         # Gull-wing cabin door perimeter seam
-        dl = (1.0 - smoothstep(0.0006, 0.0012, np.abs(ul - 0.344))) * (vl > 0.165) * (vl < 0.535)
-        dr = (1.0 - smoothstep(0.0006, 0.0012, np.abs(ul - 0.484))) * (vl > 0.165) * (vl < 0.548)
-        db = (1.0 - smoothstep(0.0008, 0.0018, np.abs(vl - 0.165))) * (ul > 0.344) * (ul < 0.484)
+        dl = (1.0 - smoothstep(0.0006, 0.0012, np.abs(ul - 0.274))) * (vl > 0.165) * (vl < 0.585)
+        dr = (1.0 - smoothstep(0.0006, 0.0012, np.abs(ul - 0.402))) * (vl > 0.165) * (vl < 0.600)
+        db = (1.0 - smoothstep(0.0008, 0.0018, np.abs(vl - 0.165))) * (ul > 0.274) * (ul < 0.402)
         seam = np.maximum(seam, np.maximum(dl, np.maximum(dr, db)) * in_z * 0.82)
 
         # Port-side baggage compartment door + circular key lock dimple + GPU access hatch
         if zone_name == "port":
-            bl = (1.0 - smoothstep(0.0006, 0.0012, np.abs(ul - 0.532))) * (vl > 0.185) * (vl < 0.355)
-            br = (1.0 - smoothstep(0.0006, 0.0012, np.abs(ul - 0.596))) * (vl > 0.185) * (vl < 0.355)
-            bt = (1.0 - smoothstep(0.0008, 0.0017, np.abs(vl - 0.355))) * (ul > 0.532) * (ul < 0.596)
-            bb = (1.0 - smoothstep(0.0008, 0.0017, np.abs(vl - 0.185))) * (ul > 0.532) * (ul < 0.596)
+            bl = (1.0 - smoothstep(0.0006, 0.0012, np.abs(ul - 0.486))) * (vl > 0.185) * (vl < 0.375)
+            br = (1.0 - smoothstep(0.0006, 0.0012, np.abs(ul - 0.556))) * (vl > 0.185) * (vl < 0.375)
+            bt = (1.0 - smoothstep(0.0008, 0.0017, np.abs(vl - 0.375))) * (ul > 0.486) * (ul < 0.556)
+            bb = (1.0 - smoothstep(0.0008, 0.0017, np.abs(vl - 0.185))) * (ul > 0.486) * (ul < 0.556)
             seam = np.maximum(seam, np.maximum(np.maximum(bl, br), np.maximum(bt, bb)) * in_z * 0.76)
 
         # CAPS parachute composite egress cover seam on upper aft turtledeck
         caps_s = (
-            (1.0 - smoothstep(0.0006, 0.0013, np.abs(ul - 0.575))) * (vl > 0.46) * (vl < 0.55)
-            + (1.0 - smoothstep(0.0006, 0.0013, np.abs(ul - 0.625))) * (vl > 0.46) * (vl < 0.55)
-            + (1.0 - smoothstep(0.0008, 0.0016, np.abs(vl - 0.46))) * (ul > 0.575) * (ul < 0.625)
+            (1.0 - smoothstep(0.0006, 0.0013, np.abs(ul - 0.545))) * (vl > 0.48) * (vl < 0.58)
+            + (1.0 - smoothstep(0.0006, 0.0013, np.abs(ul - 0.600))) * (vl > 0.48) * (vl < 0.58)
+            + (1.0 - smoothstep(0.0008, 0.0016, np.abs(vl - 0.48))) * (ul > 0.545) * (ul < 0.600)
         )
         seam = np.maximum(seam, np.clip(caps_s, 0.0, 1.0) * in_z * 0.55)
 
-        for u_st in (0.675, 0.785, 0.875):
+        for u_st in (0.655, 0.765, 0.855):
             seam = np.maximum(seam, (1.0 - smoothstep(0.0005, 0.0011, np.abs(ul - u_st))) * (vl < 0.50) * in_z * 0.34)
 
         # Flush Dzus / Camloc fasteners along firewall & cowling split + fine tailcone rivet dots
         fy = np.mod(vl * 56.0, 1.0)
         fx = np.mod(ul * 72.0, 1.0)
         f_fw = (
-            (1.0 - smoothstep(0.0008, 0.0017, np.abs(ul - 0.238)))
+            (1.0 - smoothstep(0.0008, 0.0017, np.abs(ul - 0.170)))
             * (1.0 - smoothstep(0.15, 0.28, np.abs(fy - 0.5)))
-            * (vl > 0.08) * (vl < 0.37) * in_z * 0.64
+            * (vl > 0.08) * (vl < 0.39) * in_z * 0.64
         )
         f_cw = (
-            (1.0 - smoothstep(0.0014, 0.0028, np.abs(vl - 0.239)))
+            (1.0 - smoothstep(0.0014, 0.0028, np.abs(vl - 0.245)))
             * (1.0 - smoothstep(0.15, 0.28, np.abs(fx - 0.5)))
-            * (ul > 0.03) * (ul < 0.234) * in_z * 0.58
+            * (ul > 0.025) * (ul < 0.168) * in_z * 0.58
         )
         fasteners = np.maximum(fasteners, np.maximum(f_fw, f_cw))
 
         # Static port metallic ring & center orifice
-        sp_d = np.sqrt(((ul - 0.642) * 2.4) ** 2 + ((vl - 0.268) * 1.0) ** 2)
+        sp_d = np.sqrt(((ul - 0.625) * 2.4) ** 2 + ((vl - 0.280) * 1.0) ** 2)
         seam = np.maximum(seam, (1.0 - smoothstep(0.0018, 0.0034, np.abs(sp_d - 0.0080))) * in_z * 0.78)
 
         # --- CRISP RIGHT-READING SDF TYPOGRAPHY ---
-        # 1. Registration `N227SR` on aft pearl-white flank (matching real N20GH / N410AS placement!)
-        reg_v = v0_z + 0.348 * (v1_z - v0_z)
+        # 1. Registration `N227SR` on aft pearl-white flank
+        reg_v = v0_z + 0.355 * (v1_z - v0_z)
         reg_h = 0.046 * (v1_z - v0_z)
-        reg_u = 0.592 if not flip_u else (1.0 - 0.698)
+        reg_u = 0.568 if not flip_u else (1.0 - 0.674)
         stamp_sdf_text(text_dark, "N227SR", reg_u, reg_v, char_w_u=0.0126, char_h_v=reg_h, stroke_r=0.00130, spacing_mul=1.22, slant=0.17)
 
         # 2. `CIRRUS` cleanly ABOVE the cowling split seam & copper stripe on pearl-white upper cheek
-        c_v = v0_z + 0.288 * (v1_z - v0_z)
-        c_h = 0.030 * (v1_z - v0_z)
-        c_u = 0.074 if not flip_u else (1.0 - 0.194)
-        stamp_sdf_text(text_dark, "CIRRUS", c_u, c_v, char_w_u=0.0128, char_h_v=c_h, stroke_r=0.00095, spacing_mul=1.42, slant=0.14)
+        c_v = v0_z + 0.296 * (v1_z - v0_z)
+        c_h = 0.028 * (v1_z - v0_z)
+        c_u = 0.044 if not flip_u else (1.0 - 0.152)
+        stamp_sdf_text(text_dark, "CIRRUS", c_u, c_v, char_w_u=0.0114, char_h_v=c_h, stroke_r=0.00090, spacing_mul=1.38, slant=0.14)
 
         # 3. `SR22T G7` in brushed titanium-silver inside the metallic obsidian lower cowling band
-        s_v = v0_z + 0.158 * (v1_z - v0_z)
-        s_h = 0.023 * (v1_z - v0_z)
-        s_u = 0.082 if not flip_u else (1.0 - 0.176)
-        stamp_sdf_text(text_silver, "SR22T G7", s_u, s_v, char_w_u=0.0088, char_h_v=s_h, stroke_r=0.00075, spacing_mul=1.28, slant=0.15)
+        s_v = v0_z + 0.164 * (v1_z - v0_z)
+        s_h = 0.022 * (v1_z - v0_z)
+        s_u = 0.046 if not flip_u else (1.0 - 0.136)
+        stamp_sdf_text(text_silver, "SR22T G7", s_u, s_v, char_w_u=0.0082, char_h_v=s_h, stroke_r=0.00072, spacing_mul=1.26, slant=0.15)
 
-        # 4. `G7` emblem + `XI` accent inside the dark metallic obsidian vertical stabilizer
-        g_v = v0_z + 0.705 * (v1_z - v0_z)
+        # 4. `G7` emblem inside the dark metallic obsidian vertical stabilizer
+        g_v = v0_z + 0.725 * (v1_z - v0_z)
         g_h = 0.072 * (v1_z - v0_z)
-        g_u = 0.896 if not flip_u else (1.0 - 0.946)
-        stamp_sdf_text(text_silver, "G7", g_u, g_v, char_w_u=0.0172, char_h_v=g_h, stroke_r=0.00165, spacing_mul=1.24, slant=0.18)
+        g_u = 0.876 if not flip_u else (1.0 - 0.926)
+        stamp_sdf_text(text_silver, "G7", g_u, g_v, char_w_u=0.0165, char_h_v=g_h, stroke_r=0.00160, spacing_mul=1.22, slant=0.18)
 
         # 5. `CAPS` warning stencil near aft turtledeck rocket egress hatch
-        cp_v = v0_z + 0.435 * (v1_z - v0_z)
+        cp_v = v0_z + 0.455 * (v1_z - v0_z)
         cp_h = 0.016 * (v1_z - v0_z)
-        cp_u = 0.585 if not flip_u else (1.0 - 0.620)
+        cp_u = 0.556 if not flip_u else (1.0 - 0.592)
         stamp_sdf_text(text_copper, "CAPS", cp_u, cp_v, char_w_u=0.0058, char_h_v=cp_h, stroke_r=0.00050, spacing_mul=1.28, slant=0.08)
 
     col = col * (1.0 - text_dark[..., None]) + reg_charcoal * text_dark[..., None]
@@ -783,7 +783,7 @@ def generate_all_textures() -> None:
     save_webp(
         height_to_normal_u8(downsample_2x(c_h), strength=2.6),
         os.path.join(OUT_ASSETS_DIR, "cockpit_normal.webp"),
-        quality=84,
+        quality=80,
     )
     save_webp(
         pack_arm_u8(downsample_2x(c_ao), downsample_2x(c_rough), downsample_2x(c_metal)),
@@ -807,15 +807,17 @@ def generate_all_textures() -> None:
     outer_fade = 1.0 - smoothstep(0.94, 1.00, rad)
     radial_env = inner_fade * outer_fade
 
-    mid_glint = np.exp(-((rad - 0.54) / 0.19) ** 2) * streak3 * 0.14
-    tip_silver = smoothstep(0.915, 0.948, rad) * (1.0 - smoothstep(0.965, 0.996, rad)) * (0.35 + 0.65 * streak3)
+    mid_glint = np.exp(-((rad - 0.54) / 0.19) ** 2) * streak3 * 0.18
+    tip_band1 = smoothstep(0.875, 0.888, rad) * (1.0 - smoothstep(0.902, 0.916, rad))
+    tip_band2 = smoothstep(0.938, 0.952, rad) * (1.0 - smoothstep(0.972, 0.992, rad))
+    tip_silver = np.clip((tip_band1 * 0.72 + tip_band2) * (0.48 + 0.52 * streak3), 0.0, 1.0)
 
-    base_a = radial_env * (0.042 + 0.175 * streak3 + 0.048 * streak6) * (1.0 - 0.30 * rad)
-    alpha = np.clip(base_a + tip_silver * 0.10, 0.0, 0.31)
+    base_a = radial_env * (0.048 + 0.185 * streak3 + 0.045 * streak6) * (1.0 - 0.28 * rad)
+    alpha = np.clip(base_a + tip_silver * 0.14, 0.0, 0.34)
 
-    p_r = (30.0 + mid_glint * 190.0) * (1.0 - tip_silver) + 216.0 * tip_silver
-    p_g = (34.0 + mid_glint * 198.0) * (1.0 - tip_silver) + 222.0 * tip_silver
-    p_b = (40.0 + mid_glint * 212.0) * (1.0 - tip_silver) + 232.0 * tip_silver
+    p_r = (32.0 + mid_glint * 195.0) * (1.0 - tip_silver) + 236.0 * tip_silver
+    p_g = (36.0 + mid_glint * 204.0) * (1.0 - tip_silver) + 240.0 * tip_silver
+    p_b = (42.0 + mid_glint * 218.0) * (1.0 - tip_silver) + 248.0 * tip_silver
 
     prop_rgba = np.stack([
         np.clip(p_r, 0, 255),
@@ -1275,22 +1277,22 @@ def assign_cockpit_quadrant_uv(
 def uv_fuselage_livery(p_rt: Vector, face_cx: float | None = None) -> tuple[float, float]:
     """Non-mirrored 4K fuselage UV: Zone 1 (Port) reads nose->tail, Zone 2 (Stbd) reads tail->nose."""
     cx = p_rt.x if face_cx is None else face_cx
-    u_nt = min(0.992, max(0.008, (p_rt.z + 3.55) / 7.75))
-    vl = min(1.0, max(0.0, (p_rt.y + 0.50) / 2.15))
+    u_nt = min(0.992, max(0.008, (p_rt.z + 2.86) / 7.72))
+    vl = min(1.0, max(0.0, (p_rt.y + 0.54) / 2.15))
     if cx < 0.0:
         return (u_nt, 0.675 + vl * 0.310)
     return (1.0 - u_nt, 0.340 + vl * 0.310)
 
 
 def uv_wing_livery(abs_x: float, chord_t: float) -> tuple[float, float]:
-    u = min(0.992, max(0.008, abs_x / 5.84))
+    u = min(0.992, max(0.008, abs_x / 5.835))
     v = 0.018 + min(1.0, max(0.0, chord_t)) * 0.285
     return (u, v)
 
 
 def uv_htail_livery(abs_x: float, chord_t: float) -> tuple[float, float]:
     """Clean H-tail UV sampling pearl-white inboard + swept copper/obsidian tip (ZERO fuel cap/wingwalk!)."""
-    u = 0.44 + min(1.0, max(0.0, abs_x / 1.92)) * 0.54
+    u = 0.44 + min(1.0, max(0.0, abs_x / 1.99)) * 0.54
     v = 0.018 + min(1.0, max(0.0, chord_t)) * 0.285
     return (u, v)
 
@@ -1375,31 +1377,30 @@ def naca_0010_ring(
     return list(reversed(pts_u)) + pts_l[1:-1]
 
 
-# Authentic 2024 Cirrus SR22T G7 Fuselage Master Stations:
-# - Sleek lowered G7 cowling & firewall sill (y_top = 0.292 at z = -1.52 -> unobstructed over-the-nose sightline!)
-# - Broad muscular flat-crowned TSIO-550-K nose bowl (p_top = 2.40..2.50) housing integrated front cooling inlets
-# - Steeply raked (~35 deg) panoramic windshield soaring to cabin crown y_top = 0.785 m
-# - Streamlined tailcone stinger tapering cleanly to z = +4.12 m (total length 7.92 m with spinner tip at -3.80 m!)
+# Official 2025 Cirrus SR22T G7 Fuselage Master Stations (calibrated to AFM Figure 1-1 Three-View):
+#   - Spinner tip at z = -3.12 m, rudder TE at z = +4.80 m -> exact 7.92 m overall length
+#   - Tire bottom at y = -1.180 m, vertical tail tip at y = +1.530 m -> exact 2.71 m overall height
+#   - Windshield base stays at z = -1.52 m so virtual cockpit & Pilot_Eye_Anchor align flush
 # Tuple: (z, w_half, y_bot, y_top, y_mid_bias, p_top, p_bot)
 FUSE_MASTER = [
-    (-3.46, 0.215, -0.172, 0.252,  0.000, 2.02, 2.02),  # Spinner backplate flange (centered y=+0.04)
-    (-3.36, 0.422, -0.256, 0.264, -0.008, 2.42, 2.24),  # Muscular G7 nose bowl housing front cheek inlets
-    (-3.12, 0.512, -0.314, 0.276, -0.016, 2.46, 2.32),  # Forward cowling cheek swell
-    (-2.66, 0.578, -0.356, 0.286, -0.022, 2.42, 2.42),  # Mid horizontally-opposed engine cowling
-    (-2.10, 0.622, -0.384, 0.292, -0.026, 2.38, 2.50),  # Aft engine cowling
-    (-1.66, 0.648, -0.398, 0.294, -0.028, 2.36, 2.56),  # Firewall station
-    (-1.52, 0.658, -0.404, 0.302, -0.028, 2.34, 2.60),  # Flush windshield base sill (matches glareshield!)
-    (-1.18, 0.676, -0.414, 0.538, -0.026, 2.24, 2.64),  # Mid steeply raked panoramic windshield
-    (-0.84, 0.686, -0.418, 0.752, -0.024, 2.18, 2.66),  # Windshield header arch
-    (-0.40, 0.690, -0.420, 0.785, -0.022, 2.16, 2.68),  # Cabin crown (max width 1.38 m)
-    ( 0.16, 0.676, -0.414, 0.772, -0.020, 2.16, 2.65),  # B-pillar / aft gull-wing door
-    ( 0.68, 0.630, -0.386, 0.708, -0.016, 2.14, 2.55),  # Swept teardrop rear cabin window
-    ( 1.12, 0.542, -0.340, 0.592, -0.010, 2.10, 2.40),  # Fastback turtledeck shoulder
-    ( 1.64, 0.412, -0.264, 0.440, -0.005, 2.06, 2.22),  # Dorsal fin strake origin
-    ( 2.28, 0.284, -0.172, 0.318,  0.000, 2.02, 2.10),  # Mid tailcone
-    ( 2.98, 0.176, -0.076, 0.232,  0.000, 2.00, 2.04),  # Aft tailcone
-    ( 3.64, 0.096,  0.018, 0.188,  0.000, 2.00, 2.00),  # Tailcone H-tail root
-    ( 4.10, 0.028,  0.088, 0.152,  0.000, 2.00, 2.00),  # Streamlined tailcone stinger tip
+    (-2.76, 0.215, -0.195, 0.235,  0.000, 2.02, 2.02),  # Spinner backplate flange (centered y=+0.02)
+    (-2.64, 0.455, -0.315, 0.258, -0.010, 2.45, 2.26),  # Muscular G7 nose bowl housing twin kidney inlets
+    (-2.42, 0.528, -0.392, 0.282, -0.018, 2.48, 2.34),  # Plump forward cowling cheek & shark-belly sweep
+    (-2.10, 0.578, -0.448, 0.308, -0.022, 2.42, 2.44),  # Mid horizontally-opposed TSIO-550-K cowling
+    (-1.74, 0.618, -0.470, 0.330, -0.026, 2.38, 2.54),  # Aft engine cowling
+    (-1.52, 0.635, -0.478, 0.344, -0.028, 2.36, 2.60),  # Firewall / flush windshield base sill
+    (-1.20, 0.658, -0.482, 0.585, -0.026, 2.24, 2.64),  # Mid steeply raked panoramic windshield
+    (-0.82, 0.674, -0.480, 0.798, -0.024, 2.18, 2.66),  # Windshield header arch
+    (-0.36, 0.680, -0.476, 0.858, -0.022, 2.16, 2.68),  # Cabin crown (2.04 m above ground)
+    ( 0.16, 0.672, -0.462, 0.842, -0.020, 2.16, 2.64),  # B-pillar / aft gull-wing door
+    ( 0.64, 0.640, -0.436, 0.778, -0.016, 2.14, 2.54),  # Swept teardrop rear cabin window
+    ( 1.12, 0.580, -0.392, 0.682, -0.010, 2.10, 2.40),  # Fastback turtledeck shoulder
+    ( 1.62, 0.472, -0.334, 0.562, -0.005, 2.06, 2.24),  # Aft cabin taper
+    ( 2.22, 0.335, -0.256, 0.458,  0.000, 2.02, 2.12),  # Mid tailcone
+    ( 2.86, 0.218, -0.180, 0.422,  0.000, 2.00, 2.06),  # Tailcone saddle ahead of dorsal fin
+    ( 3.48, 0.138, -0.120, 0.415,  0.000, 2.00, 2.02),  # H-tail root station
+    ( 4.02, 0.076, -0.078, 0.375,  0.000, 2.00, 2.00),  # Aft H-tail fairing
+    ( 4.34, 0.024, -0.020, 0.240,  0.000, 2.00, 2.00),  # Rounded tailcone heel tucked cleanly inside rudder
 ]
 
 
@@ -1450,15 +1451,15 @@ def fuse_surface_pt(z: float, theta: float, inset: float = 0.0) -> Vector:
     sgn_x = 1.0 if st >= 0.0 else -1.0
     sgn_y = 1.0 if ct >= 0.0 else -1.0
 
-    # Sculptedfront cowling cheek inlets indentation right next to spinner (smooth molded nose bowl!)
+    # Sculpted front cowling cheek inlets indentation right beside spinner (smooth molded nose bowl)
     cowl_indent = 0.0
-    if -3.45 < z < -3.05:
+    if -2.75 < z < -2.36:
         ax_est = abs(st) * w_eff
         ay_est = yc + ct * ry
-        d_inlet = math.sqrt(((ax_est - 0.265) / 0.115) ** 2 + ((ay_est - 0.045) / 0.070) ** 2)
+        d_inlet = math.sqrt(((ax_est - 0.285) / 0.125) ** 2 + ((ay_est - 0.025) / 0.078) ** 2)
         if d_inlet < 1.25:
-            z_env = smoothstep(-3.05, -3.38, z) * (1.0 - 0.15 * smoothstep(-3.43, -3.46, z))
-            cowl_indent = (1.0 - smoothstep(0.35, 1.25, d_inlet)) * 0.022 * z_env
+            z_env = smoothstep(-2.36, -2.68, z) * (1.0 - 0.15 * smoothstep(-2.73, -2.76, z))
+            cowl_indent = (1.0 - smoothstep(0.35, 1.25, d_inlet)) * 0.024 * z_env
 
     tumble = 1.0 - 0.042 * max(0.0, ct) * smoothstep(-1.4, -0.7, z) * (1.0 - smoothstep(0.9, 1.8, z))
     x = (abs(st) ** (2.0 / p)) * sgn_x * (w_eff - cowl_indent) * tumble
@@ -1541,19 +1542,19 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
     base_thetas = [2.0 * math.pi * j / N_TH for j in range(N_TH)]
 
     axial_spec = [
-        (-3.46, "nose", 0.0), (-3.38, "nose", 0.0), (-3.22, "nose", 0.0), (-2.94, "nose", 0.0),
-        (-2.52, "nose", 0.0), (-2.06, "nose", 0.0), (-1.68, "nose", 0.0),
-        # Panoramic Windshield bay (4 smooth rows: i = 7..10, z = -1.52 -> -0.82)
-        (-1.52, "ws", 0.00), (-1.29, "ws", 0.33), (-1.06, "ws", 0.67), (-0.82, "ws", 1.00),
+        (-2.76, "nose", 0.0), (-2.70, "nose", 0.0), (-2.58, "nose", 0.0), (-2.38, "nose", 0.0),
+        (-2.12, "nose", 0.0), (-1.86, "nose", 0.0), (-1.64, "nose", 0.0),
+        # Panoramic Windshield bay (4 smooth rows: i = 7..10, z = -1.52 -> -0.78)
+        (-1.52, "ws", 0.00), (-1.27, "ws", 0.33), (-1.02, "ws", 0.67), (-0.78, "ws", 1.00),
         # Dedicated A-pillar / header transition support ring
-        (-0.75, "apil", 0.0),
-        # Gull-wing Door Window bay (i = 12..15, z = -0.68 -> +0.16)
-        (-0.68, "door", 0.00), (-0.40, "door", 0.33), (-0.12, "door", 0.67), (0.16, "door", 1.00),
-        # Swept Teardrop Rear Cabin Window bay (i = 16..19, z = +0.26 -> +0.96)
-        (0.26, "rear", 0.00), (0.50, "rear", 0.33), (0.74, "rear", 0.67), (0.96, "rear", 1.00),
-        # Fastback turtledeck -> streamlined tailcone stinger
-        (1.14, "tail", 0.0), (1.42, "tail", 0.0), (1.78, "tail", 0.0), (2.24, "tail", 0.0),
-        (2.74, "tail", 0.0), (3.24, "tail", 0.0), (3.68, "tail", 0.0), (4.10, "tail", 0.0),
+        (-0.71, "apil", 0.0),
+        # Gull-wing Door Window bay (i = 12..15, z = -0.64 -> +0.16)
+        (-0.64, "door", 0.00), (-0.37, "door", 0.33), (-0.10, "door", 0.67), (0.16, "door", 1.00),
+        # Swept Teardrop Rear Cabin Window bay (i = 16..19, z = +0.25 -> +1.04)
+        (0.25, "rear", 0.00), (0.51, "rear", 0.33), (0.78, "rear", 0.67), (1.04, "rear", 1.00),
+        # Fastback turtledeck -> graceful tailcone ending cleanly inside rudder lower heel
+        (1.24, "tail", 0.0), (1.58, "tail", 0.0), (2.02, "tail", 0.0), (2.52, "tail", 0.0),
+        (3.04, "tail", 0.0), (3.54, "tail", 0.0), (3.98, "tail", 0.0), (4.34, "tail", 0.0),
     ]
     n_z = len(axial_spec)
 
@@ -1578,18 +1579,18 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
             if k == 5:
                 th_mag = base_thetas[5] - 0.075 * (zt ** 1.4)
                 th_out = th_mag if side_sgn > 0 else (2.0 * math.pi - th_mag)
-        elif tag == "nose" and z_nom > -1.78:
+        elif tag == "nose" and z_nom > -1.72:
             if k <= 5:
                 z_out += 0.07 * ((k / 5.0) ** 1.55)
-        elif tag == "door" and 4 <= k <= 8:
+        elif tag == "door" and 3 <= k <= 8:
             # Raked forward A-pillar parallel edge on door window front (zt -> 0)
-            raked_shift = -0.055 * (1.0 - zt) * (1.0 - (k - 4.0) / 4.0)
+            raked_shift = -0.075 * (1.0 - zt) * (1.0 - (k - 3.0) / 5.0)
             z_out += raked_shift
-        elif tag == "rear" and 4 <= k <= 8:
-            # Authentic 2024 Cirrus SR22T G7 swept teardrop rear passenger window (matches N410AS photo!)
-            u_win = (k - 4.0) / 4.0
-            t_top = base_thetas[4] + 0.31 * (zt ** 1.30)
-            t_bot = base_thetas[8] - 0.14 * (zt ** 1.45)
+        elif tag == "rear" and 3 <= k <= 8:
+            # Authentic sleek horizontal teardrop rear passenger window (matches EC-ONS & N433CA!)
+            u_win = (k - 3.0) / 5.0
+            t_top = base_thetas[3] + 0.36 * (zt ** 1.25)
+            t_bot = base_thetas[8] - 0.16 * (zt ** 1.40)
             th_mag = t_top + (t_bot - t_top) * u_win
             th_out = th_mag if side_sgn > 0 else (2.0 * math.pi - th_mag)
 
@@ -1607,9 +1608,9 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
             k_min = min(k0, k1)
             if tag_i == "ws" and tag_n == "ws" and k_max <= 5:
                 win_cell[i][j] = True
-            elif tag_i == "door" and tag_n == "door" and k_min >= 4 and k_max <= 8:
+            elif tag_i == "door" and tag_n == "door" and k_min >= 3 and k_max <= 8:
                 win_cell[i][j] = True
-            elif tag_i == "rear" and tag_n == "rear" and k_min >= 4 and k_max <= 8:
+            elif tag_i == "rear" and tag_n == "rear" and k_min >= 3 and k_max <= 8:
                 win_cell[i][j] = True
 
     cabin_i0 = 6   # z = -1.68 firewall
@@ -1654,12 +1655,12 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
                     if not win_cell[i][jn]:
                         bm_hull.faces.new((outer_grid[i][jn], outer_grid[i + 1][jn], inner_grid[i + 1][jn], inner_grid[i][jn])).material_index = 1
 
-    # Recessed dark metallic spinner backing bulkhead at z = -3.465 -> ZERO blue sky slit behind spinner!
-    vc_nose = bm_hull.verts.new(rt_to_bl(0.0, 0.04, -3.465))
+    # Recessed dark metallic spinner backing bulkhead at z = -2.765 -> ZERO blue sky slit behind spinner!
+    vc_nose = bm_hull.verts.new(rt_to_bl(0.0, 0.02, -2.765))
     for j in range(N_TH):
         jn = (j + 1) % N_TH
         bm_hull.faces.new((vc_nose, outer_grid[0][j], outer_grid[0][jn])).material_index = 1
-    vc_tail = bm_hull.verts.new(rt_to_bl(0.0, 0.120, 4.13))
+    vc_tail = bm_hull.verts.new(rt_to_bl(0.0, 0.110, 4.36))
     for j in range(N_TH):
         jn = (j + 1) % N_TH
         bm_hull.faces.new((vc_tail, outer_grid[-1][jn], outer_grid[-1][j])).material_index = 0
@@ -1748,15 +1749,15 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
     # =========================================================================
     bm_cowl = bmesh.new()
     # Recessed dark spinner backing collar ensuring 0.000 sky gap behind spinner backplate
-    add_cyl_rt(bm_cowl, Vector((0.0, 0.04, -3.472)), Vector((0.0, 0.04, -3.445)), 0.211, 0.214, segs=36, mat_idx=1)
+    add_cyl_rt(bm_cowl, Vector((0.0, 0.02, -2.772)), Vector((0.0, 0.02, -2.745)), 0.212, 0.215, segs=36, mat_idx=1)
 
     for sx in (-1.0, 1.0):
-        # Prominent G7 front oval/teardrop cylinder-cooling intake lip PROUD of nose bowl skin (matches N20GH!)
+        # Flush-molded G7 twin oval/kidney cylinder-cooling intakes seamlessly blended into nose bowl
         lip_stations = [
-            (-3.438, 0.286, 0.032, 0.096, 0.052),
-            (-3.405, 0.304, 0.032, 0.114, 0.064),
-            (-3.285, 0.352, 0.030, 0.122, 0.068),
-            (-3.050, 0.408, 0.026, 0.088, 0.048),
+            (-2.722, 0.295, 0.024, 0.112, 0.066),
+            (-2.685, 0.318, 0.024, 0.124, 0.072),
+            (-2.555, 0.372, 0.022, 0.128, 0.074),
+            (-2.350, 0.432, 0.018, 0.088, 0.052),
         ]
         lip_rings = []
         for zs, xc, yc, rx, ry in lip_stations:
@@ -1770,12 +1771,12 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
             lip_rings.append(ring)
         add_loft_rings(bm_cowl, lip_rings, mat_idx=0, cap_start=False, cap_end=True, uv_fn=uv_fuselage_livery)
 
-        # Deep recessed dark composite intake throat sitting FORWARD of bm_hull nose cap (100% open & dark!)
+        # Deep recessed dark composite intake throat sitting cleanly inside molded nose bowl
         duct_rings = []
         for zs, xc, yc, rx, ry in [
-            (-3.442, 0.286, 0.032, 0.088, 0.046),
-            (-3.420, 0.292, 0.032, 0.082, 0.042),
-            (-3.340, 0.308, 0.031, 0.070, 0.035),
+            (-2.728, 0.295, 0.024, 0.102, 0.058),
+            (-2.702, 0.304, 0.024, 0.095, 0.053),
+            (-2.615, 0.324, 0.022, 0.080, 0.044),
         ]:
             ring = []
             for k in range(20):
@@ -1786,31 +1787,31 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
                 ring.append(Vector((sx * xc + kx, yc + ky, zs)))
             duct_rings.append(ring)
         add_loft_rings(bm_cowl, duct_rings, mat_idx=1, cap_start=False, cap_end=True)
-        add_box_rt(bm_cowl, sx * 0.290, 0.032, -3.418, 0.142, 0.072, 0.012, mat_idx=1, bevel_w=0.003)
-        for dy_v in (-0.015, 0.0, 0.015):
-            add_box_rt(bm_cowl, sx * 0.288, 0.032 + dy_v, -3.428, 0.136, 0.0034, 0.016, mat_idx=2)
+        add_box_rt(bm_cowl, sx * 0.298, 0.024, -2.698, 0.162, 0.086, 0.014, mat_idx=1, bevel_w=0.003)
+        for dy_v in (-0.018, 0.0, 0.018):
+            add_box_rt(bm_cowl, sx * 0.296, 0.024 + dy_v, -2.710, 0.152, 0.0036, 0.016, mat_idx=2)
 
-        # Lower-front cowling cheek NACA turbo intercooler duct (visible right on N20GH & N410AS!)
+        # Lower-front cowling cheek NACA turbo intercooler duct
         add_box_rt(
-            bm_cowl, sx * 0.358, -0.135, -3.14, 0.024, 0.038, 0.145, mat_idx=1,
+            bm_cowl, sx * 0.382, -0.175, -2.44, 0.024, 0.040, 0.135, mat_idx=1,
             rot_rt=Euler((0.0, sx * math.radians(18.0), 0.0), "XYZ"), bevel_w=0.006
         )
 
         # Twin hollow heat-tinted turbo exhaust stacks (`Mat_ExhaustMetal`, mat_idx=5) exiting lower cowl recess
-        add_box_rt(bm_cowl, sx * 0.170, -0.362, -2.34, 0.098, 0.032, 0.32, mat_idx=1, bevel_w=0.008)
-        ex_p0 = Vector((sx * 0.160, -0.325, -2.48))
-        ex_p1 = Vector((sx * 0.184, -0.436, -2.12))
+        add_box_rt(bm_cowl, sx * 0.170, -0.435, -1.96, 0.098, 0.032, 0.28, mat_idx=1, bevel_w=0.008)
+        ex_p0 = Vector((sx * 0.160, -0.398, -2.08))
+        ex_p1 = Vector((sx * 0.184, -0.510, -1.78))
         add_cyl_rt(bm_cowl, ex_p0, ex_p1, 0.033, 0.031, segs=20, mat_idx=5, cap=False)
         ex_in0 = ex_p0.lerp(ex_p1, 0.62)
         add_cyl_rt(bm_cowl, ex_in0, ex_p1 + (ex_p1 - ex_p0).normalized() * 0.002, 0.026, 0.025, segs=16, mat_idx=1, cap=True)
 
-    # Sleek lower chin oil-cooler intake scoop right beneath spinner
+    # Sleek lower chin oil-cooler intake scoop right beneath spinner (matches Front View!)
     chin_rings = []
     for zs, w_c, y_top_c, y_bot_c in [
-        (-3.42, 0.105, -0.175, -0.248),
-        (-3.33, 0.128, -0.188, -0.282),
-        (-3.12, 0.132, -0.220, -0.312),
-        (-2.82, 0.102, -0.275, -0.332),
+        (-2.72, 0.105, -0.195, -0.280),
+        (-2.62, 0.132, -0.215, -0.330),
+        (-2.42, 0.136, -0.260, -0.380),
+        (-2.14, 0.105, -0.320, -0.420),
     ]:
         yc_m = 0.5 * (y_top_c + y_bot_c)
         ry_m = 0.5 * (y_top_c - y_bot_c)
@@ -1821,9 +1822,9 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
             ring.append(Vector(((abs(ca) ** 0.76) * (1.0 if ca >= 0 else -1.0) * w_c, yc_m + (abs(sa) ** 0.78) * (1.0 if sa >= 0 else -1.0) * ry_m, zs)))
         chin_rings.append(ring)
     add_loft_rings(bm_cowl, chin_rings, mat_idx=0, cap_start=False, cap_end=True, uv_fn=uv_fuselage_livery)
-    add_box_rt(bm_cowl, 0.0, -0.214, -3.395, 0.175, 0.054, 0.042, mat_idx=1, bevel_w=0.005)
-    for dy_c in (-0.014, 0.0, 0.014):
-        add_box_rt(bm_cowl, 0.0, -0.214 + dy_c, -3.412, 0.158, 0.0035, 0.016, mat_idx=2)
+    add_box_rt(bm_cowl, 0.0, -0.240, -2.695, 0.175, 0.060, 0.042, mat_idx=1, bevel_w=0.005)
+    for dy_c in (-0.015, 0.0, 0.015):
+        add_box_rt(bm_cowl, 0.0, -0.240 + dy_c, -2.712, 0.158, 0.0036, 0.016, mat_idx=2)
 
     bm_cowl = apply_subsurf_to_bmesh(bm_cowl, levels=1)
     uv_c = bm_cowl.loops.layers.uv.verify()
@@ -1834,65 +1835,73 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
                 lp[uv_c].uv = uv_fuselage_livery(bl_to_rt(lp.vert.co), face_cx)
     merge_bmesh(bm_fuse, bm_cowl)
 
-    # Authentic Cirrus G7 Roof Antennas (matches N20GH & N410AS: teardop GPS puck + slender 45-deg whip rods!)
-    add_cyl_rt(bm_fuse, Vector((0.0, 0.772, -0.28)), Vector((0.0, 0.796, -0.27)), 0.044, 0.030, segs=18, mat_idx=0)
-    for z_whip, h_whip in [(0.22, 0.30), (1.72, 0.22)]:
-        _, _, yt_w, _, _, _ = interp_fuse_station(z_whip)
-        add_cyl_rt(bm_fuse, Vector((0.0, yt_w - 0.012, z_whip)), Vector((0.0, yt_w + 0.018, z_whip + 0.015)), 0.016, 0.010, segs=12, mat_idx=0)
-        add_cyl_rt(bm_fuse, Vector((0.0, yt_w + 0.015, z_whip + 0.014)), Vector((0.0, yt_w + h_whip, z_whip + h_whip * 0.88)), 0.0055, 0.0022, segs=8, mat_idx=0)
+    # Authentic Cirrus G7 Roof Antennas (twin GPS shark-fin pucks above cabin + single 45-deg swept VHF whip!)
+    for sx_gps in (-0.065, 0.065):
+        _, _, yt_g, _, _, _ = interp_fuse_station(-0.46)
+        add_box_rt(bm_fuse, sx_gps, yt_g + 0.016, -0.46, 0.022, 0.036, 0.065, mat_idx=0, bevel_w=0.005)
+    _, _, yt_w, _, _, _ = interp_fuse_station(0.26)
+    add_cyl_rt(bm_fuse, Vector((0.0, yt_w - 0.012, 0.26)), Vector((0.0, yt_w + 0.020, 0.275)), 0.016, 0.010, segs=12, mat_idx=0)
+    add_cyl_rt(bm_fuse, Vector((0.0, yt_w + 0.016, 0.274)), Vector((0.0, yt_w + 0.34, 0.274 + 0.30)), 0.0055, 0.0022, segs=8, mat_idx=0)
     # Ventral transponder blade antenna
-    add_box_rt(bm_fuse, 0.0, -0.445, 0.94, 0.007, 0.095, 0.056, mat_idx=1, rot_rt=Euler((math.radians(-20.0), 0.0, 0.0), "XYZ"), bevel_w=0.002)
+    add_box_rt(bm_fuse, 0.0, -0.455, 1.02, 0.007, 0.095, 0.056, mat_idx=1, rot_rt=Euler((math.radians(-20.0), 0.0, 0.0), "XYZ"), bevel_w=0.002)
 
     # Recessed oval flush gull-wing door paddle latches + streamlined boarding step stirrups + wing tie-downs
     for sx in (-1.0, 1.0):
-        add_box_rt(bm_fuse, sx * 0.674, 0.145, -0.02, 0.014, 0.036, 0.125, mat_idx=1, bevel_w=0.006)
-        add_box_rt(bm_fuse, sx * 0.681, 0.145, -0.015, 0.009, 0.018, 0.092, mat_idx=2, bevel_w=0.003)
-        # Boarding step leg + oval non-slip foot stirrup (exact real Cirrus bent-tube step!)
-        add_cyl_rt(bm_fuse, Vector((sx * 0.56, -0.34, 0.42)), Vector((sx * 0.66, -0.60, 0.45)), 0.014, 0.012, segs=12, mat_idx=1)
-        add_cyl_rt(bm_fuse, Vector((sx * 0.655, -0.60, 0.45)), Vector((sx * 0.775, -0.60, 0.45)), 0.011, 0.011, segs=12, mat_idx=1)
-        add_box_rt(bm_fuse, sx * 0.72, -0.605, 0.45, 0.110, 0.012, 0.054, mat_idx=2, bevel_w=0.003)
-        y_td = -0.26 + (3.08 - 0.56) * math.tan(math.radians(5.5))
-        zle_td = -1.10 + 0.52 * ((3.08 - 0.56) / 5.0)
-        add_cyl_rt(bm_fuse, Vector((sx * 3.08, y_td - 0.042, zle_td + 0.46)), Vector((sx * 3.08, y_td - 0.088, zle_td + 0.46)), 0.0065, 0.0065, segs=10, mat_idx=2)
-
-    # Heated L-shaped chrome Pitot mast + OAT probe under port wing
-    add_cyl_rt(bm_fuse, Vector((-2.68, -0.09, -0.58)), Vector((-2.68, -0.215, -0.56)), 0.010, 0.008, segs=12, mat_idx=2)
-    add_cyl_rt(bm_fuse, Vector((-2.68, -0.215, -0.55)), Vector((-2.68, -0.215, -0.84)), 0.008, 0.005, segs=12, mat_idx=2)
-    add_cyl_rt(bm_fuse, Vector((-0.65, 0.24, -1.32)), Vector((-0.71, 0.24, -1.32)), 0.005, 0.004, segs=10, mat_idx=2)
+        add_box_rt(bm_fuse, sx * 0.665, 0.165, -0.02, 0.014, 0.036, 0.125, mat_idx=1, bevel_w=0.006)
+        add_box_rt(bm_fuse, sx * 0.672, 0.165, -0.015, 0.009, 0.018, 0.092, mat_idx=2, bevel_w=0.003)
+        # Boarding step leg + oval non-slip foot stirrup anchored cleanly inside lower aft belly
+        add_cyl_rt(bm_fuse, Vector((sx * 0.28, -0.35, 1.04)), Vector((sx * 0.61, -0.64, 1.08)), 0.014, 0.012, segs=12, mat_idx=1)
+        add_cyl_rt(bm_fuse, Vector((sx * 0.605, -0.64, 1.08)), Vector((sx * 0.725, -0.64, 1.08)), 0.011, 0.011, segs=12, mat_idx=1)
+        add_box_rt(bm_fuse, sx * 0.67, -0.645, 1.08, 0.110, 0.012, 0.054, mat_idx=2, bevel_w=0.003)
 
     # =========================================================================
     # 3. CONCAVE WING-ROOT KARMAN FILLETS + WATERTIGHT NACA 2412 CUFFED WINGS
-    #    + AUTHENTIC LOW-PROFILE 2024 CIRRUS G7 `SPECTRA` WINGTIPS (11.68 m SPAN!)
+    #    + AUTHENTIC LOW-PROFILE 2024 CIRRUS G7 `SPECTRA` WINGTIPS (11.67 m SPAN!)
     # =========================================================================
     dihedral_rad = math.radians(5.5)
     tan_dih = math.tan(dihedral_rad)
 
     def wing_planform(ax: float) -> tuple[float, float, float, float]:
-        y = -0.26 + max(0.0, ax - 0.56) * tan_dih
+        # Official AFM Figure 1-1 Top & Front Views:
+        #   - Wing root low at belly y = -0.375 m, 5.5 deg dihedral -> tip y = +0.11 m (below H-tail!)
+        #   - Nearly straight leading edge (+0.10 m sweep over 4.9 m), crisp stepped Cirrus Wing Cuff at x = 3.16 m
+        #   - Forward-sweeping tapered trailing edge (chord 1.53 m root -> 1.15 m mid -> 0.855 m tip)
+        y = -0.375 + max(0.0, ax - 0.56) * tan_dih
         t_span = min(1.0, max(0.0, (ax - 0.56) / (5.54 - 0.56)))
-        z_le = -1.10 + 0.52 * t_span
-        # Authentic Cirrus SR22T outboard stepped-chord drooped leading-edge cuff!
-        if ax >= 3.24:
-            z_le -= 0.088
-        elif ax > 3.16:
-            k = (ax - 3.16) / 0.08
-            z_le -= 0.088 * (k * k * (3.0 - 2.0 * k))
-        z_te = 0.44 - 0.14 * t_span
+        z_le = -0.61 + 0.15 * t_span
+        if ax >= 3.22:
+            z_le -= 0.072
+        elif ax > 3.14:
+            k = (ax - 3.14) / 0.08
+            z_le -= 0.072 * (k * k * (3.0 - 2.0 * k))
+        z_te = 0.92 - 0.56 * t_span
         chord = z_te - z_le
         thick = 1.08 - 0.18 * t_span
         return y, z_le, chord, thick
 
+    # Under-wing tie-down rings, heated chrome Pitot mast & OAT probe anchored directly to `wing_planform`
+    for sx in (-1.0, 1.0):
+        y_td, zle_td, _, _ = wing_planform(3.08)
+        add_cyl_rt(bm_fuse, Vector((sx * 3.08, y_td - 0.042, zle_td + 0.44)), Vector((sx * 3.08, y_td - 0.088, zle_td + 0.44)), 0.0065, 0.0065, segs=10, mat_idx=2)
+    y_pt, zle_pt, _, _ = wing_planform(2.68)
+    add_cyl_rt(bm_fuse, Vector((-2.68, y_pt - 0.04, zle_pt + 0.24)), Vector((-2.68, y_pt - 0.165, zle_pt + 0.26)), 0.010, 0.008, segs=12, mat_idx=2)
+    add_cyl_rt(bm_fuse, Vector((-2.68, y_pt - 0.165, zle_pt + 0.27)), Vector((-2.68, y_pt - 0.165, zle_pt - 0.02)), 0.008, 0.005, segs=12, mat_idx=2)
+    add_cyl_rt(bm_fuse, Vector((-0.64, 0.24, -1.32)), Vector((-0.70, 0.24, -1.32)), 0.005, 0.004, segs=10, mat_idx=2)
+
     bm_wings = bmesh.new()
 
     def build_wing_half(sx: float):
-        # 3A. Smooth long-radius Karman Wing-Root Fairing (ZERO bulbous leading-edge lump!)
+        # 3A. Taut low-profile Karman Wing-Root Fairing buried deeply into lower fuselage belly (ZERO root gap!)
+        # Inboard stations (ax <= 0.46) clamp y <= -0.355 so wing spar stays strictly below cabin floor pan.
         bm_kf = bmesh.new()
         kf_stations = [
-            (0.60, -0.135, 0.22, 0.088, 0.032, 1.12),
-            (0.69, -0.085, 0.14, 0.056, 0.020, 1.07),
-            (0.79, -0.042, 0.07, 0.026, 0.009, 1.03),
-            (0.90, -0.010, 0.02, 0.007, 0.002, 1.00),
-            (1.02,  0.000, 0.00, -0.003, -0.002, 0.97),
+            (0.24, -0.095, 0.18, 0.020, 0.012, 0.82),
+            (0.42, -0.088, 0.17, 0.036, 0.016, 1.02),
+            (0.58, -0.072, 0.14, 0.044, 0.018, 1.06),
+            (0.68, -0.044, 0.09, 0.026, 0.010, 1.03),
+            (0.79, -0.020, 0.04, 0.012, 0.004, 1.01),
+            (0.90, -0.005, 0.01, 0.003, 0.001, 1.00),
+            (1.02,  0.000, 0.00, -0.002, -0.001, 0.98),
         ]
         kf_rings = []
         for ax, dz_le, dz_te, yu_fl, yd_fl, thk_m in kf_stations:
@@ -1904,7 +1913,10 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
                 t_c = pz / max(ch_k, 0.1)
                 arch = math.sin(min(1.0, max(0.0, t_c)) * math.pi) ** 0.85
                 py_eff = py + (yu_fl * arch if py >= 0 else -yd_fl * arch)
-                ring.append(Vector((sx * ax, y0 + py_eff, zle + dz_le + pz)))
+                y_vert = y0 + py_eff
+                if ax < 0.48:
+                    y_vert = min(y_vert, -0.352)
+                ring.append(Vector((sx * ax, y_vert, zle + dz_le + pz)))
             if sx < 0:
                 ring.reverse()
             kf_rings.append(ring)
@@ -1925,16 +1937,19 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
                 lp[uv_kf].uv = uv_wing_livery(min(0.84, abs(p.x)), (p.z - zle_w) / max(ch_w, 0.2))
         merge_bmesh(bm_fuse, bm_kf)
 
-        # 3B. Single continuous watertight main wing spar box (x = 0.60 -> 5.54)
+        # 3B. Single continuous watertight main wing spar box anchored cleanly inside belly (x = 0.26 -> 5.54)
         wing_xs = [
-            0.60, 0.76, 0.96, 1.32, 1.85, 2.45, 2.98, 3.12,
+            0.26, 0.44, 0.60, 0.76, 0.96, 1.32, 1.85, 2.45, 2.98, 3.12,
             3.17, 3.21, 3.25, 3.48, 4.00, 4.60, 5.18, 5.38, 5.54,
         ]
         box_rings = []
         for ax in wing_xs:
             y0, zle, ch, thk = wing_planform(ax)
             profile = naca_2412_ring(ch, thk, n_per_side=18, start_t=0.0, end_t=0.73)
-            ring = [Vector((sx * ax, y0 + py, zle + pz)) for (pz, py) in profile]
+            ring = [
+                Vector((sx * ax, min(y0 + py, -0.352) if ax < 0.48 else (y0 + py), zle + pz))
+                for (pz, py) in profile
+            ]
             if sx < 0:
                 ring.reverse()
             box_rings.append(ring)
@@ -1947,13 +1962,16 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
             uv_fn=lambda p, _cx: uv_wing_livery(abs(p.x), (p.z - wing_planform(abs(p.x))[1]) / max(wing_planform(abs(p.x))[2], 0.2)),
         )
 
-        # Fixed trailing-edge root stub (0.60..0.86), mid-wing stub (3.04..3.14), and tip stub (5.24..5.54)
-        for xs_stub in ([0.60, 0.72, 0.86], [3.04, 3.09, 3.14], [5.24, 5.40, 5.54]):
+        # Fixed trailing-edge root stub (0.24..0.86, buried cleanly into fuselage belly!), mid-wing stub, tip stub
+        for xs_stub in ([0.24, 0.44, 0.60, 0.72, 0.86], [3.04, 3.09, 3.14], [5.24, 5.40, 5.54]):
             st_rings = []
             for ax in xs_stub:
                 y0, zle, ch, thk = wing_planform(ax)
                 prof = naca_2412_ring(ch, thk, n_per_side=12, start_t=0.70, end_t=1.00)
-                ring = [Vector((sx * ax, y0 + py, zle + pz)) for (pz, py) in prof]
+                ring = [
+                    Vector((sx * ax, min(y0 + py, -0.352) if ax < 0.48 else (y0 + py), zle + pz))
+                    for (pz, py) in prof
+                ]
                 if sx < 0:
                     ring.reverse()
                 st_rings.append(ring)
@@ -2037,40 +2055,47 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
     merge_bmesh(bm_fuse, bm_wings)
 
     # =========================================================================
-    # 4. CONCAVE DORSAL FIN FILLET + SWEPT VERTICAL STABILIZER + H-TAIL + SKEG
+    # 4. CONCAVE DORSAL FIN FILLET + SWEPT VERTICAL STABILIZER + H-TAIL + VOR ANTENNA
     # =========================================================================
     bm_tail = bmesh.new()
-    # Graceful concave dorsal strake (z=1.40 -> 2.48) flowing seamlessly into swept vertical stabilizer!
+    # Official AFM Figure 1-1: graceful concave dorsal fillet flowing into tall swept vertical tail,
+    # with explicit (y_s, zle_s, z_hinge, zte_ref, thk_s) so hinge & TE sweep cleanly backward at 15 deg!
     vfin_stations = [
-        (0.20, 1.42, 3.62, 0.65),
-        (0.28, 2.02, 3.63, 0.85),
-        (0.38, 2.36, 3.64, 0.96),
-        (0.56, 2.58, 3.68, 0.98),
-        (0.84, 2.81, 3.73, 0.95),
-        (1.14, 3.06, 3.79, 0.90),
-        (1.38, 3.27, 3.84, 0.82),
+        (0.24, 2.30, 3.92, 4.28, 0.62),
+        (0.38, 2.90, 3.96, 4.32, 0.80),
+        (0.50, 3.22, 4.00, 4.36, 0.92),
+        (0.66, 3.44, 4.05, 4.42, 0.96),
+        (0.92, 3.64, 4.13, 4.51, 0.94),
+        (1.18, 3.83, 4.20, 4.60, 0.88),
+        (1.42, 3.99, 4.27, 4.68, 0.80),
     ]
     vfin_rings = []
-    for y_s, zle_s, zhi_s, thk_s in vfin_stations:
-        ch_full = (zhi_s - zle_s) / 0.69
-        prof = naca_0010_ring(ch_full, thk_s, n_per_side=16, start_t=0.0, end_t=0.69)
+    for y_s, zle_s, zhi_s, zte_s, thk_s in vfin_stations:
+        ch_full = zte_s - zle_s
+        hinge_t = (zhi_s - zle_s) / max(ch_full, 0.2)
+        prof = naca_0010_ring(ch_full, thk_s, n_per_side=16, start_t=0.0, end_t=hinge_t)
         vfin_rings.append([Vector((px, y_s, zle_s + pz)) for (pz, px) in prof])
     add_loft_rings(bm_tail, vfin_rings, mat_idx=0, cap_start=True, cap_end=True, uv_fn=uv_fuselage_livery)
 
-    # Horizontal Stabilizer + Root Fillet
+    # Signature horizontal twin-rod chrome VOR dipole antenna on upper vertical stabilizer (matches real SR22T!)
+    for sx_v in (-1.0, 1.0):
+        add_cyl_rt(bm_tail, Vector((sx_v * 0.032, 1.35, 4.12)), Vector((sx_v * 0.16, 1.35, 4.46)), 0.0045, 0.0022, segs=8, mat_idx=2)
+
+    # Horizontal Stabilizer (exact 3.97 m span, x = +-1.985 m, y = +0.21 m above wingtips)
     for sx in (-1.0, 1.0):
         ht_rings = []
-        for ax, zle_h, zte_h, thk_h in [
-            (0.04, 2.94, 3.67, 1.22),
-            (0.24, 3.04, 3.66, 1.04),
-            (0.75, 3.12, 3.66, 0.96),
-            (1.42, 3.22, 3.66, 0.90),
-            (1.84, 3.30, 3.66, 0.78),
-            (1.90, 3.36, 3.66, 0.42),
+        for ax, zle_h, zhi_h, zte_h, thk_h in [
+            (0.04, 3.20, 3.86, 4.20, 1.18),
+            (0.24, 3.24, 3.86, 4.18, 1.02),
+            (0.80, 3.31, 3.86, 4.14, 0.94),
+            (1.42, 3.39, 3.86, 4.09, 0.88),
+            (1.92, 3.46, 3.86, 4.04, 0.76),
+            (1.985, 3.52, 3.86, 4.00, 0.40),
         ]:
-            ch_full = (zte_h - zle_h) / 0.63
-            prof = naca_0010_ring(ch_full, thk_h, n_per_side=14, start_t=0.0, end_t=0.63)
-            ring = [Vector((sx * ax, 0.18 + py, zle_h + pz)) for (pz, py) in prof]
+            ch_full = zte_h - zle_h
+            ht_t = (zhi_h - zle_h) / max(ch_full, 0.2)
+            prof = naca_0010_ring(ch_full, thk_h, n_per_side=14, start_t=0.0, end_t=ht_t)
+            ring = [Vector((sx * ax, 0.21 + py, zle_h + pz)) for (pz, py) in prof]
             if sx < 0:
                 ring.reverse()
             ht_rings.append(ring)
@@ -2080,15 +2105,8 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
             mat_idx=0,
             cap_start=True,
             cap_end=True,
-            uv_fn=lambda p, _cx: uv_htail_livery(abs(p.x), (p.z - 2.98) / 1.12),
+            uv_fn=lambda p, _cx: uv_htail_livery(abs(p.x), (p.z - 3.20) / 1.02),
         )
-
-    # Sleek ventral tie-down skeg cleanly tucked forward under tailcone (z = 3.15..3.68, zero blunt overhang!)
-    skeg_rings = [
-        [Vector((-0.016, 0.05, 3.15)), Vector((0.016, 0.05, 3.15)), Vector((0.016, 0.08, 3.68)), Vector((-0.016, 0.08, 3.68))],
-        [Vector((-0.006, -0.05, 3.38)), Vector((0.006, -0.05, 3.38)), Vector((0.006, -0.02, 3.66)), Vector((-0.006, -0.02, 3.66))],
-    ]
-    add_loft_rings(bm_tail, skeg_rings, mat_idx=0, uv_fn=uv_fuselage_livery)
 
     bm_tail = apply_subsurf_to_bmesh(bm_tail, levels=1)
     uv_t = bm_tail.loops.layers.uv.verify()
@@ -2098,7 +2116,7 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
         for lp in f.loops:
             p = bl_to_rt(lp.vert.co)
             if face_ax > 0.16:
-                lp[uv_t].uv = uv_htail_livery(abs(p.x), (p.z - 2.98) / 1.12)
+                lp[uv_t].uv = uv_htail_livery(abs(p.x), (p.z - 3.20) / 1.02)
             else:
                 lp[uv_t].uv = uv_fuselage_livery(p, face_cx)
     merge_bmesh(bm_fuse, bm_tail)
@@ -2150,30 +2168,30 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
             add_box_rt(bm_t, bx, axle_y - 0.025, cz + tire_r * 0.44, 0.046, 0.092, 0.072, mat_idx=6, bevel_w=0.009)
         merge_bmesh(bm_fuse, bm_t)
 
-        # Sleek Shark-Nosed SubD Teardrop Wheel Pant (matches real N20GH & N410AS wheel fairings!)
+        # Sleek Low-Drag Pointed-Tail Teardrop Wheel Pant hugging tire tightly (only bottom ~20% tire visible!)
         bm_wp = bmesh.new()
-        py_center = axle_y + 0.046
+        py_center = axle_y + 0.032
         p_stations = [
-            (-0.50, 0.04, 0.04, -0.016),  # Pointed lower-forward shark nose!
-            (-0.45, 0.42, 0.44, -0.012),
-            (-0.32, 0.84, 0.84, -0.004),
-            (-0.14, 0.99, 0.99,  0.000),
-            ( 0.04, 1.00, 1.00,  0.002),
-            ( 0.22, 0.86, 0.88,  0.006),
-            ( 0.38, 0.58, 0.60,  0.012),
-            ( 0.52, 0.24, 0.26,  0.018),
-            ( 0.58, 0.03, 0.04,  0.022),  # Crisp upturned speed tail!
+            (-0.42, 0.05, 0.06, -0.012),  # Rounded aerodynamic nose cap
+            (-0.36, 0.56, 0.58, -0.006),
+            (-0.22, 0.90, 0.92,  0.000),
+            (-0.04, 1.00, 1.00,  0.004),
+            ( 0.14, 0.92, 0.94,  0.006),
+            ( 0.34, 0.66, 0.68,  0.010),
+            ( 0.52, 0.36, 0.38,  0.014),
+            ( 0.66, 0.14, 0.16,  0.018),
+            ( 0.72, 0.03, 0.04,  0.020),  # Sleek long pointed tailcone fairing!
         ]
         n_wp = 20
         p_rings = []
         for zf, ws, hs, yoff in p_stations:
             ring = []
-            cutout_env = max(0.0, 1.0 - (zf / 0.29) ** 2)
+            cutout_env = max(0.0, 1.0 - (zf / 0.28) ** 2)
             for k in range(n_wp):
                 a = 2.0 * math.pi * k / n_wp
                 lx = cx + math.sin(a) * (pant_w * 0.5) * ws
                 cy_loc = math.cos(a) * (pant_h * 0.5) * hs
-                bottom_arch = -pant_h * (0.35 - 0.15 * cutout_env)
+                bottom_arch = -pant_h * (0.38 - 0.12 * cutout_env)
                 if cy_loc < bottom_arch:
                     cy_loc = bottom_arch + (cy_loc - bottom_arch) * 0.10
                 ring.append(Vector((lx, py_center + yoff + cy_loc, cz + zf * pant_l)))
@@ -2184,12 +2202,12 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
             zf_mid = 0.5 * (p_stations[i_r][0] + p_stations[i_r + 1][0])
             for k in range(n_wp):
                 kn = (k + 1) % n_wp
-                in_cutout = (-0.27 < zf_mid < 0.23) and (7 <= k <= 12)
+                in_cutout = (-0.25 < zf_mid < 0.22) and (7 <= k <= 12)
                 f = bm_wp.faces.new((bm_wp_rings[i_r][k], bm_wp_rings[i_r][kn], bm_wp_rings[i_r + 1][kn], bm_wp_rings[i_r + 1][k]))
                 f.material_index = 1 if in_cutout else 0
 
-        vc_f = bm_wp.verts.new(rt_to_bl(cx, py_center - 0.016, cz - 0.51 * pant_l))
-        vc_a = bm_wp.verts.new(rt_to_bl(cx, py_center + 0.022, cz + 0.59 * pant_l))
+        vc_f = bm_wp.verts.new(rt_to_bl(cx, py_center - 0.012, cz - 0.43 * pant_l))
+        vc_a = bm_wp.verts.new(rt_to_bl(cx, py_center + 0.020, cz + 0.73 * pant_l))
         for k in range(n_wp):
             kn = (k + 1) % n_wp
             bm_wp.faces.new((vc_f, bm_wp_rings[0][kn], bm_wp_rings[0][k])).material_index = 0
@@ -2204,41 +2222,39 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
                 lp[uv_wp].uv = uv_wheel_pant(bl_to_rt(lp.vert.co), cz, pant_l, axle_y, pant_h)
         merge_bmesh(bm_fuse, bm_wp)
 
-    # Nose Gear: Forward-raked (~25 deg, matching N410AS photo!) streamlined strut fairing + chrome oleo + fork
-    # Exact tire bottom: axle_y (-1.010) - tire_r (0.170) = -1.180 m!
-    add_wheel_pant_and_tire(0.0, -1.010, -2.54, tire_r=0.170, tire_w=0.115, pant_l=0.84, pant_w=0.225, pant_h=0.315, has_brake=False)
+    # Nose Gear: Forward-raked (~38 deg, matching AFM Figure 1-1 & EC-ONS!) streamlined strut fairing
+    # Exact tire bottom: axle_y (-1.015) - tire_r (0.165) = -1.180 m!
+    add_wheel_pant_and_tire(0.0, -1.015, -2.30, tire_r=0.165, tire_w=0.110, pant_l=0.80, pant_w=0.210, pant_h=0.275, has_brake=False)
     bm_ng = bmesh.new()
     ng_rings = []
     for t_n in (0.0, 0.25, 0.60, 1.0):
-        ny = -0.32 + (-0.80 - (-0.32)) * t_n
-        nz = -2.14 + (-2.46 - (-2.14)) * t_n
-        rx_n = 0.048 * (1.0 - 0.22 * t_n)
-        rz_n = 0.088 * (1.0 - 0.24 * t_n)
+        ny = -0.37 + (-0.87 - (-0.37)) * t_n
+        nz = -1.84 + (-2.26 - (-1.84)) * t_n
+        rx_n = 0.044 * (1.0 - 0.24 * t_n)
+        rz_n = 0.078 * (1.0 - 0.24 * t_n)
         ng_rings.append([Vector((math.sin(2 * math.pi * k / 18) * rx_n, ny, nz + math.cos(2 * math.pi * k / 18) * rz_n)) for k in range(18)])
     add_loft_rings(bm_ng, ng_rings, mat_idx=0, cap_start=True, cap_end=True, uv_fn=uv_pearl_white)
-    add_cyl_rt(bm_ng, Vector((0.0, -0.78, -2.45)), Vector((0.0, -0.92, -2.51)), 0.026, 0.024, segs=18, mat_idx=2)
-    add_cyl_rt(bm_ng, Vector((0.0, -0.78, -2.45)), Vector((0.0, -0.81, -2.46)), 0.038, 0.036, segs=18, mat_idx=1)
-    add_cyl_rt(bm_ng, Vector((0.0, -0.80, -2.43)), Vector((0.0, -0.85, -2.38)), 0.010, 0.010, segs=10, mat_idx=2)
-    add_cyl_rt(bm_ng, Vector((0.0, -0.85, -2.38)), Vector((0.0, -0.90, -2.46)), 0.010, 0.010, segs=10, mat_idx=2)
+    add_cyl_rt(bm_ng, Vector((0.0, -0.84, -2.24)), Vector((0.0, -0.96, -2.29)), 0.022, 0.020, segs=18, mat_idx=2)
+    add_cyl_rt(bm_ng, Vector((0.0, -0.84, -2.24)), Vector((0.0, -0.87, -2.25)), 0.034, 0.032, segs=18, mat_idx=1)
     for sx_f in (-1.0, 1.0):
-        add_cyl_rt(bm_ng, Vector((0.0, -0.88, -2.50)), Vector((sx_f * 0.078, -1.00, -2.54)), 0.014, 0.011, segs=12, mat_idx=2)
+        add_cyl_rt(bm_ng, Vector((0.0, -0.92, -2.28)), Vector((sx_f * 0.072, -1.01, -2.30)), 0.013, 0.010, segs=12, mat_idx=2)
     merge_bmesh(bm_fuse, bm_ng)
 
-    # Main Landing Gear: Airfoil Composite Legs + Flush Under-Wing Cuff & Lower Shoulder Pant Fairings
-    # Exact tire bottom: axle_y (-0.980) - tire_r (0.200) = -1.180 m!
+    # Main Landing Gear: Exact 2.80 m track (x = +-1.40 m), z = -0.16 m under wing spar (matches AFM Figure 1-1!)
+    # Exact tire bottom: axle_y (-0.990) - tire_r (0.190) = -1.180 m!
     for sx in (-1.0, 1.0):
-        add_wheel_pant_and_tire(sx * 1.48, -0.980, 0.06, tire_r=0.200, tire_w=0.148, pant_l=0.98, pant_w=0.265, pant_h=0.355, has_brake=True)
+        add_wheel_pant_and_tire(sx * 1.40, -0.990, -0.16, tire_r=0.190, tire_w=0.140, pant_l=0.90, pant_w=0.242, pant_h=0.305, has_brake=True)
 
         bm_mlg = bmesh.new()
         leg_rings = []
         for idx_l in range(9):
             t_l = idx_l / 8.0
-            bow = math.sin(t_l * math.pi) * 0.032
-            lx = sx * (1.04 + (1.45 - 1.04) * t_l + bow)
-            ly = -0.20 + (-0.84 - (-0.20)) * t_l
-            lz = -0.06 + (0.04 - (-0.06)) * t_l
-            c_leg = 0.148 * (1.0 - 0.22 * t_l)
-            w_leg = 0.040 * (1.0 - 0.18 * t_l)
+            bow = math.sin(t_l * math.pi) * 0.028
+            lx = sx * (0.94 + (1.37 - 0.94) * t_l + bow)
+            ly = -0.30 + (-0.88 - (-0.30)) * t_l
+            lz = -0.22 + (-0.17 - (-0.22)) * t_l
+            c_leg = 0.138 * (1.0 - 0.24 * t_l)
+            w_leg = 0.036 * (1.0 - 0.20 * t_l)
             leg_rings.append([
                 Vector((lx + math.sin(2 * math.pi * k / 18) * w_leg, ly, lz + math.cos(2 * math.pi * k / 18) * c_leg))
                 for k in range(18)
@@ -2247,18 +2263,18 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
 
         # Flush upper wing-belly intersection cuff fairing
         rf_rings = []
-        for dz_rf, rx_rf, ry_rf in [(-0.22, 0.018, 0.014), (-0.11, 0.088, 0.058), (0.02, 0.098, 0.064), (0.17, 0.066, 0.044), (0.30, 0.014, 0.012)]:
+        for dz_rf, rx_rf, ry_rf in [(-0.20, 0.016, 0.012), (-0.10, 0.080, 0.052), (0.02, 0.090, 0.058), (0.16, 0.060, 0.040), (0.28, 0.014, 0.010)]:
             rf_rings.append([
-                Vector((sx * 1.05 + math.cos(2 * math.pi * k / 16) * rx_rf, -0.22 + math.sin(2 * math.pi * k / 16) * ry_rf, -0.05 + dz_rf))
+                Vector((sx * 0.95 + math.cos(2 * math.pi * k / 16) * rx_rf, -0.35 + math.sin(2 * math.pi * k / 16) * ry_rf, -0.21 + dz_rf))
                 for k in range(16)
             ])
         add_loft_rings(bm_mlg, rf_rings, mat_idx=0, cap_start=True, cap_end=True, uv_fn=uv_pearl_white)
 
         # Smooth ankle intersection cuff blending onto top-inboard shoulder of main wheel pant
         ak_rings = []
-        for ty_a, rx_a, rz_a in [(0.00, 0.052, 0.155), (0.06, 0.044, 0.132), (0.13, 0.034, 0.108)]:
+        for ty_a, rx_a, rz_a in [(0.00, 0.048, 0.140), (0.05, 0.040, 0.120), (0.11, 0.032, 0.098)]:
             ak_rings.append([
-                Vector((sx * 1.45 + math.sin(2 * math.pi * k / 16) * rx_a, -0.84 + ty_a, 0.04 + math.cos(2 * math.pi * k / 16) * rz_a))
+                Vector((sx * 1.37 + math.sin(2 * math.pi * k / 16) * rx_a, -0.88 + ty_a, -0.17 + math.cos(2 * math.pi * k / 16) * rz_a))
                 for k in range(16)
             ])
         add_loft_rings(bm_mlg, ak_rings, mat_idx=0, cap_start=True, cap_end=True, uv_fn=uv_pearl_white)
@@ -2372,33 +2388,32 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
             add_cyl_rt(bm_cockpit, Vector((px_p, -0.31, -0.98)), Vector((px_p, -0.19, -0.92)), 0.009, 0.008, segs=10, mat_idx=4)
             add_box_rt(bm_cockpit, px_p, -0.21, -0.91, 0.068, 0.140, 0.014, mat_idx=2, rot_rt=Euler((math.radians(-18.0), 0.0, 0.0), "XYZ"), bevel_w=0.004)
 
-    # 6B. Stowed Articulated Sun Visors + Sleek Upper-Bow Wet Magnetic Compass
-    #     (Fuselage_Body's 36-radial SubD-2 `inner_grid` already forms silky-smooth leather A-pillars & canopy bow!)
+    # 6B. Stowed Articulated Sun Visors + Sleek Upper-Bow Wet Magnetic Compass (strictly INSIDE roof arch!)
     for sx in (-1.0, 1.0):
-        add_cyl_rt(bm_cockpit, Vector((sx * 0.25, 0.746, -0.76)), Vector((sx * 0.23, 0.732, -0.79)), 0.006, 0.005, segs=10, mat_idx=4)
+        add_cyl_rt(bm_cockpit, Vector((sx * 0.24, 0.790, -0.68)), Vector((sx * 0.22, 0.774, -0.71)), 0.006, 0.005, segs=10, mat_idx=4)
         f_sv = add_box_rt(
-            bm_cockpit, sx * 0.20, 0.734, -0.82, 0.21, 0.005, 0.080, mat_idx=3,
-            rot_rt=Euler((math.radians(16.0), sx * math.radians(-8.0), sx * math.radians(-11.0)), "XYZ"),
+            bm_cockpit, sx * 0.19, 0.774, -0.73, 0.20, 0.005, 0.072, mat_idx=3,
+            rot_rt=Euler((math.radians(14.0), sx * math.radians(-8.0), sx * math.radians(-10.0)), "XYZ"),
             bevel_w=0.002,
         )
         assign_cockpit_quadrant_uv(bm_cockpit, f_sv, "obsidian", proj="top")
 
-    # Sleek Streamlined Overhead Wet Magnetic Compass tucked high under center canopy arch (y = 0.708!)
-    add_cyl_rt(bm_cockpit, Vector((0.0, 0.750, -0.78)), Vector((0.0, 0.718, -0.81)), 0.007, 0.006, segs=12, mat_idx=2)
-    f_cmp = add_box_rt(bm_cockpit, 0.0, 0.705, -0.822, 0.052, 0.030, 0.042, mat_idx=2, bevel_w=0.008, bevel_segs=3)
+    # Sleek Streamlined Overhead Wet Magnetic Compass tucked high under center canopy arch
+    add_cyl_rt(bm_cockpit, Vector((0.0, 0.812, -0.76)), Vector((0.0, 0.776, -0.79)), 0.007, 0.006, segs=12, mat_idx=2)
+    f_cmp = add_box_rt(bm_cockpit, 0.0, 0.762, -0.802, 0.052, 0.030, 0.042, mat_idx=2, bevel_w=0.008, bevel_segs=3)
     assign_cockpit_quadrant_uv(bm_cockpit, f_cmp, "aluminum", proj="front")
-    add_box_rt(bm_cockpit, 0.0, 0.704, -0.800, 0.034, 0.013, 0.003, mat_idx=3)
-    add_box_rt(bm_cockpit, 0.0, 0.704, -0.798, 0.024, 0.0025, 0.002, mat_idx=5)
+    add_box_rt(bm_cockpit, 0.0, 0.761, -0.780, 0.034, 0.013, 0.003, mat_idx=3)
+    add_box_rt(bm_cockpit, 0.0, 0.761, -0.778, 0.024, 0.0025, 0.002, mat_idx=5)
 
     # Overhead Headliner Console + Twin Gimbaled LED Map Lights + Red CAPS Parachute T-Handle
-    f_oh = add_box_rt(bm_cockpit, 0.0, 0.742, -0.18, 0.17, 0.038, 0.46, mat_idx=0, bevel_w=0.014)
+    f_oh = add_box_rt(bm_cockpit, 0.0, 0.812, -0.18, 0.17, 0.038, 0.46, mat_idx=0, bevel_w=0.014)
     assign_cockpit_quadrant_uv(bm_cockpit, f_oh, "obsidian", 2.4)
-    add_box_rt(bm_cockpit, 0.0, 0.724, -0.18, 0.105, 0.014, 0.150, mat_idx=3, bevel_w=0.004)
-    add_cyl_rt(bm_cockpit, Vector((0.0, 0.722, -0.18)), Vector((0.0, 0.692, -0.18)), 0.008, 0.008, segs=12, mat_idx=4)
-    add_box_rt(bm_cockpit, 0.0, 0.688, -0.18, 0.096, 0.018, 0.024, mat_idx=6, bevel_w=0.006)
+    add_box_rt(bm_cockpit, 0.0, 0.794, -0.18, 0.105, 0.014, 0.150, mat_idx=3, bevel_w=0.004)
+    add_cyl_rt(bm_cockpit, Vector((0.0, 0.792, -0.18)), Vector((0.0, 0.762, -0.18)), 0.008, 0.008, segs=12, mat_idx=4)
+    add_box_rt(bm_cockpit, 0.0, 0.758, -0.18, 0.096, 0.018, 0.024, mat_idx=6, bevel_w=0.006)
     for sx in (-1.0, 1.0):
-        add_cyl_rt(bm_cockpit, Vector((sx * 0.048, 0.728, -0.34)), Vector((sx * 0.048, 0.716, -0.34)), 0.015, 0.013, segs=16, mat_idx=4)
-        add_cyl_rt(bm_cockpit, Vector((sx * 0.048, 0.717, -0.34)), Vector((sx * 0.048, 0.714, -0.34)), 0.009, 0.009, segs=14, mat_idx=5)
+        add_cyl_rt(bm_cockpit, Vector((sx * 0.048, 0.798, -0.34)), Vector((sx * 0.048, 0.786, -0.34)), 0.015, 0.013, segs=16, mat_idx=4)
+        add_cyl_rt(bm_cockpit, Vector((sx * 0.048, 0.787, -0.34)), Vector((sx * 0.048, 0.784, -0.34)), 0.009, 0.009, segs=14, mat_idx=5)
 
     # 6C. WRAP-AROUND STITCHED-LEATHER GLARESHIELD BROW (Matches `cockpit_perspective.jpg`!)
     #     - Sweeps smoothly across the eyebrow (y = 0.362 m) AND curves down around BOTH left & right
@@ -2436,8 +2451,8 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
             out_xy = -out_xy
 
         ax_f = min(1.0, abs(xg) / 0.60)
-        z_front = -1.50 + 0.28 * (ax_f ** 2.0)
-        y_front = min(yg - 0.015, 0.292 - 0.030 * (ax_f ** 2.0))
+        z_front = -1.50 + 0.26 * (ax_f ** 2.0)
+        y_front = min(yg - 0.012, 0.336 - 0.030 * (ax_f ** 2.0))
 
         p_center = Vector((xg, yg, z_lip))
         ring = [
@@ -2488,7 +2503,7 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
 
     # Recessed windshield defroster louver slots on forward glareshield deck
     for sx in (-1.0, 1.0):
-        add_box_rt(bm_cockpit, sx * 0.22, 0.312, -1.24, 0.24, 0.008, 0.042, mat_idx=3, rot_rt=Euler((math.radians(6.0), 0.0, 0.0), "XYZ"), bevel_w=0.002)
+        add_box_rt(bm_cockpit, sx * 0.22, 0.346, -1.24, 0.24, 0.008, 0.042, mat_idx=3, rot_rt=Euler((math.radians(4.0), 0.0, 0.0), "XYZ"), bevel_w=0.002)
 
     # 6D. ARCH-CONTOURED 3K 2x2 TWILL CARBON INSTRUMENT PANEL (purely linear front UV = razor-crisp 3K weave!)
     panel_tilt = math.radians(-8.0)
@@ -3122,19 +3137,20 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
     build_wing_control_surface("Aileron_L", -1.0, 3.14, 5.24, 0.73)
     build_wing_control_surface("Aileron_R",  1.0, 3.14, 5.24, 0.73)
 
-    # Elevator (exact hinge at y=0.18, z=3.67 + static discharge wicks)
+    # Elevator (exact hinge at y=0.21, z=3.86 matching 3.97 m H-tail + static discharge wicks)
     bm_el = bmesh.new()
-    el_hinge_y, el_hinge_z = 0.18, 3.67
+    el_hinge_y, el_hinge_z = 0.21, 3.86
     for sx in (-1.0, 1.0):
         el_rings = []
-        for ax, zle_h, zte_h, thk_h in [
-            (0.07, 3.04, 3.66, 1.02),
-            (0.65, 3.11, 3.66, 0.96),
-            (1.28, 3.20, 3.66, 0.90),
-            (1.86, 3.30, 3.66, 0.78),
+        for ax, zle_h, zhi_h, zte_h, thk_h in [
+            (0.08, 3.22, 3.86, 4.18, 1.02),
+            (0.75, 3.30, 3.86, 4.14, 0.94),
+            (1.38, 3.38, 3.86, 4.09, 0.88),
+            (1.94, 3.46, 3.86, 4.04, 0.76),
         ]:
-            ch_full = (zte_h - zle_h) / 0.63
-            prof = naca_0010_ring(ch_full, thk_h, n_per_side=12, start_t=0.62, end_t=1.0)
+            ch_full = zte_h - zle_h
+            ht_t = (zhi_h - zle_h) / max(ch_full, 0.2)
+            prof = naca_0010_ring(ch_full, thk_h, n_per_side=12, start_t=ht_t - 0.012, end_t=1.0)
             ring = [Vector((sx * ax, py, zle_h + pz - el_hinge_z)) for (pz, py) in prof]
             if sx < 0:
                 ring.reverse()
@@ -3145,10 +3161,10 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
             mat_idx=0,
             cap_start=True,
             cap_end=True,
-            uv_fn=lambda p, _cx: uv_htail_livery(abs(p.x), (p.z + el_hinge_z - 2.98) / 1.12),
+            uv_fn=lambda p, _cx: uv_htail_livery(abs(p.x), (p.z + el_hinge_z - 3.20) / 1.02),
         )
-        for ax_ew in (1.52, 1.80):
-            add_cyl_rt(bm_el, Vector((sx * ax_ew, 0.0, 0.22)), Vector((sx * ax_ew, 0.0, 0.33)), 0.0024, 0.0012, segs=6, mat_idx=0)
+        for ax_ew in (1.56, 1.88):
+            add_cyl_rt(bm_el, Vector((sx * ax_ew, 0.0, 0.20)), Vector((sx * ax_ew, 0.0, 0.31)), 0.0024, 0.0012, segs=6, mat_idx=0)
     bmesh.ops.remove_doubles(bm_el, verts=bm_el.verts, dist=1e-4)
     bmesh.ops.recalc_face_normals(bm_el, faces=bm_el.faces)
     mesh_el = bpy.data.meshes.new("Elevator")
@@ -3161,9 +3177,9 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
     scene.collection.objects.link(ob_el)
     nodes["Elevator"] = ob_el
 
-    # Swept Rudder WITH Authentic Cirrus Upper Aerodynamic Balance Horn Cap (y = 1.385 -> 1.540 m, exact 2.72 m height!)
-    rud_y0, rud_z0 = 0.22, 3.62
-    rud_y1, rud_z1 = 1.38, 3.84
+    # Swept Rudder WITH Authentic Cirrus Upper Aerodynamic Balance Horn Cap (y = 0.00 -> 1.555 m, TE = 4.76 m -> exact 7.92 m!)
+    rud_y0, rud_z0 = 0.14, 3.89
+    rud_y1, rud_z1 = 1.42, 4.27
     rud_sweep_rad = math.atan2(rud_z1 - rud_z0, rud_y1 - rud_y0)
     ob_rud_mount = bpy.data.objects.new("Rudder_Mount", None)
     ob_rud_mount.location = rt_to_bl(0.0, rud_y0, rud_z0)
@@ -3174,17 +3190,19 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
     fwd_rud_rt = Matrix.Translation((0.0, rud_y0, rud_z0)) @ Matrix.Rotation(rud_sweep_rad, 4, "X")
     bm_rud = bmesh.new()
     rud_stations = [
-        # Lower rudder body overlapping vertical fin hinge shroud cleanly down to tailcone stinger!
-        (0.20, 2.02, 3.62, 0.85, 0.67),
-        (0.38, 2.36, 3.64, 0.95, 0.67),
-        (0.56, 2.58, 3.68, 0.97, 0.67),
-        (0.84, 2.81, 3.73, 0.94, 0.67),
-        (1.14, 3.06, 3.79, 0.89, 0.67),
-        (1.375, 3.26, 3.84, 0.82, 0.67),
+        # Explicit (y_s, zle_ref, z_hinge, z_te, thk_s) -> crisp straight 15-deg swept-back trailing edge!
+        (0.00, 3.06, 3.86, 4.18, 0.72),
+        (0.14, 3.10, 3.89, 4.25, 0.84),
+        (0.38, 3.18, 3.96, 4.33, 0.92),
+        (0.66, 3.44, 4.05, 4.43, 0.96),
+        (0.92, 3.64, 4.13, 4.52, 0.94),
+        (1.18, 3.83, 4.20, 4.60, 0.88),
+        (1.415, 3.99, 4.27, 4.68, 0.80),
     ]
     rud_rings = []
-    for y_s, zle_s, zhi_s, thk_s, st_t in rud_stations:
-        ch_full = (zhi_s - zle_s) / 0.69
+    for y_s, zle_s, zhi_s, zte_s, thk_s in rud_stations:
+        ch_full = zte_s - zle_s
+        st_t = max(0.35, (zhi_s - zle_s) / max(ch_full, 0.2) - 0.015)
         prof = naca_0010_ring(ch_full, thk_s, n_per_side=12, start_t=st_t, end_t=1.0)
         rud_rings.append([inv_rud_rt @ Vector((px, y_s, zle_s + pz)) for (pz, px) in prof])
     add_loft_rings(
@@ -3195,13 +3213,13 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
         cap_end=True,
         uv_fn=lambda p, cx: uv_fuselage_livery(fwd_rud_rt @ p, (fwd_rud_rt @ Vector((cx, 0.0, 0.0))).x),
     )
-    # Upper aerodynamic rudder horn balance matching exact NACA 0010 chord & thickness at y=1.385 (zero stripe step!)
+    # Upper aerodynamic rudder balance horn cap (rounded leading nose + sleek flat top at y = 1.555 m, TE = 4.74 m)
     horn_rings = []
     for y_h, zle_h, zte_h, thk_h in [
-        (1.386, 3.275, 4.102, 0.81),
-        (1.455, 3.350, 4.092, 0.72),
-        (1.515, 3.440, 4.072, 0.52),
-        (1.540, 3.550, 4.040, 0.22),
+        (1.422, 3.995, 4.685, 0.80),
+        (1.475, 4.045, 4.712, 0.72),
+        (1.525, 4.115, 4.732, 0.50),
+        (1.555, 4.205, 4.740, 0.20),
     ]:
         prof = naca_0010_ring(zte_h - zle_h, thk_h, n_per_side=14, start_t=0.0, end_t=1.0)
         horn_rings.append([inv_rud_rt @ Vector((px, y_h, zle_h + pz)) for (pz, px) in prof])
@@ -3228,24 +3246,24 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
 
     # =========================================================================
     # 8. HARTZELL 3-BLADE COMPOSITE SCIMITAR PROPELLER (`Prop_Hub` + `Prop_BlurDisk`)
-    #    STRICTLY 2 materials on `Prop_Hub`: ['Mat_ChromeMetal', 'Mat_PropBlade']!
+    #    Exact 78" (1.98 m) diameter, spinner tip at z = -3.12 m -> exact 7.92 m overall length!
     # =========================================================================
-    PROP_Y = 0.04
-    PROP_Z = -3.48
+    PROP_Y = 0.02
+    PROP_Z = -2.78
 
     bm_prop = bmesh.new()
     sp_rings = []
     for k_z in range(22):
         t = k_z / 21.0
-        zl = 0.018 - 0.33 * t
-        r = max(0.003, 0.214 * math.sqrt(max(0.0, 1.0 - (t ** 1.62))))
+        zl = 0.018 - 0.358 * t
+        r = max(0.003, 0.214 * math.sqrt(max(0.0, 1.0 - (t ** 1.68))))
         sp_rings.append([Vector((math.cos(2 * math.pi * j / 40) * r, math.sin(2 * math.pi * j / 40) * r, zl)) for j in range(40)])
     add_loft_rings(bm_prop, sp_rings, mat_idx=0, cap_start=True, cap_end=True)
     add_cyl_rt(bm_prop, Vector((0.0, 0.0, 0.014)), Vector((0.0, 0.0, 0.026)), 0.215, 0.213, segs=40, mat_idx=0)
     for b_idx in range(3):
         az = b_idx * (2.0 * math.pi / 3.0) + math.radians(28.0)
         ca, sa = math.cos(az), math.sin(az)
-        add_cyl_rt(bm_prop, Vector((ca * 0.14, sa * 0.14, -0.052)), Vector((ca * 0.216, sa * 0.216, -0.052)), 0.045, 0.036, segs=20, mat_idx=0)
+        add_cyl_rt(bm_prop, Vector((ca * 0.14, sa * 0.14, -0.056)), Vector((ca * 0.216, sa * 0.216, -0.056)), 0.045, 0.036, segs=20, mat_idx=0)
 
     for b_idx in range(3):
         az = b_idx * (2.0 * math.pi / 3.0) + math.radians(28.0)
@@ -3258,7 +3276,7 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
             (0.74, 0.136, 0.08, 17.0,  0.006),
             (0.88, 0.104, 0.065, 14.5, -0.024),
             (0.95, 0.072, 0.055, 13.0, -0.042),
-            (0.995, 0.030, 0.042, 12.0, -0.054),
+            (0.990, 0.030, 0.042, 12.0, -0.054),
         ]
         rings_b = []
         for r_b, ch_b, thk_b, pitch_d, swp in blade_stations:
@@ -3269,7 +3287,7 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
             for pz_c, py_c in prof:
                 lc = pz_c - ch_b * 0.35
                 tang = lc * cp - py_c * sp_s + swp
-                axial = -(lc * sp_s + py_c * cp) - 0.052
+                axial = -(lc * sp_s + py_c * cp) - 0.056
                 ring.append(Vector((r_b * ca - tang * sa, r_b * sa + tang * ca, axial)))
             rings_b.append(ring)
         add_loft_rings(bm_prop, rings_b, mat_idx=1, cap_start=True, cap_end=True)
@@ -3289,7 +3307,7 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
 
     bm_bd = bmesh.new()
     uv_bd = bm_bd.loops.layers.uv.verify()
-    r_in, r_out, n_bd = 0.18, 0.995, 64
+    r_in, r_out, n_bd = 0.18, 0.990, 64
     in_verts, out_verts = [], []
     for j in range(n_bd):
         a = 2.0 * math.pi * j / n_bd
@@ -3310,7 +3328,7 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
     bm_bd.free()
     set_mesh_smooth(mesh_bd, 60.0)
     ob_bd = bpy.data.objects.new("Prop_BlurDisk", mesh_bd)
-    ob_bd.location = rt_to_bl(0.0, PROP_Y, PROP_Z - 0.052)
+    ob_bd.location = rt_to_bl(0.0, PROP_Y, PROP_Z - 0.056)
     scene.collection.objects.link(ob_bd)
     nodes["Prop_BlurDisk"] = ob_bd
 
@@ -3336,7 +3354,7 @@ def build_cirrus_sr22t(enable_preview_textures: bool = False) -> dict[str, bpy.t
     y_wt, zle_wt, _, _ = wing_planform(5.54)
     build_light_lens("NavLight_Port", Vector((-5.71, y_wt + 0.028, zle_wt + 0.145)), 0.024, 0.014, 0.090, mat_nav_red)
     build_light_lens("NavLight_Stbd", Vector(( 5.71, y_wt + 0.028, zle_wt + 0.145)), 0.024, 0.014, 0.090, mat_nav_green)
-    build_light_lens("NavLight_Tail", Vector((0.0, 0.120, 4.14)), 0.020, 0.020, 0.036, mat_nav_white)
+    build_light_lens("NavLight_Tail", Vector((0.0, 0.115, 4.35)), 0.018, 0.018, 0.030, mat_nav_white)
 
     y_ll, zle_ll, _, _ = wing_planform(5.36)
     build_light_lens("LandingLight_L", Vector((-5.36, y_ll + 0.006, zle_ll + 0.004)), 0.084, 0.015, 0.018, mat_landing)

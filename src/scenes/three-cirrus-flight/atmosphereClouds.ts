@@ -172,27 +172,26 @@ const WEATHER_STYLES: Record<WeatherPreset, Readonly<WeatherStyle>> = {
     hemiIntensityScale: 0.86,
     imcCoreStrength: 0.0,
   },
-  // Colossal supercell cumulonimbus towers & wide sheared anvils soaring up to 16,800 m (+4.8 km above wings!)
-  // with brooding charcoal-indigo underbellies and storm-lit cauliflower crowns.
+  // Dramatic synoptic thunderstorm deck & brooding anvil clouds across the horizon (zero circular wall)
   thunderstorm: {
-    cloudBase: 1800,
-    cloudTop: 16800,
-    coverageBias: 0.32,
-    coverageScale: 0.95,
-    densityMultiplier: 0.0188,
-    extinctionSigma: 1.5,
-    overcastMix: 0.78,
-    stormDarkening: 0.76,
-    sunVisibility: 0.32,
-    cirrusStrength: 0.22,
+    cloudBase: 2200,
+    cloudTop: 11800,
+    coverageBias: 0.24,
+    coverageScale: 0.92,
+    densityMultiplier: 0.0176,
+    extinctionSigma: 1.48,
+    overcastMix: 0.74,
+    stormDarkening: 0.68,
+    sunVisibility: 0.42,
+    cirrusStrength: 0.26,
     aerialExtinction: 0.000018,
     rainIntensity: 0.92,
     rainWetness: 1.0,
     windSpeedX: 42.0,
     windSpeedZ: -28.0,
-    heroClearance: 0.55,
-    sunIntensityScale: 0.46,
-    hemiIntensityScale: 0.62,
+    heroClearance: 0.22,
+    sunIntensityScale: 0.52,
+    hemiIntensityScale: 0.72,
     imcCoreStrength: 0.0,
   },
   // 5th Preset: True 360° Enveloping Zero-Visibility IMC Storm Penetration!
@@ -1617,43 +1616,28 @@ class VolumetricCloudTemporalNode extends THREE.Node<'vec4'> {
       const weatherUV = p.xz.mul(float(INV_WEATHER_WORLD_SPAN)).add(u.uWindOffset);
       const weather = textureLevel(u.weatherTexture, weatherUV, float(0.0));
 
-      // Active-region / storm-entry viewing window (~3.2 km in 'thunderstorm', 0 in 'imc-storm')
       const heroDist = length(p.xz.sub(u.uHeroClearPos)).toConst();
       const heroWindow = smoothstep(float(1100.0), float(3400.0), heroDist);
       const clearFactor = mix(float(1.0), heroWindow, u.uHeroClearance);
 
-      // In 'thunderstorm', raise colossal 15,800-16,800 m (+4.8 km above FL394!) supercell cumulonimbus walls
-      // across synoptic storm clusters starting 3.2-5.6 km from entry!
-      const supercellTowerMask = smoothstep(
-        float(0.36),
-        float(0.68),
-        weather.r.mul(0.72).add(weather.g.mul(0.55)),
-      )
-        .mul(smoothstep(float(3000.0), float(5600.0), heroDist))
-        .mul(smoothstep(float(0.52), float(0.74), u.uStormDarkening))
-        .mul(float(1.0).sub(u.uImcCoreStrength))
-        .toConst();
-
       const baseLocalTop = mix(
         weather.b,
         float(1.0),
-        max(weather.g.mul(u.uStormDarkening.mul(0.76).add(0.22)), supercellTowerMask.mul(0.96)),
+        weather.g.mul(u.uStormDarkening.mul(0.55).add(0.22)),
       );
       const localTop = mix(baseLocalTop, float(1.0), u.uImcCoreStrength);
       const h = clamp(hRaw.div(max(localTop, float(0.22))), float(0.0), float(1.0)).toConst();
 
-      // Brooding flat condensation base + towering bulbous cauliflower column + rounded crown
-      const stormColumnWeight = max(supercellTowerMask, u.uImcCoreStrength);
       const baseGrad = smoothstep(float(0.0), float(0.09), h);
       const topGrad = mix(
         smoothstep(float(0.62), float(1.0), h).oneMinus(),
-        smoothstep(float(0.8), float(1.0), h).oneMinus(),
-        stormColumnWeight,
+        smoothstep(float(0.76), float(1.0), h).oneMinus(),
+        u.uImcCoreStrength,
       );
       const anvilFlare = smoothstep(float(0.7), float(0.88), h)
         .mul(smoothstep(float(0.9), float(1.0), h).oneMinus())
-        .mul(u.uStormDarkening.mul(max(weather.g, supercellTowerMask)))
-        .mul(0.46);
+        .mul(u.uStormDarkening.mul(weather.g))
+        .mul(0.38);
       const altoShelf = smoothstep(float(0.54), float(0.6), hNorm)
         .mul(smoothstep(float(0.62), float(0.69), hNorm).oneMinus())
         .mul(smoothstep(float(0.56), float(0.84), weather.a))
@@ -1665,10 +1649,7 @@ class VolumetricCloudTemporalNode extends THREE.Node<'vec4'> {
       );
 
       const synopticCov = clamp(
-        weather.r
-          .mul(clearFactor)
-          .add(weather.g.mul(u.uStormDarkening.mul(0.42).add(0.1)))
-          .add(supercellTowerMask.mul(0.54)),
+        weather.r.mul(clearFactor).add(weather.g.mul(u.uStormDarkening.mul(0.34).add(0.1))),
         float(0.0),
         float(1.0),
       );
@@ -3081,33 +3062,24 @@ export function createAtmosphereClouds(
     const heroWindow = THREE.MathUtils.smoothstep(heroDist, 1100, 3400);
     const clearFactor = THREE.MathUtils.lerp(1.0, heroWindow, uHeroClearance.value);
 
-    const supercellTowerMask =
-      THREE.MathUtils.smoothstep(weatherR * 0.72 + weatherG * 0.55, 0.36, 0.68) *
-      THREE.MathUtils.smoothstep(heroDist, 3000, 5600) *
-      THREE.MathUtils.smoothstep(uStormDarkening.value, 0.52, 0.74) *
-      (1.0 - imcCore);
-
     const baseLocalTop = THREE.MathUtils.lerp(
       weatherB,
       1.0,
-      Math.max(weatherG * (uStormDarkening.value * 0.76 + 0.22), supercellTowerMask * 0.96),
+      weatherG * (uStormDarkening.value * 0.55 + 0.22),
     );
     const localTop = THREE.MathUtils.lerp(baseLocalTop, 1.0, imcCore);
     const h = THREE.MathUtils.clamp(hRaw / Math.max(localTop, 0.22), 0, 1);
 
-    const stormColumnWeight = Math.max(supercellTowerMask, imcCore);
     const baseGrad = THREE.MathUtils.smoothstep(h, 0.0, 0.09);
     const topGrad = THREE.MathUtils.lerp(
       1.0 - THREE.MathUtils.smoothstep(h, 0.62, 1.0),
-      1.0 - THREE.MathUtils.smoothstep(h, 0.8, 1.0),
-      stormColumnWeight,
+      1.0 - THREE.MathUtils.smoothstep(h, 0.76, 1.0),
+      imcCore,
     );
     const heightProfile = baseGrad * topGrad;
 
     const synopticCov = THREE.MathUtils.clamp(
-      weatherR * clearFactor +
-        weatherG * (uStormDarkening.value * 0.42 + 0.1) +
-        supercellTowerMask * 0.54,
+      weatherR * clearFactor + weatherG * (uStormDarkening.value * 0.34 + 0.1),
       0,
       1,
     );
@@ -3144,9 +3116,6 @@ export function createAtmosphereClouds(
     if (regionChanged) {
       const nextSpawn = REGION_SPAWNS[input.region];
       heroClearAnchorXZ.set(nextSpawn.x, nextSpawn.z);
-    } else if (weatherKey === 'thunderstorm' && weatherChangedJump) {
-      // World-anchor thunderstorm clear approach pocket at entry so towering 16.8 km supercells frame ahead!
-      heroClearAnchorXZ.set(input.aircraftPos.x, input.aircraftPos.z);
     }
 
     const discreteJump =

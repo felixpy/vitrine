@@ -31,6 +31,12 @@ import struct
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 
+PRESETS: Dict[str, Tuple[float, float]] = {
+    'diorama': (3.5, 256.0),
+    'hero': (10.0, 1024.0),
+    'world': (15.0, 1024.0),
+}
+
 GEOMETRY_EXT = {'.glb', '.gltf', '.bin'}
 TEXTURE_EXT = {'.webp', '.ktx2', '.png', '.jpg', '.jpeg', '.avif'}
 UNCOMPRESSED_TEXTURE_EXT = {'.png', '.jpg', '.jpeg'}
@@ -121,7 +127,13 @@ def classify(name: str) -> Optional[str]:
     return None
 
 
-def audit_dir(root: str, limit_mb: float, max_texture_kb: float, strict: bool) -> Dict[str, Any]:
+def audit_dir(
+    root: str,
+    limit_mb: float,
+    max_texture_kb: float,
+    strict: bool,
+    preset: Optional[str] = None,
+) -> Dict[str, Any]:
     files: List[Dict[str, Any]] = []
     errors: List[str] = []
     warnings: List[str] = []
@@ -177,7 +189,9 @@ def audit_dir(root: str, limit_mb: float, max_texture_kb: float, strict: bool) -
     failed = bool(errors) or (strict and bool(warnings))
     return {
         'root': root,
+        'preset': preset,
         'limit_mb': limit_mb,
+        'max_texture_kb': max_texture_kb,
         'total_bytes': total,
         'geometry_bytes': totals['geometry'],
         'texture_bytes': totals['texture'],
@@ -220,33 +234,54 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__.split('\n\n')[0],
         epilog=(
+            'Budget presets:\n'
+            '  diorama : limit 3.5 MiB,  max uncompressed PNG/JPG 256 KB\n'
+            '  hero    : limit 10.0 MiB, max uncompressed PNG/JPG 1024 KB (default)\n'
+            '  world   : limit 15.0 MiB, max uncompressed PNG/JPG 1024 KB\n\n'
             'Examples:\n'
-            '  check_glb_budget.py assets/my-scene\n'
+            '  check_glb_budget.py assets/my-scene --preset diorama\n'
+            '  check_glb_budget.py assets/my-cockpit --preset hero\n'
             '  check_glb_budget.py assets/* --limit-mb 3 --max-texture-kb 256 --json\n'
             'Exit codes: 0 pass, 1 audit failure, 2 usage error.'
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument('dirs', nargs='+', help='scene asset directories; each is audited as one budget')
-    parser.add_argument('--limit-mb', type=float, default=3.0, help='per-directory budget in MiB (default 3.0)')
+    parser.add_argument(
+        '--preset',
+        choices=tuple(PRESETS.keys()),
+        default='hero',
+        help='scale-adaptive budget tier: diorama (3.5 MB), hero (10.0 MB, default), or world (15.0 MB)',
+    )
+    parser.add_argument(
+        '--limit-mb',
+        type=float,
+        default=None,
+        help='per-directory budget in MiB (overrides --preset limit)',
+    )
     parser.add_argument(
         '--max-texture-kb',
         type=float,
-        default=256.0,
-        help='largest allowed PNG/JPG before it must be transcoded (default 256)',
+        default=None,
+        help='largest allowed PNG/JPG before it must be transcoded (overrides --preset threshold)',
     )
     parser.add_argument('--strict', action='store_true', help='treat warnings as failures')
     parser.add_argument('--json', action='store_true', help='emit one JSON document instead of tables')
     args = parser.parse_args(argv)
 
-    if args.limit_mb <= 0 or args.max_texture_kb <= 0:
+    preset_limit_mb, preset_max_tex_kb = PRESETS[args.preset]
+    limit_mb = preset_limit_mb if args.limit_mb is None else args.limit_mb
+    max_texture_kb = preset_max_tex_kb if args.max_texture_kb is None else args.max_texture_kb
+
+    if limit_mb <= 0 or max_texture_kb <= 0:
         parser.error('--limit-mb and --max-texture-kb must be positive')
     missing = [d for d in args.dirs if not os.path.isdir(d)]
     if missing:
         print('error: not a directory: %s' % ', '.join(missing), file=sys.stderr)
         return 2
 
-    reports = [audit_dir(d, args.limit_mb, args.max_texture_kb, args.strict) for d in args.dirs]
+    preset_label = 'custom' if (args.limit_mb is not None or args.max_texture_kb is not None) else args.preset
+    reports = [audit_dir(d, limit_mb, max_texture_kb, args.strict, preset_label) for d in args.dirs]
     failed = any(r['status'] == 'FAIL' for r in reports)
     if args.json:
         print(json.dumps({'status': 'FAIL' if failed else 'PASS', 'reports': reports}, indent=2))

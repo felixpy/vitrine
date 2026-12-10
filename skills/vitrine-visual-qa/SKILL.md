@@ -1,346 +1,139 @@
 ---
 name: vitrine-visual-qa
-description: 'Evidence-gated visual QA loop for real-time 3D scenes — derives shot matrices from execution tier (sketch, ship, flagship) and intent.camera_model (orbit, first-person, path, locked/shader), runs automated image/banding/GPU/audio audits, scores an intent-consistent 20-point rubric with clean N/A re-normalization and cosmic dark-void exemptions, and triages defects by severity. Use when: verifying a live 3D/WebGPU/WebGL scene before sign-off or capture, scoring a build, or triaging defects. Not for: live look-dev tuning recipes (use vitrine-lookdev), camera choreography, wiring the Stage Protocol, or mastering exported MP4s (use vitrine-cinematography), or writing shaders.'
+description: 'Visual QA, lens optics, and deterministic 60fps capture for real-time 3D scenes. Enforces Gate #0 (0.5-second reference-anchored perceptual critique + ruthless subtraction), automated Chrome CDP screenshot/perf/memory backstops (capture_stage.mjs, image_audit.py), subject-driven framing and judder-safe camera motion, Stage Protocol (window.__STAGE__), and locked 60fps BT.709 video mastering (contact_sheet.py). Use when: verifying a live WebGPU/WebGL scene, diagnosing fake/uncanny visuals, choosing lenses or camera moves, wiring window.__STAGE__, or encoding/auditing showcase videos and hover previews. Not for: concept ideation (vitrine-director), Blender modeling (vitrine-blender), shader/LookDev authoring (vitrine-threejs-webgpu), audio synthesis (vitrine-soundscape), or live-streaming OBS setups.'
 ---
 
-# 3D Visual QA
+# Visual QA & Cinematography
 
-No screenshot, no score. Match shot coverage to the scene's `tier` and `intent` (`fidelity`,
-`grounding`, `scale`, `camera_model`), run automated audits, score active criteria against evidence
-on disk, and re-capture after fixes.
+Inspect real rendered frames before calling anything done. Automated pixel and mesh scripts catch
+technical regressions, never aesthetic dishonesty — so perceptual truth always comes first, backed
+by fast zero-ceremony automated audits and frame-exact video mastering.
 
-## Tiered Pass Gates (Intent-Aware)
+## Gate #0 — 0.5-Second Perceptual Critique & Ruthless Subtraction
 
-Each active (non-`N/A`) criterion scores `0 / 1 / 2`. Let `max_score = 2 × active_criteria` and
-`pct = earned / max_score` (`normalized_20 = pct × 20`).
+Passing console, mesh, and histogram scripts does **not** mean a scene looks convincing. Before
+signing off any live build:
 
-| Tier / Gate    | Scope                                              | Requirement                                                                                                                               |
-| -------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| **`sketch`**   | 1 sanity screenshot + console check                | Renders cleanly with zero console/GPU errors (no rubric required)                                                                         |
-| **`ship`**     | 4 core shots + console/GPU check                   | `pct >= 80%` (`>= 16/20` eq.), zero active criteria at `0`, zero open `S0`/`S1`; no `framemd5`/`ebur128` unless shipping AV               |
-| **`flagship`** | Full `camera_model` shot matrix + automated audits | `pct >= 90%` (`>= 18/20` eq.), **universal `c1, c7, c9, c10`** + all **active (non-`N/A`) `c2, c3, c5`** at **`2`**, no `0`, no `S0`/`S1` |
+1. **Capture 3–5 targeted live views** covering the real experience (disable Depth of Field so blur
+   cannot mask seams or aliasing):
+   - **Hero with HUD** (`1920×1080`) — default landing view.
+   - **Wide/short HUD** (`1440×700`) — verifies comfortable framing and zero HUD overlap.
+   - **Primary User POV / Alternate angle** — embodied first-person/operator view, reverse orbit, or
+     key interior sightline.
+   - **Macro Hero close-up** — contact seating, material texture resolution, edge bevels, and water
+     or glass optics.
+2. **Compare directly alongside 1–2 real reference images** (photograph, architectural plate, film
+   still, or art-direction target). Isolated screenshot review induces rapid visual adaptation to
+   plastic shading, wispy volumetrics, and awkward proportions.
+3. **Ask brutally:** _"What looks fake, plastic, thin, or uncanny in the first 0.5 seconds?"_
+   - Uncanny procedural anatomy/limbs, translucent single-scatter clouds/fog, uniform plastic
+     roughness, low-res hero textures, floating contacts, or unnatural camera POV fail Gate #0
+     immediately — fix them at the root (`vitrine-blender` or `vitrine-threejs-webgpu`) and
+     re-capture fresh frames.
+4. **Ruthless subtraction:** if any secondary effect, showcase mode, or decorative gimmick still
+   reads as unconvincing after tuning, **delete it 100%**. Never ship a weak effect dialed down to
+   70% — removing a fake detail raises the credibility of the entire scene.
 
-Every score line must cite at least one evidence file; a score without evidence counts as `0`.
+## Automated Technical Backstops
 
-## QA Loop (`ship` & `flagship`)
+Run fast deterministic checks alongside visual inspection — no multi-round scorecard paperwork
+(paths below are relative to the repo root; replace `skills/vitrine-visual-qa/` with `<skill-dir>/`
+when installed externally):
 
-```mermaid
-flowchart LR
-  A[Read tier + intent] --> B[Capture derived shot matrix]
-  B --> C[Run applicable audits]
-  C --> D[Score active criteria with evidence]
-  D --> E{Passes target tier gate?}
-  E -- no --> F[Ranked fix list] --> G[Specialist fixes] --> B
-  E -- yes --> H[Sign off: gates.qa]
+```bash
+# 1. Capture targeted lossless PNG views + console/GPU check + WebGPU p95 + 3x in-SPA remount probe
+node skills/vitrine-visual-qa/scripts/capture_stage.mjs \
+  --url http://localhost:5173/scenes/<slug> \
+  --out /tmp/qa --shots hud,wide-hud,1,2,3 --perf --remount
+
+# 2. Pixel hygiene: clipping <= 0.5%, accidental #000000 void, smooth-gradient banding <= 0.35
+python3 skills/vitrine-visual-qa/scripts/image_audit.py /tmp/qa/shot_1.png
+# Add --allow-black-backdrop for deep space or intentional dark-void studios
+
+# 3. Optional temporal flicker scan (when shimmers, shadow acne, or z-fighting are suspected)
+node skills/vitrine-visual-qa/scripts/capture_stage.mjs \
+  --url http://localhost:5173/scenes/<slug> \
+  --out /tmp/qa --shots 1 --temporal 60 --hide-particles
+python3 skills/vitrine-visual-qa/scripts/image_audit.py /tmp/qa/shot_1.png \
+  --temporal-dir /tmp/qa/temporal --ignore-isolated-pixels --heatmap /tmp/qa/flicker.png
 ```
 
-1. **Prepare.** Production-like build, fixed seed, locked exposure, audio muted for visual shots.
-   In `flagship`, use the Stage Protocol hook (default `window.__STAGE__`, overridable via
-   `project_conventions.stage_global`; see `vitrine-cinematography`). Record browser, GPU adapter,
-   and backend (`WebGPU` vs fallback).
-2. **Capture** the shots required by `tier` + `intent.camera_model` into `qa/round-<n>/`.
-3. **Audit** (`ship`: console/GPU check + basic budget check; `flagship`: add `image_audit.py`,
-   WebGPU GPU timestamp p95, remount disposal, audio `ebur128` if audio enabled, `framemd5`).
-4. **Score** active criteria (`0/1/2`) against `references/flagship-bar-rubric.md`, marking genuinely
-   inapplicable criteria `N/A` with their `intent` justification. In `flagship`, place `M3` and
-   macro `M9` **side-by-side with 1–2 reference anchor images** from `scene-brief.yaml` before
-   scoring `c1, c5, c6, c7` — isolated screenshot review causes visual desensitization to milky
-   water, flat lighting, or rubber-clay terrain.
-5. **Decide.** Failure returns a ranked fix list to the owning skill(s); re-capture the active
-   matrix fresh on the next round (never re-score from memory).
+| Backstop                       | Pass bar                                                                                    | Notes                                                                               |
+| ------------------------------ | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| **Console, page & GPU errors** | `0` errors                                                                                  | Verify `isWebGPU: true` on WebGPU targets (silent WebGL fallback is a blocker)      |
+| **Frame pacing (`--perf`)**    | Smooth interactive FPS (`p95 <= 16.7 ms` target for 60 fps showcase)                        | Checks rAF frame-time p95, `resolveTimestampsAsync('render')` GPU p95, draws & tris |
+| **Pixel & gradient hygiene**   | `<= 0.5%` clip, darkest corner `>= 3` (unless `--allow-black-backdrop`), banding `<= 0.35`  | `image_audit.py` flags `INSUFFICIENT_SAMPLE` if no smooth gradient lines exist      |
+| **Temporal stability**         | Oscillating flicker `<= 0.25%` outside excluded ROIs                                        | Hide transient snow/rain/sparks via `setParticlesVisible(false)` during capture     |
+| **Disposal (`--remount`)**     | `geometries` and `textures` return to baseline across 3× mount/unmount                      | Zero upward trend in renderer memory or JS heap                                     |
+| **Audio (when shipped)**       | True peak `<= -1.0 dBTP`, zero clicks (`ffmpeg -i mix.wav -af ebur128=peak=true -f null -`) | Ambient beds `-24` to `-18 LUFS`; music/social masters `-14 LUFS`                   |
 
-## Shot Matrix (Derived from `tier` & `intent.camera_model`)
+**No-browser fallback:** if live rendering is unavailable, state clearly that live visuals were not
+inspected, run static checks (lint, typecheck, build, Blender asset scripts, `image_audit.py` on
+any user-provided frames), mark live visual QA **unverified**, and provide the exact
+`capture_stage.mjs` command for the user to run.
 
-Use the host project's `project_conventions` for HUD-free query (default `?clean=1`) and secondary
-wide/short desktop aspect (default `1440×700`) when configured.
+## Lens Optics, Framing & Camera Motion
 
-### `ship` tier — 4 core shots (any `camera_model`)
+Let the subject dictate lens and vantage — never default every scene to a tabletop diorama lens:
 
-1. **`M1`** Hero framing with HUD (`1920×1080`).
-2. **`M3`** Clean hero without HUD (`1920×1080`).
-3. **1 Alternate view** matching `camera_model` (orbit `+120°`/`180°`, second interior room/corner,
-   mid-spline view, or alternate shader/audio peak state).
-4. **1 Macro / Detail view** (hero contact if `grounded`, material/outline/truss close-up otherwise).
+- **Vertical FOV math:** Three.js `PerspectiveCamera.fov` is vertical. Map to full-frame (`24 mm`
+  sensor height) with `vFOV = 2 · atan(12 / f)` and `hFOV = 2 · atan(tan(vFOV / 2) · aspect)`. Set
+  `camera.fov` directly (`setFocalLength()` uses a `35 mm` gauge and diverges).
+- **Subject-driven lenses:**
+  - **Embodied first-person / operator / interiors:** `35°–46°` vFOV (`≈ 28–38 mm`), authentic
+    physical eye height and seating position.
+  - **Expansive worlds / wide horizons:** `30°–50°` vFOV (`≈ 24–42 mm`); low elevation (`0°–8°`)
+    conveys monumental scale.
+  - **Contained objects / vehicles / tabletop scenes:** `24°–32°` vFOV (`≈ 42–57 mm`, normal to
+    short-tele — reserve "telephoto" strictly for `<= 20°` vFOV / `>= 68 mm`).
+  - **Macro detail inserts:** `13°–16°` vFOV (`85–105 mm`), focal point on a rule-of-thirds node.
+- **Dolly-back on FOV change:** preserve subject size with
+  `d₂ = d₁ · tan(v₁ / 2) / tan(v₂ / 2)`. Keep `far / near <= 10 000` (or `reversedDepthBuffer` for
+  planetary scales), `8–15%` headroom, `1.5–2×` lead-room, and HUD-free margins at `1440×700`.
+- **Judder-safe motion:** screen-space edge drift `Δpx/frame ≈ (ω_deg / fps) · (W / hFOV_deg)` must
+  stay **`<= 2–3 px/frame`** without motion blur (`3.5°–6°/s` typical on normal lenses; tighter on
+  telephoto). Ease moves with smoothstep (`peak = 1.5 · Θ / T`), or use 180° shutter linear-HDR
+  sub-frame accumulation (`N = 8–16`) for fast motion.
 
-### `flagship` tier — full matrix by `intent.camera_model`
+## Deterministic Capture & 60fps Video Mastering
 
-| `camera_model`          | Active shots (`1920×1080` unless noted)                                                                                                                                                                                          | What is dropped / adapted                                                                                                                                                                                                                                                                                 |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`orbit`**             | `M1` HUD, `M2` wide/short HUD (e.g. `1440×700`), `M3` clean hero, `M4–M6` orbits (`+90°/180°/270°`), `M7` grazing (`3°–8°`), `M8` top-down (`65°–80°`), `M9–M11` macros, `M12` 60-frame temporal                                 | If `grounding: none` or `scale: cosmic \| vast`, drop `M7` & ground-contact `M9–M11` (keep 2 detail/silhouette macros). If `grounding: floating` has props seated on a floating landmass (e.g. sky island), drop world-floor `M7` but **keep 1 island-surface contact macro** so active `c3` has evidence |
-| **`first-person`**      | `M1` HUD, `M2` wide/short HUD, `M3` clean entry view (`1.65 m` eye height), `FP1–FP4` key room corners / doorway sightlines / light aperture views, `M9–M10` interior seam/material close-ups, `M12` 60-frame walk/look temporal | **Drops exterior `M4–M6` orbits, `M7` ground-skim, `M8` roof top-down**                                                                                                                                                                                                                                   |
-| **`path`**              | `M1` HUD, `M2` wide/short HUD, `M3` start hero, `P1–P3` path milestones (`25% / 50% / 75%`), `M9–M10` hero detail close-ups, `M12` 60-frame travel temporal                                                                      | **Drops irrelevant 360° exterior orbits**                                                                                                                                                                                                                                                                 |
-| **`locked` / `shader`** | `M1` HUD, `M2` wide/short HUD, `M3` clean hero, `S1–S2` alternate temporal/reactive peaks (e.g. bass drop, state toggle), `M12` 60-frame temporal                                                                                | **Drops `M4–M11` orbit and ground-contact macros**                                                                                                                                                                                                                                                        |
+For showcase videos and gallery previews, never rely on wall-clock screen recording — step the
+simulation deterministically through the Stage Protocol (`window.__STAGE__`):
 
-Add mobile portrait (`390×844`) or theme variants when targeted by the project.
+1. Open the scene with `?clean=1` at exact output dimensions (`deviceScaleFactor = 1`), wait for
+   `window.__STAGE__` readiness + `≈ 1.4 s` pipeline settle, then call `setManualLoop(true)` →
+   `await reset()` → `6–12` warm-up `stepFrame(1 / fps)` calls.
+2. Inside the scene, advance strictly from `stepFrame`'s `dt` (`elapsed += dt · timeScale`) with
+   zero wall-clock reads (`performance.now()`, `Date.now()`, built-in shader `time`) and seeded
+   randomness.
+3. Frame 0 must already be finished Shot 1, with one concept-fit opening beat within `0.15–3.0 s`.
+4. Encode and audit against platform-safe specs:
 
-**Debug-camera policy (`M7` / `M8`):** if a debug angle falls outside user-facing `OrbitControls`
-polar clamps, defects visible _only_ outside reachable user bounds cap at **`S2`/`S3`** (never `S1`).
+| Deliverable                | Spec                                                                                                                                                                                               |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Showcase 16:9**          | `1920×1080`, locked **60 fps CFR**, H.264 **High@4.2**, `yuv420p`, **TV range**, explicit **BT.709** (`setparams` + output tags), CRF `16`, `maxrate 16M` / `bufsize 32M`, GOP `2 s`, `+faststart` |
+| **Vertical 9:16**          | `1080×1920`, locked **60 fps CFR**, same H.264/BT.709 profile — **reframe natively in 3D**, never blind center-crop 16:9                                                                           |
+| **With audio**             | Mux offline-rendered WAV with `-c:v copy -c:a aac -b:a 256k -ar 48000 -ac 2 -shortest`                                                                                                             |
+| **Hover preview & poster** | VP9 WebM (`960×600`, `30 fps`, `lanczos`, CRF `34`, silent, `<= 1.5 MB`) + WebP poster (`q 90`) — never GIF                                                                                        |
 
-### Browser automation capture sketch
+Audit every exported MP4 and inspect pacing on one contact sheet:
 
-Verify `navigator.gpu` and `backend.isWebGPUBackend`; a silent WebGL fallback fails a WebGPU QA
-round (`S0`). Disable depth of field during QA stills so blur cannot mask seams or aliasing.
-
-```js
-// qa-capture.mjs — Playwright sketch (uses project_conventions.clean_query & stage_global)
-import { chromium } from 'playwright';
-const CLEAN_QUERY = process.env.CLEAN_QUERY ?? '?clean=1';
-const STAGE_GLOBAL = process.env.STAGE_GLOBAL ?? '__STAGE__';
-const SCENE_ID = process.env.SCENE_ID ?? 'my-scene';
-const TARGET_W = 1920,
-  TARGET_H = 1080;
-const browser = await chromium.launch({ headless: false, args: ['--enable-unsafe-webgpu'] });
-const page = await browser.newPage({ viewport: { width: TARGET_W, height: TARGET_H } });
-await page.goto(`${process.env.SCENE_URL}${CLEAN_QUERY}`);
-// Full Stage Protocol handshake (matches vitrine-cinematography); when Stage Protocol is absent
-// (e.g. sketch/ship), fall back to checking a non-zero canvas matching viewport + settled frames.
-await page.waitForFunction(
-  ({ k, id, w, h }) => {
-    const stage = window[k];
-    if (stage) {
-      const c = stage.getCanvas?.();
-      return (
-        stage.sceneId === id &&
-        typeof stage.stepFrame === 'function' &&
-        c?.width >= w &&
-        c?.height >= h
-      );
-    }
-    const c = document.querySelector('canvas');
-    return Boolean(c && c.width >= w && c.height >= h);
-  },
-  { k: STAGE_GLOBAL, id: SCENE_ID, w: TARGET_W, h: TARGET_H },
-);
-await page.evaluate(async (k) => {
-  const stage = window[k];
-  stage.setManualLoop(true);
-  await stage.reset();
-  stage.call('setShot', 1);
-  // Hide transient snow/rain/spark particles during M12 so flicker audit isolates real z-fighting/shadow acne.
-  stage.setParticlesVisible?.(false);
-}, STAGE_GLOBAL);
-for (let i = 0; i < 60; i++) {
-  await page.evaluate((k) => window[k].stepFrame(1 / 60), STAGE_GLOBAL);
-  await page.screenshot({ path: `qa/round-1/temporal/frame_${String(i).padStart(3, '0')}.png` });
-}
-await page.evaluate((k) => window[k].setParticlesVisible?.(true), STAGE_GLOBAL);
-await browser.close();
+```bash
+python3 skills/vitrine-visual-qa/scripts/contact_sheet.py master.mp4 -o /tmp/sheet.png --expect-fps 60 --expect-size 1920x1080
 ```
 
-#### Zero-dependency Node 22+ Chrome CDP fallback (no `playwright` install)
-
-When `playwright` or `puppeteer` is not installed, drive any local Chrome binary directly via
-Node 22+'s native `fetch` and `WebSocket`:
-
-```js
-// qa-cdp-capture.mjs — zero-dependency Node 22+ Chrome CDP capture
-import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-
-const CHROME =
-  process.env.CHROME_BIN ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const PORT = Number(process.env.CDP_PORT ?? 9249);
-const STAGE_GLOBAL = process.env.STAGE_GLOBAL ?? '__STAGE__';
-const CLEAN_QUERY = process.env.CLEAN_QUERY ?? '?clean=1';
-const W = 1920,
-  H = 1080;
-
-const chrome = spawn(
-  CHROME,
-  [
-    '--headless=new',
-    `--remote-debugging-port=${PORT}`,
-    '--enable-unsafe-webgpu',
-    '--ignore-gpu-blocklist',
-    '--force-device-scale-factor=1',
-    `--window-size=${W},${H}`,
-    'about:blank',
-  ],
-  { stdio: 'ignore' },
-);
-
-const connect = async () => {
-  for (let i = 0; i < 40; i++) {
-    try {
-      const tabs = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-      const page = tabs.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
-      if (page) {
-        const ws = new WebSocket(page.webSocketDebuggerUrl);
-        await new Promise((res, rej) => {
-          ws.onopen = res;
-          ws.onerror = rej;
-        });
-        let id = 1;
-        const pending = new Map();
-        ws.onmessage = (e) => {
-          const m = JSON.parse(String(e.data));
-          if (m.id && pending.has(m.id)) {
-            const { res, rej } = pending.get(m.id);
-            pending.delete(m.id);
-            m.error ? rej(new Error(m.error.message)) : res(m.result);
-          }
-        };
-        const send = (method, params = {}) =>
-          new Promise((res, rej) => {
-            const cid = id++;
-            pending.set(cid, { res, rej });
-            ws.send(JSON.stringify({ id: cid, method, params }));
-          });
-        const evalJs = async (expression) => {
-          const r = await send('Runtime.evaluate', {
-            expression,
-            awaitPromise: true,
-            returnByValue: true,
-          });
-          if (r.exceptionDetails) throw new Error(r.exceptionDetails.text);
-          return r.result?.value;
-        };
-        return { send, evalJs, close: () => ws.close() };
-      }
-    } catch {}
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw new Error('Timed out waiting for Chrome CDP');
-};
-
-try {
-  const cdp = await connect();
-  await cdp.send('Page.enable');
-  await cdp.send('Runtime.enable');
-  await cdp.send('Emulation.setDeviceMetricsOverride', {
-    width: W,
-    height: H,
-    deviceScaleFactor: 1,
-    mobile: false,
-  });
-  await cdp.send('Page.navigate', { url: `${process.env.SCENE_URL}${CLEAN_QUERY}` });
-  for (let i = 0; i < 80; i++) {
-    const ok = await cdp.evalJs(
-      `Boolean(window[${JSON.stringify(STAGE_GLOBAL)}]?.getCanvas()?.width >= ${W})`,
-    );
-    if (ok) break;
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  await cdp.evalJs(
-    `(async () => { const s = window[${JSON.stringify(STAGE_GLOBAL)}]; s.setManualLoop(true); await s.reset(); s.call('setShot', 1); s.setParticlesVisible?.(false); })()`,
-  );
-  mkdirSync('qa/round-1/temporal', { recursive: true });
-  for (let i = 0; i < 60; i++) {
-    await cdp.evalJs(`window[${JSON.stringify(STAGE_GLOBAL)}].stepFrame(1 / 60)`);
-    // Pitfall: Node 22 native undici WebSocket closes (code 1006) on single messages > ~4 MB, which
-    // happens on dense 1920x1080 lossless PNGs and looks like a GPU hang. Use format: 'webp' or
-    // 'jpeg' (quality: 98) for dense shots, or use the `ws` package with a raised maxPayload.
-    const { data } = await cdp.send('Page.captureScreenshot', {
-      format: 'webp',
-      quality: 98,
-      fromSurface: true,
-    });
-    writeFileSync(
-      `qa/round-1/temporal/frame_${String(i).padStart(3, '0')}.webp`,
-      Buffer.from(data, 'base64'),
-    );
-  }
-  cdp.close();
-} finally {
-  chrome.kill('SIGKILL');
-}
-```
-
-## Technical Audits
-
-| Audit            | Tier      | Method / tool                                                                                                                                                                                                                                                                                                                                                                       | Pass threshold                                                                                                                                                                                                                       |
-| ---------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Console & GPU    | All       | Collect `console`, `pageerror`, WebGPU uncaptured errors / device-lost across load, idle, unmount                                                                                                                                                                                                                                                                                   | Zero app errors, zero GPU validation errors                                                                                                                                                                                          |
-| Backend          | Ship/Flag | Read `renderer.backend.isWebGPUBackend` and adapter info                                                                                                                                                                                                                                                                                                                            | Matches target backend                                                                                                                                                                                                               |
-| Image & banding  | Flagship  | `python3 scripts/image_audit.py qa/round-1/M3.png` (add **`--allow-black-backdrop`** when `intent.scale: cosmic` or dark-void studio; relax `--max-black-clip`/`--max-white-clip` for high-contrast `graphic-monochrome` ink-on-paper; zero sampled smooth ramp lines emits `INSUFFICIENT_SAMPLE` instead of false `PASS`, fail-able with `--strict-banding`)                       | `<= 0.5%` clip (unless exempt/relaxed), darkest corner `>= 3` (unless `--allow-black-backdrop`), banding `<= 0.35` with `gradient_lines_sampled > 0`                                                                                 |
-| Temporal flicker | Flagship  | `python3 scripts/image_audit.py --temporal-dir qa/round-1/temporal --heatmap qa/round-1/flicker.png` (hide falling snow/rain/sparks via Stage Protocol `setParticlesVisible(false)` during M12 capture, pass **`--ignore-isolated-pixels`** / **`--min-cluster-px 16`** to filter 1–2 px particle speckles, and use repeatable **`--exclude-roi x,y,w,h`** for intentional strobes) | Oscillating flicker pixels `<= 0.25%` outside excluded ROIs; inspect heatmap hotspots                                                                                                                                                |
-| GPU & CPU perf   | Ship/Flag | **`ship`:** smooth interactive FPS (no `trackTimestamp` p95 required). **`flagship`:** **GPU p95** via Stage Protocol `getRenderer()` (`WebGPURenderer({ trackTimestamp: true })`) → `await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER)` (`'render'`, from `three/webgpu`) + draw calls/triangles over 10 s                                                        | `ship`: smooth interactive playback (`>= 24 fps`, no sustained stutter). `flagship`: GPU p95 `<= 1×` budget (default `16.7 ms` @ 60 fps) for `c10=2`; `1×–1.5×` = `S2` (`c10=1`); `> 1.5×` = `S1` (`c10=0`); `> 2×` = `S0` (`c10=0`) |
-| Disposal         | Flagship  | Mount → unmount 3×; inspect `getRenderer()?.info.memory` and JS heap                                                                                                                                                                                                                                                                                                                | Returns to baseline; zero leak trend                                                                                                                                                                                                 |
-| Mesh quality     | Ship/Flag | `check_mesh_quality.py` (`vitrine-blender`) on the `.blend`: topology/watertightness, transforms/scale, UVs, texel-density ratio (`<= 4×`), vertex-color/AO hygiene, polycount & faceted curves                                                                                                                                                                                     | Zero topology/UV/scale/polycount errors; inspect warnings (`--strict` in Flagship)                                                                                                                                                   |
-| Asset budget     | Ship/Flag | `check_glb_budget.py` (`vitrine-blender`) against `project_conventions.asset_budget_mb` (default `3.0 MB`; relax e.g. `8–15 MB` for lightmapped ArchViz)                                                                                                                                                                                                                            | `<=` declared budget                                                                                                                                                                                                                 |
-| Audio audit      | Flagship* | If `audio.mode != none`: `ffmpeg -i mix.wav -af ebur128=peak=true -f null -` + click scan + causality check (*skip if silent or `ship` without shipped audio)                                                                                                                                                                                                                       | `soundscape`: bed `-24` to `-18 LUFS`, true peak `<= -1.0 dBTP`, zero clicks, 100% visible causes. `audio-reactive` (user music): true peak `<= -1.0 dBTP`, zero clipping, `-14 LUFS` delivery target (`ffmpeg-mastering.md`)        |
-| Determinism      | Flagship* | Two stepped renders compared via `ffmpeg -f framemd5` (*skip in `ship` without video capture)                                                                                                                                                                                                                                                                                       | Byte-identical frame hashes (audio-reactive works use offline pre-analyzed FFT JSON)                                                                                                                                                 |
-
-#### Runnable `c10` GPU p95 & 3× remount disposal probe (via `getRenderer()`)
-
-Run inside your Playwright or CDP evaluation harness after the scene mounts (requires
-`WebGPURenderer({ trackTimestamp: true })` and Stage Protocol `getRenderer()`):
-
-```js
-// Measure 120-frame WebGPU render-pass GPU p95 + draw/triangle telemetry
-const perf = await page.evaluate(async (k) => {
-  const r = window[k]?.getRenderer?.();
-  if (!r) return { error: 'getRenderer() not exposed on stage hook' };
-  const samples = [];
-  for (let i = 0; i < 120; i++) {
-    await new Promise((res) => requestAnimationFrame(res));
-    if (typeof r.resolveTimestampsAsync === 'function') {
-      const ms = await r.resolveTimestampsAsync('render'); // THREE.TimestampQuery.RENDER
-      if (Number.isFinite(ms) && ms > 0) samples.push(ms);
-    }
-  }
-  samples.sort((a, b) => a - b);
-  const p95 = samples.length ? samples[Math.floor(samples.length * 0.95)] : null;
-  return {
-    isWebGPU: Boolean(r.backend?.isWebGPUBackend),
-    gpuP95Ms: p95,
-    drawCalls: r.info?.render?.drawCalls ?? r.info?.render?.calls ?? null,
-    triangles: r.info?.render?.triangles ?? null,
-    memory: { geometries: r.info?.memory?.geometries, textures: r.info?.memory?.textures },
-  };
-}, STAGE_GLOBAL);
-// For 3x remount disposal: navigate away & back 3 times (or toggle scene route 3x), recording
-// perf.memory after each mount; geometries & textures must return to baseline (zero climb).
-```
-
-## 20-Point Intent-Consistent Rubric
-
-Ten criteria × `0 / 1 / 2` (or `N/A` where declared `intent` makes a physical axis inapplicable).
-Full descriptors, `N/A` rules, and calibration anchors live in `references/flagship-bar-rubric.md`:
-
-1. **Composition & Silhouette** _(Flagship universal = 2)_
-2. Scale & Proportion _(intent-consistent; `N/A` if `scale: abstract`; Flagship = 2 when active)_
-3. Contact & Grounding _(active when `grounding: grounded`, OR `grounding: floating` with props seated on a floating landmass; `N/A` only for `grounding: none` or pure mid-air/no-contact elements; Flagship = 2 when active)_
-4. Geometry / Form Integrity _(reachable views & close-ups)_
-5. Material & Surface Craft _(PBR weathering OR luxury pristine OR NPR stylization; Flagship = 2 when active)_
-6. Light & Shadow Design _(or NPR value hierarchy)_
-7. **Color & Exposure** _(Flagship universal = 2; `#000000` exempt for `scale: cosmic` / dark-void studio)_
-8. Causality, Motion & Sound _(physical OR signal/data-driven causality; audio audit if audio ships)_
-9. **Camera & Framing** _(Flagship universal = 2; adapted to `camera_model`)_
-10. **Technical Health** _(Flagship universal = 2; scaled to tier)_
-
-## Defect Severity Taxonomy
-
-| Severity        | Definition                                                     | Examples                                                                                                                                                                                                               | Gate impact                               |
-| --------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| **S0 Blocker**  | Broken or unshippable                                          | Crash, blank canvas, GPU validation error, silent WebGL fallback, console error, NaN pixels, unplayable interactive collapse (`ship`), or `flagship` GPU p95 `> 2×` budget (`c10=0`)                                   | Fails Ship & Flagship                     |
-| **S1 Critical** | Visible in hero view, first 3 s, or reachable camera bounds    | Floating/clipping hero (`grounded`), HUD overlap, missing back faces in reachable views, unintended `#000000`/banding, z-fight flicker, loop seam, clipping/broken audio, `flagship` GPU p95 `> 1.5×` budget (`c10=0`) | Fails Ship & Flagship                     |
-| **S2 Major**    | Visible at macro, debug angles outside clamp, or subtle polish | Macro contact gap, minor seam outside clamp, subtle tiling, foliage distance thinning, minor leak, `flagship` GPU p95 `1×–1.5×` budget or DPR-only budget miss (`c10=1`)                                               | Lowers score; blocks Flagship if req. < 2 |
-| **S3 Minor**    | Polish                                                         | Minor hue mismatch or texel density variance                                                                                                                                                                           | Log for later                             |
-
-Record defects as: `[S1] M7 — bench legs float ~2 cm (inside user orbit); owner: vitrine-blender; verify: M7, M9`.
-Rank fixes: `S0` → `S1` → active criteria at `0` → Flagship-required criteria (`c1,7,9,10` + active `c2,3,5`) below `2` → cheapest `S2`.
-
-## Fallback Protocol (no browser or screenshot tools)
-
-1. State explicitly at the top that live rendering/screenshots were unavailable; never invent scores.
-2. Run static checks: lint, typecheck, build, `check_glb_budget.py`, `check_mesh_quality.py`,
-   `check_grounding.py`, static color-space/disposal/determinism review, and `image_audit.py` on any
-   user-provided frames.
-3. Mark uncaptured visual criteria `UNVERIFIED`; set gate status **`PROVISIONAL`** (never advances
-   to Ship or Capture until evidence arrives).
-4. Hand the user the derived shot matrix, adapted capture snippet, and exact output filenames.
+Run `ffmpeg -f framemd5` on two takes **only** as an opt-in debug check when non-determinism
+(drifting cues, inconsistent takes, or suspected wall-clock leaks) is observed.
 
 ## When to Read Which Reference
 
-| Need                                                                        | Read / run                                                 |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Full 0/1/2 descriptors, `N/A` math, calibration anchors, scorecard template | `references/flagship-bar-rubric.md`                        |
-| Automated clipping, `#000000` void (`--allow-black-backdrop`), banding, M12 | `scripts/image_audit.py --help`                            |
-| Asset folder size, stray files, and compression audit                       | `check_glb_budget.py` in `vitrine-blender`                 |
-| Static 6-dimension `.blend` mesh quality, UV/texel & AO hygiene audit       | `check_mesh_quality.py` in `vitrine-blender`               |
-| Blender bbox/raycast floating & interpenetration audit                      | `check_grounding.py` in `vitrine-blender`                  |
-| Mastered MP4 `ffprobe` spec audit & 4×2 contact sheet                       | `contact_sheet.py` in `vitrine-cinematography`             |
-| Context-aware defect root causes and kill-list replacements                 | `vitrine-lookdev` (`references/anti-pattern-kill-list.md`) |
+Read only the reference(s) matching your current task; do not preload unrelated files.
 
-Write final score, `max_score`, `tier`, and evidence directory to `scene-brief.yaml` → `gates.qa`.
+| Need                                                                                                | Read / run                                                         |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Gate #0 perceptual failure patterns, lens tables, DoF, judder math, 180° shutter blur               | `references/perceptual-qa-and-lenses.md`                           |
+| `StageController` contract, Vanilla / R3F / rAF adapters, JSON cue plans, FFmpeg recorder           | `references/stage-protocol.md`                                     |
+| Exact FFmpeg 7+ BT.709 commands, 9:16 reframing, audio mux, VP9/WebP, `ffprobe` & opt-in `framemd5` | `references/ffmpeg-mastering.md`                                   |
+| Zero-dependency live CDP screenshot, console/GPU, p95 perf & 3× remount probe                       | `node skills/vitrine-visual-qa/scripts/capture_stage.mjs --help`   |
+| Clipping, `#000000` void, smooth-gradient banding & temporal flicker heatmap                        | `python3 skills/vitrine-visual-qa/scripts/image_audit.py --help`   |
+| Mastered MP4 `ffprobe` spec audit & timestamped 4×2 contact sheet                                   | `python3 skills/vitrine-visual-qa/scripts/contact_sheet.py --help` |

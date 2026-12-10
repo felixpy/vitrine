@@ -28,11 +28,41 @@ Blender `bmesh` + NumPy, light enough for the web and free of the classic cutout
 | Whorls (conifers) | 3–6 branches per whorl, whorl spacing 0.3–0.6 m                              | annual growth increments                           |
 | Hierarchy depth   | 3 orders of geometry; 4th+ order as foliage cards                            | geometry where silhouette needs it, cards for mass |
 
-`add_tapered_tube(bm, pts, r0, r1, sides)` is the parallel-transport tube builder described in the
-main skill (§3).
+`add_tapered_tube(bm, pts, r0, r1, sides)` builds a minimal-twist parallel-transport tube along a
+polyline (matching the non-linear taper and integrity rules in `vitrine-blender/SKILL.md` §4):
 
 ```python
 GOLDEN = math.radians(137.5)
+
+def add_tapered_tube(bm, pts, r0, r1, sides=8, cap_end=True):
+    """Parallel-transport tapered tube along polyline pts (list of Vector, len >= 2)."""
+    n = len(pts)
+    if n < 2:
+        return
+    tangents = []
+    for i in range(n):
+        d = pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]
+        tangents.append(d.normalized() if d.length > 1e-8 else Vector((0.0, 0.0, 1.0)))
+    normal = tangents[0].orthogonal().normalized()
+    rings = []
+    for i, (p, tan) in enumerate(zip(pts, tangents)):
+        if i > 0:
+            normal = tangents[i - 1].rotation_difference(tan) @ normal
+            ortho = normal - tan * normal.dot(tan)
+            normal = ortho.normalized() if ortho.length > 1e-8 else tan.orthogonal().normalized()
+        binorm = tan.cross(normal).normalized()
+        r = r0 + (r1 - r0) * ((i / (n - 1)) ** 0.85)
+        rings.append([
+            bm.verts.new(p + (normal * math.cos(a) + binorm * math.sin(a)) * r)
+            for a in (2.0 * math.pi * k / sides for k in range(sides))
+        ])
+    for r_a, r_b in zip(rings[:-1], rings[1:]):
+        for k in range(sides):
+            kn = (k + 1) % sides
+            bm.faces.new((r_a[k], r_a[kn], r_b[kn], r_b[k]))
+    if cap_end:
+        bm.faces.new(rings[0][::-1])
+        bm.faces.new(rings[-1])
 
 def grow(bm, base, direction, length, radius, order, rng, max_order=3):
     pts = [base + direction * length * (i / 8) for i in range(9)]

@@ -53,7 +53,7 @@ export function SkillsPage() {
               Agent skills for real-time 3D.
             </h1>
             <p className="mt-3 max-w-[48ch] text-[14.5px] leading-[1.6] text-[var(--ink-secondary)]">
-              Eight open-source skills for directing, building, auditing, and capturing interactive
+              Five open-source skills for directing, building, auditing, and capturing interactive
               3D worlds.
             </p>
           </div>

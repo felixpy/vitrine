@@ -6,7 +6,7 @@
       "id": 1,
       "type": "positive-trigger",
       "prompt": "My Three.js WebGPURenderer scene feeds a TSL positionWorld noise height into bumpMap(), but the rock surface renders completely flat. Also my smoothstep(float(12), float(3), camDist) throws a WGSL validation error. How do I fix both?",
-      "expected_output": "Explains that bumpMap() only offsets texture UVs and yields zero perturbation on procedural positionWorld height, provides a screen-space derivative (dFdx/dFdy, Mikkelsen) bump function returning a view-space normal for material.normalNode with metric relief and slope clamping, and rewrites the inverted smoothstep to smoothstep(float(3), float(12), camDist).oneMinus() because WGSL requires strictly low < high.",
+      "expected_output": "Explains that bumpMap() only offsets texture UVs and yields zero perturbation on procedural positionWorld height, provides a screen-space derivative (dFdx/dFdy, Mikkelsen) proceduralBumpNormal function returning a view-space normal for material.normalNode with metric relief and slope clamping, and rewrites the inverted smoothstep to smoothstep(float(3), float(12), camDist).oneMinus() because WGSL requires strictly low < high.",
       "assertions": [
         "Response states that bumpMap() produces zero perturbation for procedural positionWorld/positionLocal height",
         "Response code uses dFdx and dFdy from three/tsl and assigns the result to material.normalNode",
@@ -19,30 +19,32 @@
       "id": 2,
       "type": "positive-trigger",
       "prompt": "Add a clear reflective pond with real refraction and underwater caustics to my three/webgpu scene. Right now my reflection is mirrored left-to-right after setting reflector.uvNode = screenUV.",
-      "expected_output": "Fixes the reflection by starting reflector.uvNode from screenUV.flipX() with clamped offset and resolutionScale 0.5-0.8, uses viewportSharedTexture() for screen-space refraction fed into Beer-Lambert bed * T + inscatter * (1 - T), uses transparent + depthWrite: false with explicit renderOrder, and adds Voronoi F2-F1 caustics via mx_worley_noise_vec3 scaled by bed diffuse albedo with depth fade and normal-incidence attenuation.",
+      "expected_output": "Fixes the reflection by starting reflector.uvNode from screenUV.flipX() with clamped offset and resolutionScale 0.5-0.8, uses viewportSharedTexture() for screen-space refraction fed into Beer-Lambert bed * T + inscatter * (1 - T) with F0 = 0.02 Fresnel, uses transparent + depthWrite: false with explicit renderOrder, and adds Voronoi F2-F1 caustics via mx_worley_noise_vec3 (or fast 2D 3x3 Voronoi) scaled by bed diffuse albedo with depth fade and normal-incidence attenuation.",
       "assertions": [
         "Response uses screenUV.flipX() when setting reflector.uvNode",
         "Response uses resolutionScale (not the deprecated resolution parameter)",
         "Response uses viewportSharedTexture for refraction and composites Beer-Lambert as bed * T + inscatter * (1 - T)",
         "Response multiplies caustics by the receiving surface albedo rather than raw albedo-independent emissive",
-        "Response computes caustics from Worley F2 - F1 with depth fade and normal-incidence attenuation and sets depthWrite: false on the water surface"
+        "Response computes caustics from Voronoi F2 - F1 with depth fade and normal-incidence attenuation and sets depthWrite: false on the water surface"
       ]
     },
     {
       "id": 3,
-      "type": "negative-trigger",
-      "prompt": "Diagnose why our dusk harbor render looks flat and plastic across our Blender look-dev stills and Unreal prototype, and give us an engine-agnostic lighting ratio, color temperature, and PBR albedo/roughness checklist.",
-      "expected_output": "Skill should NOT trigger; engine-agnostic look-dev diagnosis and multi-engine look translation belong to vitrine-lookdev.",
+      "type": "positive-trigger",
+      "prompt": "Our dusk Three.js WebGPU scene has plastic-looking concrete, washed-out skies, wispy translucent gray volumetric clouds, and a cheap-looking chromatic aberration + lens dirt overlay. How do we calibrate the look and shaders?",
+      "expected_output": "Calibrates the scene live using vitrine-threejs-webgpu + lookdev-calibration.md + clouds-atmosphere-and-particles.md: checks sRGB vs linear texture color spaces and single AgX renderOutput() with post-OETF TPDF +/-1 LSB dither, fixes plastic concrete with measured linear diffuse albedo (0.25-0.45) and 3-tier macro/meso/micro roughness breakup + Toksvig AA and motivated lit:shadow contrast ratio, upgrades wispy single-scatter clouds to high-extinction opaque cores (T -> 0) with 2-3 octave multi-scattering + multi-scale Perlin-Worley erosion + jittered temporal reprojection in a capped HDR RT (<= 1280 px), and applies Ruthless Subtraction by deleting the unconvincing CA/lens-dirt effect 100% rather than dialing it down to 70%.",
       "assertions": [
-        "Response does not output WebGPURenderer or three/tsl shader code",
-        "Response does not discuss renderer.init(), NodeMaterial, or RenderPipeline APIs"
+        "Checks texture colorSpace contract (SRGBColorSpace for albedo/emissive, NoColorSpace for normal/ARM) and single renderOutput() with post-OETF display-space TPDF +/-1 LSB dither",
+        "Replaces flat scalar roughness with multi-tier roughness breakup and calibrated linear diffuse albedo (distinct from dielectric F0)",
+        "Fixes wispy clouds via high extinction (opaque cores T -> 0), multi-scattering (2-3 octaves) + dual-lobe HG/Beer-Powder, multi-scale 3D Perlin-Worley erosion, and temporal reprojection in a capped offscreen HDR RT",
+        "Recommends deleting the unconvincing CA/lens-dirt effect 100% rather than merely reducing its intensity"
       ]
     },
     {
       "id": 4,
       "type": "negative-trigger",
       "prompt": "Encode my exported PNG frame sequence into a 1080p60 H.264 MP4 with BT.709 color tags and faststart for YouTube.",
-      "expected_output": "Skill should NOT trigger; video mastering belongs to vitrine-cinematography.",
+      "expected_output": "Skill should NOT trigger; video capture and FFmpeg mastering belong to vitrine-visual-qa.",
       "assertions": [
         "Response does not output Three.js or TSL code",
         "Response does not reference NodeMaterial, reflector(), or RenderTarget"
@@ -52,14 +54,14 @@
       "id": 5,
       "type": "execution",
       "prompt": "Create a standalone TypeScript module `snow.ts` for three@0.187.0 that bootstraps a WebGPURenderer on a given container, renders 100k GPU compute snow particles falling at realistic speed with wind and top-down roof occlusion, works deterministically for stepped capture, provides a non-compute fallback when WebGPU is unavailable, and exposes a dispose() that frees everything.",
-      "expected_output": "A module that awaits renderer.init(), detects the active backend via backend.isWebGPUBackend, drives animation from a shared uElapsed = uniform(0) (never built-in time), uses instancedArray + Fn(...)().compute(count) with sync renderer.compute(init), wraps XZ laterally with fract(), respawns both X and Z with a prime seed stride, samples a top-down occlusion height texture with textureLevel(..., 0), clamps dt to 0.1 s, caps DPR at 2, uses strictly low < high smoothstep bounds, and disposes loop, ResizeObserver, geometries, materials, textures, and renderer in order.",
+      "expected_output": "A module that awaits renderer.init(), detects the active backend via backend.isWebGPUBackend, drives animation from a shared uElapsed = uniform(0) (never built-in time), uses instancedArray + Fn(...)().compute(count) with sync renderer.compute(init) and sync renderer.compute(update), wraps XZ laterally with fract(), respawns both X and Z with a prime seed stride, samples a top-down occlusion height texture with textureLevel(..., 0), clamps dt to 0.1 s, bounds DPR via computePixelBudgetDpr, uses strictly low < high smoothstep bounds, and disposes loop, ResizeObserver, geometries, materials, textures, and renderer in order.",
       "files": [],
       "assertions": [
-        "Code awaits renderer.init() before the first render or sync renderer.compute() call",
+        "Code awaits renderer.init() before the first render or sync renderer.compute() call (never computeAsync() in the frame loop)",
         "Code checks isWebGPUBackend and implements a non-compute fallback path",
         "Code uses a shared uElapsed uniform instead of built-in TSL time",
         "Compute update uses instancedArray, wraps XZ laterally, respawns both X and Z, and samples an occlusion height texture via explicit LOD (textureLevel / .level(0))",
-        "Snow terminal fall speed is between 0.5 and 2 m/s, dt is clamped <= 0.1 s, and DPR is capped <= 2",
+        "Snow terminal fall speed is between 0.5 and 2 m/s, dt is clamped <= 0.1 s, and DPR is bounded (<= 2 / pixel budget)",
         "Every smoothstep(low, high, x) call uses strictly low < high",
         "dispose() stops the animation loop, disconnects ResizeObserver, disposes geometries/materials/textures, and calls renderer.dispose()",
         "Code imports only from 'three/webgpu' and 'three/tsl' (no tslFn, timerLocal, or uniforms())"
@@ -85,7 +87,7 @@
       "type": "execution",
       "prompt": "Create a cel-shaded TSL material with hue-shifted cool shadows, fwidth anti-aliased diffuse steps, and an outline strategy (toonOutlinePass or distance-stabilized inverted hull) for a low-poly floating sky island in three@0.187.0.",
       "files": [],
-      "expected_output": "Uses references/npr-and-stylized.md: fwidth-smoothed stepped diffuse ramp with strictly low < high smoothstep bounds, cool hue-shifted shadow color rather than muddy gray multiply, Fresnel rim gated to the lit hemisphere, and either toonOutlinePass (on MeshToonNodeMaterial) or a BackSide inverted-hull outline noting smooth averaged normals for sharp low-poly corners.",
+      "expected_output": "Uses references/npr-and-stylized.md: fwidth-smoothed stepped diffuse ramp with strictly low < high smoothstep bounds, cool hue-shifted shadow color rather than muddy gray multiply, Fresnel rim gated to the lit hemisphere, and either toonOutlinePass (on MeshToonNodeMaterial) or a BackSide inverted-hull outline reading baked _smoothnormal for sharp low-poly corners.",
       "assertions": [
         "Uses fwidth anti-aliased stepped diffuse bands with strictly low < high smoothstep bounds",
         "Shifts shadow hue (e.g. cool cobalt/violet) instead of multiplying by flat gray",
@@ -98,10 +100,10 @@
       "type": "execution",
       "prompt": "Build an audio-reactive TSL driver in three@0.187.0 that reads live Web Audio AnalyserNode sub/mid/high bands AND supports deterministic offline FFT pre-analysis JSON for stepFrame(dt) video capture; also show how to eliminate depth z-fighting and vertex jitter for an orbital space station 50,000 km from world origin.",
       "files": [],
-      "expected_output": "Uses references/specialized-worlds-and-products.md: AnalyserNode with smoothingTimeConstant = 0 + explicit dt asymmetric attack/release smoothing into a uniform vec3, frame-indexed offline FFT JSON interpolation keyed by elapsed for framemd5 determinism, WebGPURenderer({ reversedDepthBuffer: true }) for far-range depth precision without breaking early-Z, and a 64-bit FloatingOrigin camera-relative recentering system.",
+      "expected_output": "Uses references/specialized-worlds-and-products.md: AnalyserNode with smoothingTimeConstant = 0 + explicit dt asymmetric attack/release smoothing into a uniform vec3, frame-indexed offline FFT JSON interpolation keyed by elapsed for deterministic capture, WebGPURenderer({ reversedDepthBuffer: true }) for far-range depth precision without breaking early-Z, and a 64-bit FloatingOrigin camera-relative recentering system.",
       "assertions": [
         "Reads AnalyserNode frequency data into sub/mid/high bands with explicit dt attack/release smoothing (smoothingTimeConstant = 0)",
-        "Provides an offline pre-analyzed FFT JSON lookup indexed by stepped elapsed so framemd5 video capture stays deterministic",
+        "Provides an offline pre-analyzed FFT JSON lookup indexed by stepped elapsed so stepped video capture stays deterministic",
         "Uses WebGPURenderer({ reversedDepthBuffer: true }) (noting logarithmicDepthBuffer only as fallback)",
         "Implements 64-bit floating-origin camera-relative recentering to prevent 32-bit float vertex jitter at orbital distances"
       ]
@@ -111,9 +113,9 @@
       "type": "execution",
       "prompt": "Build a deterministic Rapier3D physics module `src/physics.ts` for a Three.js WebGPU scene (`three@0.187.0`, `@dimforge/rapier3d-compat`) with static terrain trimesh collisions, dynamic scaled convex-hull props, a fixed-timestep accumulator with visual interpolation compatible with Stage Protocol `stepFrame(1/60)` and `reset()`, and clean WASM teardown across 3x remounts.",
       "files": [],
-      "expected_output": "Uses references/physics-rapier.md: initializes @dimforge/rapier3d-compat asynchronously via RAPIER.init() (noting installed-types verification and @dimforge/rapier3d-deterministic-compat for cross-machine bit-identical framemd5), runs a locked FIXED_DT = 1/60 accumulator with substep clamping and lerpVectors/slerpQuaternions interpolation, restricts ColliderDesc.trimesh to static fixed bodies with world-transformed vertices, decomposes matrixWorld to bake scale into dynamic convexHull/cuboid colliders, recreates the RAPIER.World deterministically on reset(), and disposes controllers plus world.free() inside a try/finally while checking that WASM linear memory plateaus after the 2nd mount with zero monotonic growth across 3 cycles.",
+      "expected_output": "Uses references/physics-rapier.md: initializes @dimforge/rapier3d-compat asynchronously via RAPIER.init() (noting @dimforge/rapier3d-deterministic-compat for cross-machine bit-identical determinism), runs a locked FIXED_DT = 1/60 accumulator with substep clamping and lerpVectors/slerpQuaternions interpolation, restricts ColliderDesc.trimesh to static fixed bodies with world-transformed vertices, decomposes matrixWorld to bake scale into dynamic convexHull/cuboid colliders, recreates the RAPIER.World deterministically on reset(), and disposes controllers plus world.free() inside a try/finally while checking that WASM linear memory plateaus after the 2nd mount with zero monotonic growth across 3 cycles.",
       "assertions": [
-        "Initializes @dimforge/rapier3d-compat asynchronously via RAPIER.init() with unmount cancellation safety and notes @dimforge/rapier3d-deterministic-compat for cross-machine framemd5 determinism",
+        "Initializes @dimforge/rapier3d-compat asynchronously via RAPIER.init() with unmount cancellation safety and notes @dimforge/rapier3d-deterministic-compat for cross-machine determinism",
         "Runs a fixed-timestep accumulator (fixedDt = 1/60, maxSubsteps clamp) and interpolates Three.js transforms via lerpVectors and slerpQuaternions",
         "Uses ColliderDesc.trimesh only for static/fixed terrain with world-space vertices (never on dynamic rigid bodies) and bakes world scale into dynamic convexHull/fallback cuboid colliders",
         "Recreates the RAPIER.World from scratch in reset() rather than only teleporting bodies",
@@ -133,6 +135,18 @@
         "Applies speed hysteresis around locomotion transitions and avoids calling setEffectiveTimeScale() while an active crossFadeTo(..., warp = true) warp is running",
         "Runs analytical 2-bone foot IK (law of cosines + pole vector, clamping reach inside (|a - b|, a + b)) after mixer.update(dt) and root.updateMatrixWorld(true)",
         "dispose() calls mixer.stopAllAction(), mixer.uncacheClip(clip) for every clip, mixer.uncacheRoot(root), and skinnedMesh.skeleton.dispose() (noting WebGPU UBO boneMatrices vs. boneTexture fallback)"
+      ]
+    },
+    {
+      "id": 11,
+      "type": "positive-trigger",
+      "prompt": "Our WebGPURenderer scene freezes for 3 seconds on startup and drops to 28 fps on a 4K display even with 60 draw calls. We spawn 24 lanterns in a loop with a TSL float(seed) per lantern, cast shadows from 3 PointLights, generate a 1024x1024 CPU noise texture on boot, and render two 0.85x scale HalfFloat portal RenderTargets.",
+      "expected_output": "Identifies all four root causes from vitrine-threejs-webgpu: (1) literal float(seed) inside a loop compiles 24 separate WGSL pipelines -> share one NodeMaterial via uniform() or InstancedMesh + instanceIndex; (2) 3 shadow-casting PointLights add 18 cube-face passes/frame -> never enable PointLight.castShadow, keep 1 directional/spot shadow caster; (3) synchronous 1024^2 CPU startup noise freezes the main thread -> cap sync JS startup noise <= 256^2 or bake offline; (4) unbounded DPR + uncapped 0.85x portal RTs blow fillrate -> bound DPR via computePixelBudgetDpr and cap offscreen HDR RT long edges <= 1280 px, and run sequential await renderer.compileAsync() per target.",
+      "assertions": [
+        "Identifies literal float(seed) in a loop as causing duplicate WGSL pipeline compilations and fixes it via uniform() or InstancedMesh/instanceIndex",
+        "Flags PointLight.castShadow = true (+6 cube shadow passes per light) and replaces with directional/spot shadow discipline",
+        "Flags synchronous 1024x1024 main-thread startup noise and recommends <= 256^2 cap or offline/GPU generation",
+        "Recommends pixel-budgeted DPR (computePixelBudgetDpr) and capping offscreen HDR RenderTarget long edge <= 1280 px"
       ]
     }
   ]

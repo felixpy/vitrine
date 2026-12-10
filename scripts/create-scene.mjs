@@ -9,14 +9,15 @@ const rootDir = resolve(__dirname, '..');
 function printUsage() {
   console.log(`
 Usage:
-  pnpm new:scene <scene-id> --engine=three|pixi [--backend=webgpu|webgl2] [--mode=imperative|declarative] [--title="Scene Title"]
+  pnpm new:scene <scene-id> --engine=three|pixi [--backend=webgpu|webgl2] [--mode=imperative|declarative] [--preset=world|studio] [--title="Scene Title"]
 
 Examples:
-  pnpm new:scene three-webgpu-clouds --engine=three                    # Three.js WebGPU + TSL (default)
-  pnpm new:scene three-shader-study  --engine=three --backend=webgl2   # Three.js WebGL2 + GLSL
-  pnpm new:scene three-glass-stage   --engine=three --mode=declarative # R3F v9 + Drei
-  pnpm new:scene pixi-3d-sculpture   --engine=pixi                     # PixiJS v8 + @pixi/3d WebGPU (default)
-  pnpm new:scene pixi-2d-canvas      --engine=pixi --mode=declarative  # @pixi/react v8
+  pnpm new:scene three-webgpu-horizon --engine=three                       # Three.js WebGPU full-bleed world (default)
+  pnpm new:scene three-webgpu-study   --engine=three --preset=studio       # Three.js WebGPU studio showcase backdrop
+  pnpm new:scene three-shader-study   --engine=three --backend=webgl2      # Three.js WebGL2 + GLSL
+  pnpm new:scene three-glass-stage    --engine=three --mode=declarative    # R3F v9 + Drei
+  pnpm new:scene pixi-3d-sculpture    --engine=pixi                        # PixiJS v8 + @pixi/3d WebGPU (default)
+  pnpm new:scene pixi-2d-canvas       --engine=pixi --mode=declarative     # @pixi/react v8
 `);
 }
 
@@ -56,6 +57,12 @@ const backend =
     : mode === 'declarative' && engine === 'three'
       ? 'webgl2'
       : 'webgpu';
+const preset = flags.preset ?? 'world';
+if (preset !== 'world' && preset !== 'studio') {
+  console.error('Error: --preset must be "world" or "studio".');
+  printUsage();
+  process.exit(1);
+}
 
 const today = new Date().toISOString().slice(0, 10);
 const title =
@@ -79,7 +86,7 @@ export const meta: SceneMeta = {
   id: '${id}',
   title: '${title}',
   subtitle: 'New ${engine === 'three' ? 'Three.js' : 'PixiJS 3D'} ${backend.toUpperCase()} experiment.',
-  backdropColor: '#0e141e',
+  backdropColor: '${preset === 'world' && engine === 'three' && backend === 'webgpu' ? '#162436' : '#0e141e'}',
   engine: '${engine}',
   integration: '${mode}',
   backend: '${backend}',
@@ -93,7 +100,9 @@ export const meta: SceneMeta = {
 writeFileSync(resolve(sceneDir, 'meta.ts'), metaContent, 'utf8');
 
 if (engine === 'three' && mode === 'imperative' && backend === 'webgpu') {
-  const sceneContent = `import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+  const sceneContent =
+    preset === 'studio'
+      ? `import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as THREE from 'three/webgpu';
 import type { ParamRecord } from '@engine/core/inspector';
 import {
@@ -103,14 +112,12 @@ import {
 import type { ThreeWebGPUContext, ThreeWebGPUController } from '@engine/three/ThreeWebGPUViewport';
 
 export interface SceneParams extends ParamRecord {
-  spinSpeed: number;
   roughness: number;
   accentColor: string;
 }
 
 export const DEFAULT_PARAMS: SceneParams = {
-  spinSpeed: 0.65,
-  roughness: 0.2,
+  roughness: 0.24,
   accentColor: '#5ca4ff',
 };
 
@@ -123,7 +130,7 @@ export function createScene(
   scene.backgroundNode = createAtmosphericBackdropNode('#16202e', '#0a0f18');
   scene.environment = createProceduralSkyPMREM(renderer, disposables, { preset: 'studio' });
   scene.environmentIntensity = 0.85;
-  camera.position.set(0, 2.0, 5.6);
+  camera.position.set(0, 1.6, 5.2);
 
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -131,34 +138,107 @@ export function createScene(
 
   const keyLight = new THREE.DirectionalLight(0xdcebff, 2.8);
   keyLight.position.set(4, 6, 4);
-  scene.add(keyLight, new THREE.AmbientLight(0x8fa8cc, 0.4));
+  scene.add(keyLight, new THREE.HemisphereLight(0xaec8ea, 0x1a1e26, 0.45));
 
   const material = new THREE.MeshStandardNodeMaterial({
     color: params.accentColor,
-    metalness: 0.65,
+    metalness: 0.55,
     roughness: params.roughness,
   });
 
-  const mesh = new THREE.Mesh(new THREE.TorusKnotGeometry(1.1, 0.32, 180, 32), material);
+  // Replace this placeholder with your hero geometry or GLB asset
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), material);
+  mesh.position.y = 0.7;
   scene.add(mesh);
 
   return {
     reset() {
-      camera.position.set(0, 2.0, 5.6);
-      controls.target.set(0, 0, 0);
+      camera.position.set(0, 1.6, 5.2);
+      controls.target.set(0, 0.7, 0);
       controls.update();
     },
-    update(dt) {
-      mesh.rotation.y += dt * params.spinSpeed;
+    update() {
       material.roughness = params.roughness;
       material.color.set(params.accentColor);
       controls.update();
     },
   };
 }
+`
+      : `import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import * as THREE from 'three/webgpu';
+import type { ParamRecord } from '@engine/core/inspector';
+import { createProceduralSkyPMREM } from '@engine/three/atmosphere';
+import type { ThreeWebGPUContext, ThreeWebGPUController } from '@engine/three/ThreeWebGPUViewport';
+
+export interface SceneParams extends ParamRecord {
+  sunElevation: number;
+  fogDensity: number;
+}
+
+export const DEFAULT_PARAMS: SceneParams = {
+  sunElevation: 24,
+  fogDensity: 0.0045,
+};
+
+export function createScene(
+  ctx: ThreeWebGPUContext,
+  params: SceneParams,
+): ThreeWebGPUController {
+  const { scene, camera, canvas, renderer, disposables } = ctx;
+
+  // Full-bleed horizon starter: swap in physical sky dome, terrain, or architecture
+  const fog = new THREE.FogExp2('#9fbcd6', params.fogDensity);
+  scene.background = new THREE.Color('#8cb0d4');
+  scene.fog = fog;
+  scene.environment = createProceduralSkyPMREM(renderer, disposables, { preset: 'autumn' });
+  scene.environmentIntensity = 0.75;
+
+  // Eye-level starting vantage (1.65 m standing height)
+  camera.position.set(0, 1.65, 8);
+
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.maxPolarAngle = Math.PI * 0.495;
+  controls.target.set(0, 1.5, 0);
+  controls.update();
+  disposables.track(controls);
+
+  const sun = new THREE.DirectionalLight(0xfff0d4, 3.0);
+  const hemi = new THREE.HemisphereLight(0xb8d4f0, 0x3b3832, 0.55);
+  scene.add(sun, hemi);
+
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(400, 400),
+    new THREE.MeshStandardNodeMaterial({ color: '#4d524c', roughness: 0.92, metalness: 0.0 }),
+  );
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+
+  const updateSun = (elevationDeg: number) => {
+    const rad = THREE.MathUtils.degToRad(elevationDeg);
+    sun.position.set(Math.cos(rad) * 28, Math.sin(rad) * 28, -18);
+  };
+  updateSun(params.sunElevation);
+
+  return {
+    reset() {
+      camera.position.set(0, 1.65, 8);
+      controls.target.set(0, 1.5, 0);
+      controls.update();
+    },
+    update() {
+      updateSun(params.sunElevation);
+      fog.density = params.fogDensity;
+      controls.update();
+    },
+  };
+}
 `;
 
-  const indexContent = `import { useCallback } from 'react';
+  const indexContent =
+    preset === 'studio'
+      ? `import { useCallback } from 'react';
 import { useSceneInspector } from '@engine/core/inspector';
 import { type ThreeWebGPUContext, ThreeWebGPUViewport } from '@engine/three/ThreeWebGPUViewport';
 import { createScene, DEFAULT_PARAMS, type SceneParams } from './scene';
@@ -170,11 +250,36 @@ export default function ScenePage() {
     sections: [
       {
         id: 'surface',
-        title: 'Material & Motion',
+        title: 'Surface',
         controls: [
-          { type: 'slider', key: 'spinSpeed', label: 'Spin speed', min: 0, max: 3, step: 0.05, unit: '×' },
           { type: 'slider', key: 'roughness', label: 'Roughness', min: 0.04, max: 1, step: 0.01 },
           { type: 'color', key: 'accentColor', label: 'Surface tint', swatches: ['#5ca4ff', '#6ee7b7', '#f28c63'] },
+        ],
+      },
+    ],
+  });
+
+  const setup = useCallback((ctx: ThreeWebGPUContext) => createScene(ctx, params), [params]);
+
+  return <ThreeWebGPUViewport setup={setup} />;
+}
+`
+      : `import { useCallback } from 'react';
+import { useSceneInspector } from '@engine/core/inspector';
+import { type ThreeWebGPUContext, ThreeWebGPUViewport } from '@engine/three/ThreeWebGPUViewport';
+import { createScene, DEFAULT_PARAMS, type SceneParams } from './scene';
+
+export default function ScenePage() {
+  const params = useSceneInspector<SceneParams>({
+    title: '${title}',
+    defaults: DEFAULT_PARAMS,
+    sections: [
+      {
+        id: 'atmosphere',
+        title: 'Atmosphere',
+        controls: [
+          { type: 'slider', key: 'sunElevation', label: 'Sun elevation', min: 4, max: 75, step: 1, unit: '°' },
+          { type: 'slider', key: 'fogDensity', label: 'Horizon haze', min: 0, max: 0.02, step: 0.0005 },
         ],
       },
     ],
@@ -492,4 +597,6 @@ export default function ScenePage() {
 
 console.log(`Created scene: src/scenes/${id}/`);
 console.log(`Route:         /scenes/${id}`);
-console.log(`Engine:        ${engine} (${mode}, ${backend})`);
+console.log(
+  `Engine:        ${engine} (${mode}, ${backend}${engine === 'three' && mode === 'imperative' && backend === 'webgpu' ? `, preset=${preset}` : ''})`,
+);

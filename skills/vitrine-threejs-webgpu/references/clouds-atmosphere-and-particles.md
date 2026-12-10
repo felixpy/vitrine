@@ -147,11 +147,8 @@ const v = pow(smoothstep(float(0), float(1), r), float(1.15));
 scene.backgroundNode = mix(inner, outer, v);
 ```
 
-**Do NOT add dither inside linear `scene.backgroundNode`.** Near `#0b0f16` (linear `~0.003`), the
-sRGB transfer curve has slope `~10×`: adding `±0.7/255` before tone mapping + sRGB inflates into
-`±7` output LSB of coarse grain. Eliminate 8-bit gradient banding once at the very end of the
-pipeline with **display-encoded TPDF ±1 LSB dither** after `renderOutput()` (see
-`references/post-and-shadows.md` §1–§2).
+**Do NOT add dither inside linear `scene.backgroundNode`.** Apply display-encoded TPDF `±1 LSB`
+dither once after `renderOutput()` (see `references/post-and-shadows.md` §1–§2).
 
 ## 3. Height fog, aerial perspective, and ground mist
 
@@ -189,19 +186,40 @@ mistMat.colorNode = uMistColor.mul(mix(float(0.72), float(1.12), n1)).add(uFlash
 
 ## 4. Volumetric clouds
 
-| Approach            | Cost                  | Use when                                        |
-| ------------------- | --------------------- | ----------------------------------------------- |
-| Layered cards       | 1 draw, ~10–16 quads  | Background cloud banks, mist, smoke masses      |
-| Impostor billboards | 1 instanced draw      | Many distant cumulus; bake or generate textures |
-| Raymarched volume   | 24–48 steps per pixel | Hero clouds the camera approaches or flies near |
+| Approach            | Cost                                        | Use when                                        |
+| ------------------- | ------------------------------------------- | ----------------------------------------------- |
+| Layered cards       | 1 draw, ~10–16 quads                        | Background cloud banks, mist, smoke masses      |
+| Impostor billboards | 1 instanced draw                            | Many distant cumulus; bake or generate textures |
+| Raymarched volume   | Frame-time budgeted + temporal reprojection | Hero clouds the camera approaches or moves near |
 
-Raymarch core (proxy box/sphere or half-res pass):
+### Optical cloud physics (solid cumulus mass, never wispy gray smoke)
+
+Real cumulus clouds look bright, solid, and sculpted because they combine **high optical
+extinction** (`σ_t`) with **multi-scattering**:
+
+1. **Multi-scale 3D density hierarchy:** shape a low-frequency 3D Perlin–Worley macro volume by
+   coverage and altitude profile (flat condensation base, rounded billowing tops), then **erode**
+   only the outer shell with fine 3D Worley detail noise (`base - detail * (1 - base) * erosion`).
+   Avoid pure low-frequency fBm blobs or uniform density sheets.
+2. **Opaque cores + multi-scattering energy conservation:** set extinction `σ_t` high enough that
+   dense cloud interiors reach true opacity (`T -> 0`) rather than reading as translucent vapor.
+   Single-scatter Beer's law (`exp(-σ·od)`) turns dense clouds dark gray; approximate 2–3 octaves
+   of internal multiple scattering by summing progressively softer attenuation, luminance, and phase
+   eccentricity (`a^n`, `b^n`, `c^n`, e.g. `a = 0.5, b = 0.5, c = 0.5`) with a dual-lobe
+   Henyey–Greenstein phase (forward silver-lining `g ≈ 0.72` + gentle back-scatter `g ≈ -0.25`) and
+   a subtle Beer–Powder self-shadow crease term (`1 - exp(-2·σ·od)`). Modulate sky ambient with
+   normalized cloud altitude so sunlit tops stay luminous while undersides remain cool and grounded.
+3. **Jittered temporal reprojection in a capped offscreen HDR RT:** render volumetric clouds into a
+   capped `HalfFloatType` offscreen target (`<= 1280 px` long edge, typically `0.5×` scale) using
+   frame-rotating blue-noise / IGN ray jitter, then reproject the previous frame's cloud buffer via
+   previous view-projection matrices (clamping / rejecting on disocclusion or motion delta). Size
+   primary and light-march step counts to your real GPU frame-time budget rather than an arbitrary
+   fixed step cap, and early-out as soon as `T < 0.01`.
 
 ```ts
-import { Break, exp, float, Fn, If, Loop, mix, vec3, vec4 } from 'three/tsl';
+import { Break, clamp, exp, float, Fn, If, Loop, mix, vec3, vec4 } from 'three/tsl';
 
 const HG = (cosT, g) => {
-  // Henyey-Greenstein phase; g ~0.6 forward scatter (silver lining)
   const g2 = g * g;
   return float(1 - g2).div(
     float(1 + g2)
@@ -211,24 +229,48 @@ const HG = (cosT, g) => {
   );
 };
 
-const march = Fn(([ro, rd, tStart, jitter]) => {
+// 3-octave multi-scattering approximation (Wrenninge / Oz): keeps dense cores bright and sculpted.
+const multiScatter = (od, cosT, sigma) => {
+  const sum = float(0).toVar();
+  let amp = 1.0; // luminance octave weight (b^n)
+  let atten = 1.0; // optical-depth falloff (a^n)
+  let ecc = 1.0; // phase eccentricity decay (c^n)
+  for (let n = 0; n < 3; n++) {
+    const phase = mix(HG(cosT, 0.72 * ecc), HG(cosT, -0.25 * ecc), 0.25);
+    sum.addAssign(
+      exp(od.mul(-sigma * atten))
+        .mul(phase)
+        .mul(amp),
+    );
+    amp *= 0.5;
+    atten *= 0.5;
+    ecc *= 0.5;
+  }
+  const powder = mix(float(0.65), float(1.0), float(1).sub(exp(od.mul(-2.0 * sigma))));
+  return sum.mul(powder);
+};
+
+// Base macro Perlin-Worley volume eroded at edges by fine 3D Worley detail (pseudo-interface):
+// density(p) = clamp((macroShape(p) * heightProfile(p) - fineWorley(p) * edgeErosion), 0, 1)
+const march = Fn(([ro, rd, tStart, stepLen, jitter]) => {
   const T = float(1).toVar();
   const L = vec3(0).toVar();
-  const t = tStart.add(jitter.mul(STEP)).toVar(); // IGN jitter turns step banding into fine noise
-  const phase = mix(HG(rd.dot(sunDir), 0.6), HG(rd.dot(sunDir), -0.2), 0.3);
-  Loop(48, () => {
+  const t = tStart.add(jitter.mul(stepLen)).toVar(); // temporal IGN jitter
+  const cosT = rd.dot(sunDir);
+  Loop(PRIMARY_STEPS, () => {
     const p = ro.add(rd.mul(t));
-    const dens = cloudDensity(p); // coverage-remapped fBm * height profile, Worley-eroded edges
+    const dens = cloudDensity(p); // multi-scale Perlin-Worley eroded volume
     If(dens.greaterThan(0.001), () => {
-      const od = lightOpticalDepth(p); // 4–6 steps toward sun
-      const beer = exp(od.mul(-SIGMA));
-      const powder = float(1).sub(exp(od.mul(-2 * SIGMA))); // Beer-Powder: dark self-shadowed creases
-      const Ls = sunColor.mul(beer.mul(powder).mul(2).mul(phase)).add(ambientSky.mul(0.3));
-      const dT = exp(dens.mul(-SIGMA * STEP));
+      const od = lightOpticalDepth(p); // exponentially spaced sun-march taps
+      const scatter = multiScatter(od, cosT, SIGMA);
+      const hFrac = clamp(p.y.sub(CLOUD_BASE).div(CLOUD_THICKNESS), float(0), float(1));
+      const ambient = mix(ambientBase, ambientTop, hFrac); // cool base -> bright sunlit crown
+      const Ls = sunColor.mul(scatter).add(ambient);
+      const dT = exp(dens.mul(stepLen).mul(-SIGMA));
       L.addAssign(T.mul(Ls).mul(float(1).sub(dT))); // energy-conserving integration
       T.mulAssign(dT);
     });
-    t.addAssign(STEP);
+    t.addAssign(stepLen);
     If(T.lessThan(0.01), () => {
       Break();
     });
@@ -277,7 +319,8 @@ reduced CPU or instanced fallback for WebGL2.
 
 ### Top-down precipitation occlusion map
 
-Never let snow or rain pass through roofs, bridges, or eaves (`vitrine-lookdev`). Render a
+Never let snow or rain pass through roofs, bridges, or eaves (`references/lookdev-calibration.md`
+§6). Render a
 one-shot (or on-layout-change) top-down `OrthographicCamera` covering `[-BOX.half, BOX.half]` in XZ
 into a `FloatType`/`HalfFloatType` height map `occlHeightTex` (override material writing
 `vec4(positionWorld.y, 0, 0, 1)`, cleared to `-1e4`). Sample it inside compute with explicit LOD
@@ -435,14 +478,14 @@ by `uElapsed`) so flames visibly illuminate nearby surfaces.
 
 ## 9. Budgets
 
-| Element           | Desktop                  | Mobile               |
-| ----------------- | ------------------------ | -------------------- |
-| PMREM generation  | once per mood, ~5–20 ms  | same, lower dome res |
-| Mist cards        | ≤ 16 merged, ≤ 3 masses  | ≤ 8                  |
-| Raymarch          | ≤ 48 + 6 light, half-res | ≤ 24 + 4, half-res   |
-| Light shafts      | ≤ 4 cones/sheet groups   | ≤ 2                  |
-| Compute particles | ≤ 1 M simple             | ≤ 100 k (or CPU 5 k) |
-| Particle overdraw | ≤ 8 layers at any pixel  | ≤ 4                  |
+| Element           | Desktop                                                                               | Mobile                                               |
+| ----------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| PMREM generation  | once per mood, ~5–20 ms                                                               | same, lower dome res                                 |
+| Mist cards        | ≤ 16 merged, ≤ 3 masses                                                               | ≤ 8                                                  |
+| Volumetric clouds | Frame-time budgeted + temporal reprojection in capped HDR RT (`<= 1280 px` long edge) | Half/quarter-res temporal accumulation (`<= 720 px`) |
+| Light shafts      | ≤ 4 cones/sheet groups                                                                | ≤ 2                                                  |
+| Compute particles | ≤ 1 M simple                                                                          | ≤ 100 k (or CPU 5 k)                                 |
+| Particle overdraw | ≤ 8 layers at any pixel                                                               | ≤ 4                                                  |
 
 Clamp sprite screen size or fade particles within `1 m` of the camera — a handful of huge smoke
 quads filling the viewport costs more than 100k crisp snowflakes.

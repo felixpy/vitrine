@@ -44,7 +44,7 @@ attributes under `EXT_mesh_gpu_instancing`).
 ## 2. High-to-low Cycles texture baking
 
 Bake fine sculpts (bevels, fabric folds, fur relief, bolted armor) onto clean low-poly shells in
-headless Cycles CPU so detail stays crisp inside the 3.0 MB web budget.
+headless Cycles CPU so detail stays crisp inside the scene's target asset budget.
 
 | Map                   | Bake type                             | Color space / buffer             | Key settings                                                                      |
 | --------------------- | ------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------- |
@@ -145,10 +145,18 @@ obj.data.uv_layers.active_index = 0  # restore primary TEXCOORD_0 as active
 
 ## 5. Fauna, characters and fur/hair/feather cards
 
-- **Metric proportions and joint topology**: model to real biological dimensions (head-to-body
-  ratio, shoulder height, stride). Place 3 edge loops at every bending joint (1 hinge loop plus 2
-  flanking support loops spaced 1–3 cm apart) so elbows, knees, hocks, neck and spine hold volume
-  under 90–130° flexion; push 5-edge poles onto rigid areas away from hinges.
+> **Capability-boundary rule:** never approximate photorealistic mammals, quadrupeds, human bodies,
+> faces, or draped garments from scratch with raw Python `bmesh` tubes or primitives. For photoreal
+> organic subjects, **import a real sculpted/rigged glTF or FBX base mesh** and use headless Blender
+> scripts for proportion/transform cleanup, weight normalization, LOD generation, Cycles map baking,
+> fur/feather card dressing, NLA clip packing, and `export_apply=False` glTF export. Reserve pure
+> `bmesh` characters strictly for intentional stylized, geometric, or mechanical forms.
+
+- **Metric proportions and joint topology**: verify real biological dimensions (head-to-body ratio,
+  shoulder height, stride) on imported base meshes or stylized rigs. Keep 3 edge loops at every
+  bending joint (1 hinge loop plus 2 flanking support loops spaced 1–3 cm apart) so elbows, knees,
+  hocks, neck and spine hold volume under 90–130° flexion; push 5-edge poles onto rigid areas away
+  from hinges.
 - **Layered fur, hair and feather cards**: build on top of a watertight base skin mesh using 3 card
   tiers — dense broad undercoat cards hiding the base mesh, mid directional tuft cards following
   muscle flow, and sparse tapered silhouette cards along spines, ears, tails and wings. Root every

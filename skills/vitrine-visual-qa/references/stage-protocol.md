@@ -1,20 +1,27 @@
 # Stage Protocol
 
-Purpose: a portable contract that lets any headless driver frame-step, direct and capture a
-real-time 3D scene deterministically, independent of engine or framework. The Stage Protocol hook
-defaults to `window.__STAGE__` and is overridable per project via `project_conventions.stage_global`.
+Purpose: a portable contract (`window.__STAGE__` by default) that lets any headless driver
+frame-step, direct, audit, and deterministically record a real-time 3D scene independent of engine
+or framework.
+
+> **Quick QA stills, perf & remount audits:** run `node skills/vitrine-visual-qa/scripts/capture_stage.mjs`
+> (or `<skill-dir>/scripts/capture_stage.mjs` when installed externally) directly instead of
+> hand-writing CDP scripts. Use the driver in §9 when piping a multi-cue stepped video directly into
+> FFmpeg.
 
 ## Contents
 
 1. Contract (`StageController` TypeScript interface)
 2. Method semantics
-3. Readiness handshake and clean mode
-4. Director actions and shots
+3. Readiness handshake & clean mode
+4. Director actions & shots
 5. JSON cue plan schema
 6. Adapter: vanilla Three.js
 7. Adapter: React Three Fiber
 8. Adapter: custom engine / generic rAF loop
-9. Headless driver (Puppeteer + CDP + FFmpeg)
+9. Headless video recording driver (Puppeteer + CDP + FFmpeg)
+
+---
 
 ## 1. Contract
 
@@ -27,7 +34,7 @@ export interface StageController {
   readonly sceneId: string;
   /** The canvas actually presented (drivers check its backing size). */
   getCanvas(): HTMLCanvasElement | null;
-  /** Optional: return the engine renderer (e.g. THREE.WebGPURenderer) for GPU timestamp p95 & renderer.info.memory leak audits. */
+  /** Optional: return the engine renderer (e.g. THREE.WebGPURenderer) for GPU timestamp p95 & memory leak audits. */
   getRenderer?(): unknown;
   /** true: stop the engine's own rAF loop; frames advance only via stepFrame. */
   setManualLoop(enabled: boolean): void;
@@ -39,9 +46,9 @@ export interface StageController {
   setPaused(paused: boolean): void;
   /** Show or hide every DOM overlay drawn above the canvas. */
   setHudVisible(visible: boolean): void;
-  /** Optional: show or hide transient particles (snow, rain, sparks) so temporal flicker audits isolate real z-fighting/shadow acne. */
+  /** Optional: show or hide transient particles (snow, rain, sparks) so temporal flicker audits isolate z-fighting/shadow acne. */
   setParticlesVisible?(visible: boolean): void;
-  /** Restore initial state: camera Shot 1, elapsed 0, PRNG reseeded, transient effects cleared. */
+  /** Restore initial state: Shot 1, elapsed 0, PRNG reseeded, transient effects cleared. */
   reset(): void | Promise<void>;
   /** Invoke a named director action; unknown names return undefined, never throw. */
   call(action: string, ...args: unknown[]): unknown;
@@ -56,7 +63,6 @@ declare global {
   }
 }
 
-/** Attach to the configured Stage Protocol hook (default window.__STAGE__; override via project_conventions.stage_global). */
 export function installStage(stage: StageController, globalKey = '__STAGE__'): () => void {
   (window as unknown as Record<string, unknown>)[globalKey] = stage;
   return () => {
@@ -66,30 +72,33 @@ export function installStage(stage: StageController, globalKey = '__STAGE__'): (
 }
 ```
 
-## 2. Method semantics
+---
+
+## 2. Method Semantics
 
 | Method                    | Must                                                                                                                                                       | Must not                                                  |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `getRenderer?()`          | Return the live renderer instance (e.g. `WebGPURenderer`) for `trackTimestamp` p95 and `renderer.info.memory` audits                                       | Allocate a new renderer or mutate render state            |
+| `getRenderer?()`          | Return the live renderer instance (e.g. `WebGPURenderer`) for `trackTimestamp` p95 & `renderer.info.memory` audits                                         | Allocate a new renderer or mutate render state            |
 | `setManualLoop(true)`     | Cancel the rAF / `setAnimationLoop` callback; keep all state                                                                                               | Reset elapsed time or reallocate resources                |
-| `setManualLoop(false)`    | Reset the wall-clock reference (`last = performance.now()`) then restart the loop                                                                          | Apply the whole paused gap as one huge dt                 |
+| `setManualLoop(false)`    | Reset wall-clock reference (`last = performance.now()`) then restart the loop                                                                              | Apply the whole paused gap as one huge `dt`               |
 | `stepFrame(dt)`           | Clamp `dt` to `[0, 0.1]`, run `update(dt · timeScale)` then `render()`, then await one rAF (WebGPU: optionally `await device.queue.onSubmittedWorkDone()`) | Read wall-clock time; skip rendering when paused          |
-| `setTimeScale(s)`         | Scale simulation dt only                                                                                                                                   | Scale camera director tracks driven by the capture script |
+| `setTimeScale(s)`         | Scale simulation `dt` only                                                                                                                                 | Scale camera director tracks driven by the capture script |
 | `setPaused(p)`            | Pass `dt = 0` to simulation, still render                                                                                                                  | Stop rendering (screenshots would go stale)               |
-| `setParticlesVisible?(v)` | Toggle atmospheric/transient particle layers (snow, rain, sparks) for clean temporal flicker audits                                                        | Dispose GPU particle buffers or alter non-particle lights |
-| `reset()`                 | Return to the exact state of the first frame after load                                                                                                    | Re-download assets                                        |
-| `call(name, …args)`       | Route to the scene's action map; ignore unknown names                                                                                                      | Throw on unknown names (plans must stay portable)         |
+| `setParticlesVisible?(v)` | Toggle transient particle layers (snow, rain, sparks) for clean temporal flicker scans                                                                     | Dispose GPU particle buffers or alter lights              |
+| `reset()`                 | Return to the exact state of frame 0 after load (elapsed = 0, PRNG reseeded, Shot 1)                                                                       | Re-download assets                                        |
+| `call(name, ...args)`     | Route to the scene's action map; ignore unknown names                                                                                                      | Throw on unknown names (plans must stay portable)         |
 
-Why await one rAF after rendering: the screenshot API captures the composited surface; resolving
-before presentation captures the previous frame and shifts every cue by one frame.
+**Why await one rAF after rendering:** `Page.captureScreenshot` captures the composited surface;
+resolving before presentation captures the previous frame and shifts every cue by one frame.
 
-## 3. Readiness handshake and clean mode
+---
 
-The driver polls the Stage Protocol hook (default `window.__STAGE__`, overridable via
-`project_conventions.stage_global`, every 250 ms, ≤ 20 s) until all hold:
+## 3. Readiness Handshake & Clean Mode
+
+Poll `window[STAGE_GLOBAL]` (default `'__STAGE__'`, every `250 ms`, `<= 20 s`) until all hold:
 
 ```js
-const stage = window[STAGE_GLOBAL]; // default '__STAGE__'
+const stage = window[STAGE_GLOBAL];
 Boolean(
   stage &&
   stage.sceneId === EXPECTED_ID &&
@@ -98,35 +107,40 @@ Boolean(
 );
 ```
 
-Then wait ≈ 1.4 s of real time (shader pipelines, environment-map prefiltering, texture uploads),
-switch to manual loop (`setManualLoop(true)`), **immediately call `await stage.reset()`** (and
-`call('setShot', initialShot)` when `initialShot !== 1`) so wall-clock rAF time elapsed during load
-never contaminates `elapsed`, and discard 12 deterministic warm-up `stepFrame` steps. Install the
-Stage Protocol hook only after assets are loaded, so its presence alone already means "content
-ready".
+Then settle `≈ 1.4 s` real time (shader compilation, PMREM prefiltering, texture uploads), switch to
+manual loop (`setManualLoop(true)`), **immediately call `await stage.reset()`** (and
+`call('setShot', initialShot)` if `initialShot !== 1`) so load-time wall clock never contaminates
+`elapsed`, and discard `6–12` deterministic warm-up `stepFrame` calls. Install `window.__STAGE__`
+only after initial assets load so its presence means "content ready".
 
-Clean mode: the configured clean query (`project_conventions.clean_query`, default `?clean=1`) hides
-every overlay (HUD, inspector, hints, cursors, toasts) from the first paint — not after a timeout —
-so frame 0 is clean. Optional `&shot=N` selects the initial shot. `setHudVisible(false)` is the
-runtime equivalent.
+**Clean mode (`?clean=1`):** hide every DOM overlay (HUD, inspector, hints, toasts) from the first
+paint — not after a timeout — so frame 0 is clean. Support optional `&shot=N` for direct shot
+entry; `setHudVisible(false)` is the runtime equivalent.
 
-## 4. Director actions and shots
+---
 
-- Required action: `setShot(n: 1 | 2 | 3)` — snaps camera position, target and FOV to the named
-  shot and resets orbit damping velocity (otherwise inertia drifts the first frames).
-- Recommended: `orbitBy(dAzimuthDeg, dPolarDeg, seconds)` (eased internally from stepped time),
-  plus scene-specific causal events (`triggerGust`, `openGate`, `strikeBell`) named as verbs.
-- Actions must be deterministic: any randomness comes from the scene's seeded PRNG.
+## 4. Director Actions & Shots
 
-## 5. JSON cue plan schema
+- Required action: `setShot(n)` — snaps camera position, target, and FOV to the named shot and
+  zeros orbit damping velocity so inertia cannot drift the first frames.
+- Recommended: `orbitBy(dAzimuthDeg, dPolarDeg, seconds)` (eased internally from stepped time), plus
+  scene-specific causal actions (`setWeather`, `triggerGust`, `openGate`) named as clear verbs.
+- Determinism inside the scene: advance solely by `stepFrame`'s `dt` (`elapsed += dt · timeScale`);
+  zero wall-clock reads (`performance.now()`, `Date.now()`, `Clock.getDelta()`, built-in shader
+  `time` nodes); reset seeded PRNG (e.g. mulberry32) and fixed-step physics accumulators in
+  `reset()`; for audio-reactive scenes, read an offline pre-analyzed FFT JSON curve during stepped
+  capture.
+
+---
+
+## 5. JSON Cue Plan Schema
 
 ```json
 {
   "initialShot": 1,
   "duration": 15,
   "cues": [
-    { "at": 0.17, "call": "triggerGust" },
-    { "at": 0.5, "call": "flareLight", "args": [1.6] },
+    { "at": 0.2, "call": "triggerGust" },
     { "at": 4.5, "shot": 2 },
     { "at": 6.3, "duration": 4.0, "orbit": [45, -6], "easing": "smoothstep" },
     { "at": 9.0, "timeScale": 0.5 },
@@ -145,13 +159,15 @@ runtime equivalent.
 | `cues[].call/args` | string, array              | `call(name, ...args)`; JSON `null` stands for "use default"             |
 | `cues[].timeScale` | number                     | `setTimeScale(n)`                                                       |
 | `cues[].orbit`     | `[dx, dy]` px + `duration` | Pointer drag from canvas center, eased per frame; release on last frame |
-| `cues[].easing`    | `smoothstep` \| `linear`   | Orbit easing (default smoothstep)                                       |
+| `cues[].easing`    | `smoothstep` \| `linear`   | Orbit easing (default `smoothstep`)                                     |
 
-Validate before recording: every `call` exists in `actions()`, `at < duration`, orbit peak speed
-`1.5 · Δθ_deg / duration ≤ 6°/s` with `Δθ_deg = 360 · dx · rotateSpeed / viewportHeight`, and
-screen-space edge drift `(ω_deg / fps) · (W / hFOV_deg) ≤ 2–3 px/frame` without motion blur.
+Validate before recording: every `call` exists in `actions()`, `at < duration`, peak eased orbit
+speed `1.5 · Δθ_deg / duration <= 6°/s`, and screen-space drift
+`(ω_deg / fps) · (W / hFOV_deg) <= 2–3 px/frame` without motion blur.
 
-## 6. Adapter: vanilla Three.js
+---
+
+## 6. Adapter: Vanilla Three.js
 
 ```ts
 import * as THREE from 'three/webgpu'; // or 'three' with WebGLRenderer
@@ -160,8 +176,8 @@ import { installStage } from './stage-protocol';
 export function mountStage(opts: {
   id: string;
   renderer: THREE.WebGPURenderer;
-  update: (dt: number, elapsed: number) => void; // all simulation lives here
-  render: () => void; // e.g. () => renderer.render(scene, camera)
+  update: (dt: number, elapsed: number) => void;
+  render: () => void;
   actions: Record<string, (...a: unknown[]) => unknown>;
   hud: HTMLElement;
   onReset: () => void;
@@ -208,10 +224,12 @@ export function mountStage(opts: {
 }
 ```
 
+---
+
 ## 7. Adapter: React Three Fiber
 
-R3F's `advance(timestamp)` (from `useThree`) renders one frame; with `frameloop="never"` the
-timestamp (seconds) becomes `state.clock.elapsedTime`, and `useFrame` receives the matching delta.
+With `frameloop="never"`, `advance(timestamp)` renders one frame with `state.clock.elapsedTime` set
+to `timestamp` (seconds) and passes the matching delta to `useFrame`.
 
 ```tsx
 import { useThree } from '@react-three/fiber';
@@ -239,7 +257,7 @@ export function StageBridge(props: {
       setManualLoop: (on) => {
         const prev = clock.elapsedTime;
         setFrameloop(on ? 'never' : 'always');
-        // setFrameloop resets clock.elapsedTime to 0; restore so elapsed is preserved with no delta spike.
+        // setFrameloop resets clock.elapsedTime to 0; restore so there is no delta spike.
         clock.elapsedTime = prev;
         if (on) clock.oldTime = prev;
         s.elapsed = prev;
@@ -266,13 +284,14 @@ export function StageBridge(props: {
   }, [gl, advance, setFrameloop, clock, props.id]);
   return null;
 }
-// <Canvas><StageBridge id="my-scene" actions={actions} onHud={setHud} onReset={reset} />...</Canvas>
 ```
 
-In `useFrame((state, delta) => …)` use only `delta` / `state.clock.elapsedTime`; never call
+In `useFrame((state, delta) => ...)`, read only `delta` / `state.clock.elapsedTime`; never call
 `performance.now()`.
 
-## 8. Adapter: custom engine / generic rAF loop
+---
+
+## 8. Adapter: Custom Engine / Generic rAF Loop
 
 ```ts
 import { installStage, type StageController } from './stage-protocol';
@@ -304,7 +323,7 @@ export function createLoop(
       manual = on;
       if (on) cancelAnimationFrame(raf);
       else {
-        last = 0;
+        last = 0; // first resumed frame uses dt = 0 instead of the paused gap
         raf = requestAnimationFrame(tick);
       }
     },
@@ -324,25 +343,30 @@ export function createLoop(
 }
 ```
 
-The `last = 0` sentinel makes the first frame after resuming use `dt = 0` instead of the paused gap.
+---
 
-## 9. Headless driver (Puppeteer + CDP + FFmpeg)
+## 9. Headless Video Recording Driver (Puppeteer + CDP + FFmpeg)
+
+For stepped 60 fps MP4 capture driven by a JSON cue plan (for quick QA stills, perf, and remount
+checks use `skills/vitrine-visual-qa/scripts/capture_stage.mjs` — or `<skill-dir>/scripts/capture_stage.mjs`
+when installed externally — instead):
 
 ```js
 // record.mjs — node record.mjs <url> <sceneId> plan.json out.mp4
-import puppeteer from 'puppeteer';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import puppeteer from 'puppeteer';
 
 const [url, sceneId, planPath, out] = process.argv.slice(2);
 const plan = JSON.parse(readFileSync(planPath, 'utf8'));
 const STAGE_KEY = plan.stageGlobal ?? process.env.STAGE_GLOBAL ?? '__STAGE__';
-const W = 1920,
-  H = 1080,
+const W = plan.width ?? 1920,
+  H = plan.height ?? 1080,
   FPS = 60,
   frames = Math.round(plan.duration * FPS);
+
 const browser = await puppeteer.launch({
-  headless: true, // new headless mode (Puppeteer >= 22)
+  headless: true,
   args: [
     '--enable-unsafe-webgpu',
     '--ignore-gpu-blocklist',
@@ -355,7 +379,7 @@ const browser = await puppeteer.launch({
 const page = await browser.newPage();
 await page.setViewport({ width: W, height: H, deviceScaleFactor: 1 });
 const target = new URL(url);
-target.searchParams.set('clean', '1'); // or apply project_conventions.clean_query
+target.searchParams.set('clean', '1');
 target.searchParams.set('shot', String(plan.initialShot ?? 1));
 await page.goto(target.toString());
 await page.waitForFunction(
@@ -365,11 +389,9 @@ await page.waitForFunction(
   sceneId,
   W,
 );
-await new Promise((r) => setTimeout(r, 1400)); // pipelines + env maps settle
+await new Promise((r) => setTimeout(r, 1400));
 const stage = (fn, ...a) => page.evaluate(fn, ...a);
 await stage((k) => window[k].setManualLoop(true), STAGE_KEY);
-// Critical for framemd5 determinism: reset() AFTER setManualLoop(true) and BEFORE warm-up
-// so wall-clock rAF time accumulated during load/settle never contaminates elapsed or PRNG state.
 await stage(async (k) => {
   await window[k].reset();
 }, STAGE_KEY);
@@ -422,6 +444,7 @@ const ff = spawn(
   ],
   { stdio: ['pipe', 'inherit', 'inherit'] },
 );
+
 const cdp = await page.createCDPSession();
 const byFrame = new Map();
 const orbitTracks = [];
@@ -441,6 +464,7 @@ for (const c of plan.cues) {
     byFrame.set(f, [...(byFrame.get(f) ?? []), c]);
   }
 }
+
 const cx = W / 2,
   cy = H / 2;
 for (let f = 0; f < frames; f++) {
@@ -499,11 +523,7 @@ await browser.close();
 
 Notes:
 
-- Orbit tracks: on `startFrame` send `mousePressed` at canvas center; for each following frame
-  `mouseMoved` to `center + [dx, dy] · ease(u)`; `mouseReleased` on `endFrame`. Prefer an
-  `orbitBy` director action when available — it is independent of pointer sensitivity.
-- Playwright equivalent: `const cdp = await page.context().newCDPSession(page)`; the rest is identical.
-- GPU flags differ by OS: macOS often needs `--use-angle=metal`; Linux servers need a real GPU or
-  `--enable-features=Vulkan`; verify `navigator.gpu` before recording.
-- `--fast` drafts: `format: 'jpeg', quality: 98` is ≈ 4× faster; final masters stay PNG.
-- Throughput is typically 3–8 frames/s at 1080p; a 15 s 60 fps master (900 frames) takes 2–5 min.
+- Prefer an `orbitBy` director action over pointer-drag tracks when available (independent of
+  pointer sensitivity).
+- Playwright uses `const cdp = await page.context().newCDPSession(page)`; the rest is identical.
+- Drafts: `format: 'jpeg', quality: 98` is ≈ 4× faster; keep PNG for final showcase masters.

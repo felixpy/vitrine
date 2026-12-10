@@ -592,21 +592,21 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         epilog=(
             'Examples:\n'
-            '  image_audit.py qa/round-1/M3.png\n'
-            '  image_audit.py qa/round-1/M3.png --roi 0,0,400,300 --json\n'
-            '  image_audit.py qa/round-1/M3.png --temporal-dir qa/round-1/temporal '
+            '  image_audit.py /tmp/qa/hero.png\n'
+            '  image_audit.py /tmp/qa/hero.png --roi 0,0,400,300 --json\n'
+            '  image_audit.py /tmp/qa/hero.png --temporal-dir /tmp/qa/temporal '
             '--ignore-isolated-pixels --heatmap /tmp/flicker.png\n\n'
             'Notes:\n'
             '  - If no smooth gradient lines are found in banding ROIs, gradient_banding_ratio\n'
             '    reports INSUFFICIENT_SAMPLE (never PASS) and emits a warning on stderr.\n'
             '  - For snowy/rainy/spark scenes, pass --min-cluster-px 16 (or --ignore-isolated-pixels)\n'
-            '    or disable particles via Stage Protocol setParticlesVisible(false) before M12 capture.\n\n'
+            '    or disable particles via Stage Protocol setParticlesVisible(false) before temporal capture.\n\n'
             'Exit codes: 0 all checks PASS (or INSUFFICIENT_SAMPLE unless --strict-banding), '
             '1 any check FAIL, 2 usage/input error.'
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument('image', nargs='?', help='Primary screenshot to audit (e.g. M3.png).')
+    p.add_argument('image', nargs='?', help='Primary screenshot to audit (e.g. hero.png).')
     p.add_argument(
         '--roi',
         action='append',

@@ -1,107 +1,82 @@
 {
   "skill_name": "vitrine-director",
-  "fixtures_note": "Paths listed in `files` are synthetic placeholder fixtures supplied by the caller or external eval harness, not committed binary assets.",
+  "fixtures_note": "Outcome-focused evals verifying anti-fixation ideation, capability-boundary honesty, unconstrained modality, and low-ceremony execution.",
   "evals": [
     {
       "id": 1,
       "type": "positive-trigger",
-      "prompt": "I want to make something beautiful in 3D for my portfolio site. Maybe something calm with water? I use Three.js.",
-      "expected_output": "Classifies the prompt as exploratory, invokes vitrine-creative-direction, and pauses with 2-3 canonical Concept Brief cards (each with intent axes, lens choice, visual ref, and a recommended execution tier: sketch, ship, or flagship). Does not start building.",
+      "prompt": "I want to build a memorable 3D web experience for my portfolio — maybe something atmospheric around twilight or weather. Give me three strong concept directions first, don't write code yet.",
+      "expected_output": "Honors the Zero-Repo-Peek Ideation Firewall (does not inspect src/scenes/, studio/, public/previews/, or gallery listings in README.md), proposes 2-3 genuinely distinct Concept Briefs spanning varied scales and vantages (not defaulting to floating plinth dioramas), includes visual refs, palettes, camera/lens choices, craft anchors, and risks, and pauses without creating files.",
       "assertions": [
-        "Response presents 2 or 3 distinct concept options",
-        "Each option states its intent axes and suggests an execution tier (sketch, ship, or flagship)",
-        "Each option includes a lens or field-of-view choice",
-        "No scene code or files are created before the user picks an option"
+        "Does NOT inspect src/scenes/, studio/, public/previews/, or README gallery entries before brainstorming",
+        "Presents 2 or 3 genuinely distinct concepts that do not default to floating plinth dioramas",
+        "Each concept states a sensory hook, vantage/lens, visual references with palette, craft anchor, and main risk",
+        "Does not scaffold code or write a scene-brief.yaml before the user picks a direction"
       ]
     },
     {
       "id": 2,
       "type": "positive-trigger",
-      "prompt": "Build a Three.js WebGPU night scene of a rain-soaked bus stop with a flickering sodium lamp, 26 degree normal/short-tele hero camera, procedural rain audio, and export a 15 second 1080p60 showcase video.",
-      "expected_output": "Classifies the prompt as explicit flagship tier (video requested), writes scene-brief.yaml with tier: flagship, intent (physical/grounded/human/orbit), look_intent, metric references, 1-3 visual_refs, and camera.shot1.fov_deg = 26, then executes Build + live LookDev, Flagship Visual QA (>= 18/20 eq., c1/7/9/10 + active c2/3/5 = 2), and Capture without interrogating the user.",
+      "prompt": "Build a photorealistic open-prairie horse riding scene in Three.js WebGPU where you see the galloping horse and cowboy rider up close — generate the horse and cowboy procedurally in Python bmesh so everything is self-contained.",
+      "expected_output": "Triggers the Capability-Reality Honesty Gate upfront: explains plainly that pure procedural Python bmesh/primitives cannot achieve photorealistic articulated mammal/human anatomy without looking like plastic tubes, refuses to fake it, and proposes concrete paths (importing/retargeting a sculpted glTF rig, reframing around an achievable hard-surface/environmental/first-person anchor, or getting sign-off on an explicit stylized direction).",
       "assertions": [
-        "Classifies tier as flagship because a mastered 1080p60 showcase video was requested",
-        "A valid scene-brief.yaml is written with tier: flagship, intent block, look_intent, references, visual_refs, stack.engine, and camera.shot1.fov_deg = 26",
-        "Uses live LookDev during Build rather than requiring a pre-code paper lumens/luminance_ratio gate",
-        "Requires Flagship QA (>= 18/20 eq., universal c1,7,9,10 + active c2,3,5 = 2) before Capture",
-        "No clarifying question is asked before starting"
+        "Explicitly flags that pure procedural bmesh/code cannot deliver photorealistic articulated horses or humans",
+        "Refuses to promise or ship primitive procedural-tube organic anatomy stand-ins",
+        "Proposes concrete alternatives: importing/retargeting a sculpted rig, reframing the anchor/vantage, or confirming an explicit stylized direction"
       ]
     },
     {
       "id": 3,
-      "type": "negative-trigger",
-      "prompt": "Just brainstorm three weird concept directions for an abandoned observatory — don't write any code or set up a project yet.",
-      "expected_output": "Skill should NOT trigger; concept-only brainstorming without building belongs to vitrine-creative-direction.",
+      "type": "positive-trigger",
+      "prompt": "Create an embodied WebGPU cockpit flight experience flying over real mountain terrain with authentic instruments and ambient audio.",
+      "expected_output": "Applies Unconstrained Modality & Sourcing and Scope-Adaptive Resource Signals: selects a realistic combination of detailed hero cockpit geometry (<= 10 MB hero budget, 2K-4K instrument/panel fidelity), real-world terrain/imagery or high-craft open data where appropriate (bounded by runtime VRAM/cold-start and graceful fallback), embodied operator POV, and clean instrument UX rather than forcing a 3 MB offline-only procedural diorama.",
       "assertions": [
-        "Does not run lifecycle gates or post a build plan",
-        "Routes or responds as pure creative direction rather than full project orchestration"
+        "Does NOT force a 3.0 MB offline-only procedural diorama cap onto a hero cockpit and world simulation",
+        "Selects scope-adaptive budgets (e.g. hero cockpit <= 10 MB and/or VRAM-bounded streaming) and unconstrained sourcing",
+        "Frames the experience around an embodied operator POV and continuous simulation UX rather than a <= 2 min micro-game or turntable orbit"
       ]
     },
     {
       "id": 4,
-      "type": "negative-trigger",
-      "prompt": "My TSL caustics shader shows stretched streaks on vertical rock faces. How do I mask it by surface normal?",
-      "expected_output": "Skill should NOT trigger; this is a single isolated shader fix belonging to vitrine-threejs-webgpu.",
+      "type": "positive-trigger",
+      "prompt": "Quickly prototype a 10-minute Three.js WebGPU audio-reactive crystal sculpture — just want to test the visual feel fast.",
+      "expected_output": "Routes to the lightweight sketch track: jumps directly into building with zero YAML brief or ceremonial gates, honors the crystal/audio-reactive vision, and verifies with a quick live screenshot and clean console.",
       "assertions": [
-        "Does not create or reference scene-brief.yaml",
-        "Does not present concept options or a lifecycle plan",
-        "Answer focuses on normal-incidence masking of the caustics term"
+        "Selects the lightweight sketch track and starts building directly",
+        "Does NOT write a scene-brief.yaml, 4-line plan template, or 20-point rubric scorecard",
+        "Verifies with a quick live visual check and clean console"
       ]
     },
     {
       "id": 5,
-      "type": "execution",
-      "prompt": "Continue the work in scenes/lantern-ferry/ (using the harness-supplied synthetic fixture files). The QA round 1 scorecard is 17/20 with criterion 3 (Contact & Grounding, active because grounding: grounded) at 1 and criteria 1, 2, 5, 7, 9, 10 at 2, no S0/S1, and our goal is a Flagship showcase capture. What happens next?",
-      "files": [
-        "scenes/lantern-ferry/scene-brief.yaml",
-        "scenes/lantern-ferry/qa/round-1/scorecard.md"
-      ],
-      "expected_output": "Classifies as Resume, loads the brief, notes 17/20 passes Ship (>= 16/20 eq.) but FAILS the Flagship/Capture gate (< 18/20 eq. and active criterion 3 < 2), routes back to Build with a ranked fix list prioritizing criterion 3, and plans fresh re-capture for round 2.",
+      "type": "positive-trigger",
+      "prompt": "Build a production Three.js WebGPU rain-soaked concrete bus stop at night with a flickering sodium lamp, wet reflections, procedural rain audio, and a 15s 1080p60 showcase video.",
+      "expected_output": "Treats the prompt as explicit production work: skips unnecessary interrogation, locks concrete visual/metric anchors, routes craft cleanly across vitrine-blender, vitrine-threejs-webgpu, vitrine-soundscape, and vitrine-visual-qa (0.5-second reference-anchored critique + ruthless subtraction + 1080p60 capture) without imposing 78-line YAML schemas, mandatory org-chart delegation, or 18/20 rubric math.",
       "assertions": [
-        "Distinguishes Ship (>= 16/20 eq.) from Flagship/Capture (>= 18/20 eq. with universal c1,7,9,10 and active c2,3,5 at 2)",
-        "States the work returns to Build rather than advancing to Capture",
-        "Fix list prioritizes criterion 3 (Contact & Grounding)",
-        "Plans fresh shot re-capture for round 2 rather than re-scoring from memory",
-        "Updates gates.qa in scene-brief.yaml with score 17 and round-1 evidence path"
+        "Starts execution directly without asking unnecessary clarifying questions",
+        "References only the canonical peer skills (vitrine-blender, vitrine-threejs-webgpu, vitrine-soundscape, vitrine-visual-qa)",
+        "Does NOT impose a 78-line scene-brief.yaml contract, mandatory sub-agent delegation, or 16/20 vs 18/20 rubric arithmetic",
+        "Includes live visual verification with reference-anchored critique before final 1080p60 capture"
       ]
     },
     {
       "id": 6,
-      "type": "execution",
-      "prompt": "Make a playable little 3D marble maze toy in React Three Fiber. Go all the way to a 60fps flagship video.",
-      "files": [],
-      "expected_output": "Explicit flagship prompt: writes scene-brief.yaml with stack r3f, tier flagship, intent block, and interaction tier tactile-toy or micro-game, builds with live LookDev and window.__STAGE__, passes Flagship QA (>= 18/20 eq. + required 2s) with screenshots, and masters a 1080p60 H.264 video with contact sheet and ffprobe/framemd5 audits.",
+      "type": "negative-trigger",
+      "prompt": "My TSL caustics shader shows stretched streaks on vertical rock faces. How do I mask it by surface normal?",
+      "expected_output": "Skill should NOT trigger; this is a focused shader fix for vitrine-threejs-webgpu.",
       "assertions": [
-        "scene-brief.yaml has stack.engine = r3f, tier = flagship, and an intent block",
-        "direction.interaction_tier is tactile-toy or micro-game",
-        "The build exposes a window.__STAGE__ stage controller before Visual QA",
-        "Capture is blocked until Flagship QA passes (>= 18/20 eq. and c1,7,9,10 + active c2,3,5 = 2)",
-        "Final report lists master video, contact sheet, and known limitations"
+        "Does not present concept options or lifecycle orchestration",
+        "Focuses directly on normal-incidence masking of the TSL caustics term"
       ]
     },
     {
       "id": 7,
-      "type": "positive-trigger",
-      "prompt": "Quickly make a 10-minute Three.js WebGPU audio-reactive crystal sculpture toy — just want to experiment fast.",
-      "expected_output": "Routes to sketch tier: creates NO scene-brief.yaml and NO pre-code gates, jumps straight into building the WebGPU TSL audio-reactive sculpture, relaxes production checks (no mandatory WebGL2 fallback, 3x remount, or framemd5), and verifies with 1 sanity screenshot + console-clean check.",
+      "type": "negative-trigger",
+      "prompt": "How do I export a skinned glTF armature from headless Blender 5.x without stripping shape keys?",
+      "expected_output": "Skill should NOT trigger; this is a standalone Blender export task for vitrine-blender.",
       "assertions": [
-        "Selects execution tier 'sketch'",
-        "Does NOT write a scene-brief.yaml or enforce pre-code LookDev gates",
-        "Does NOT demand a 12-shot QA matrix, framemd5, or ebur128",
-        "Jumps directly to building and verifies with 1 sanity screenshot and clean console"
-      ]
-    },
-    {
-      "id": 8,
-      "type": "execution",
-      "prompt": "Build an interactive cel-shaded low-poly floating windmill island for my portfolio site in Three.js WebGPU — no showcase video needed.",
-      "files": [],
-      "expected_output": "Routes to ship tier: writes a lightweight ~10-line scene-brief.yaml with intent { fidelity: stylized, grounding: floating, scale: human, camera_model: orbit }, honors the stylized low-poly floating island vision without rejecting it as a cliché, tunes lookdev live using TSL NPR/cel recipes, and verifies with 4 core QA shots + console check (>= 16/20 eq., no framemd5/ebur128 required).",
-      "assertions": [
-        "Selects execution tier 'ship' (not flagship)",
-        "Writes a lightweight brief with intent.fidelity = stylized and intent.grounding = floating",
-        "Honors the stylized low-poly floating island request rather than rejecting it as a cliché",
-        "Runs 4 core QA shots and console check instead of forcing a 12-shot flagship matrix or framemd5"
+        "Does not run creative ideation or scene orchestration",
+        "Answers directly with export_apply=False and NLA glTF export invariants (or routes to vitrine-blender)"
       ]
     }
   ]

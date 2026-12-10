@@ -236,7 +236,7 @@ renderPipeline.outputNode = toonOutlinePass(scene, camera, new THREE.Color('#1a1
 Hard-edged / flat-shaded low-poly meshes split vertices along creases, so extruding along
 `normalLocal` tears gaps at every sharp corner. Bake area-weighted averaged smooth normals into a
 glTF `_SMOOTHNORMAL` attribute (`vitrine-blender` →
-`references/terrain-cutaways-and-hard-surface.md` §9). `GLTFLoader` lowercases custom attributes, so
+`references/terrain-cutaways-and-hard-surface.md` §10). `GLTFLoader` lowercases custom attributes, so
 read it via `attribute('_smoothnormal', 'vec3')` (use `normalLocal` only on already-smooth meshes):
 
 ```ts
@@ -404,7 +404,7 @@ export const inkHatch = Fn(([rgb]: [THREE.Node<'vec3'>]) => {
   grounded contact shadows on the floor or island deck. Use Option A (`HueShiftedCelMaterial`) or
   `MeshToonNodeMaterial` + directional shadow maps and baked vertex AO (`COLOR_0`) so shadows step
   cleanly into the shadow tint.
-- **Silhouette hierarchy first:** test `M3` at 10% grayscale thumbnail size. Clean, chunky shapes
+- **Silhouette hierarchy first:** test the hero establishing shot at 10% grayscale thumbnail size. Clean, chunky shapes
   with 2–3 distinct value groups beat noisy high-frequency textures under outlines.
 - **Never outline sub-pixel clutter:** fade screen-space outlines with linear depth (`distFade`) and
   omit inverted-hull meshes on distant grass cards or tiny particles so the horizon stays crisp.

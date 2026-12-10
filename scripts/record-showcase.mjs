@@ -59,6 +59,24 @@ const SCENE_PRESETS = {
       { at: 11.4, call: 'triggerArtilleryStrike' },
     ],
   },
+  'three-cirrus-flight': {
+    initialShot: 1,
+    duration: 15,
+    cues: [
+      { at: 0.0, call: 'setRegion', args: ['swiss-alps'] },
+      { at: 0.0, call: 'setWeather', args: ['golden-cumulus'] },
+      { at: 2.8, shot: 2 },
+      { at: 5.4, shot: 4 },
+      { at: 7.4, shot: 1 },
+      { at: 7.4, call: 'setWeather', args: ['thunderstorm'] },
+      { at: 10.0, shot: 2 },
+      { at: 10.0, call: 'setWeather', args: ['imc-storm'] },
+      { at: 12.4, shot: 1 },
+      { at: 12.4, call: 'setRegion', args: ['sf-bay'] },
+      { at: 12.4, call: 'setWeather', args: ['golden-cumulus'] },
+      { at: 12.4, call: 'setTimeOfDay', args: [11, 248] },
+    ],
+  },
 };
 
 function printHelp() {

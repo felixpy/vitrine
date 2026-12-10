@@ -126,11 +126,10 @@ live Web Audio preview and offline video mastering match **identically**, mirror
    `getByteFrequencyData()`. Average the same `20–90` (starting at bin 1 to exclude DC bin 0),
    `250–2000`, and `4000–12000 Hz` bins and apply the same `20 ms / 180 ms` attack/release smoother
    into `fft-track.json` (`{ "fps": 60, "bands": [[sub, mid, high], ...] }`).
-3. During Stage Protocol `stepFrame(1 / 60)` (default `window.__STAGE__`, overridable via
-   `project_conventions.stage_global`), call `driver.updateFromOfflineTrack(track, elapsed)` instead
-   of `updateLive(dt)`.
-4. Mux the original audio track into the H.264 master with FFmpeg (`vitrine-cinematography`).
-   Two renders produce byte-identical `framemd5` hashes tightly locked to the music.
+3. During Stage Protocol `stepFrame(1 / 60)` (`window.__STAGE__`), call
+   `driver.updateFromOfflineTrack(track, elapsed)` instead of `updateLive(dt)`.
+4. Mux the original audio track into the H.264 master with FFmpeg (`vitrine-visual-qa`).
+   Two renders produce byte-identical stepped frames tightly locked to the music.
 
 ### TSL signal-to-form coupling (readable, never noisy)
 
@@ -213,11 +212,19 @@ export class FloatingOrigin {
 }
 ```
 
+### Planetary & Real-World Macro Scales
+
+When a scene spans tens of kilometers to planetary horizons and real-world geographic authenticity
+calls for real topography or surface imagery, `reversedDepthBuffer: true` + `FloatingOrigin` pair
+cleanly with tiled elevation and imagery streaming (caching tiles at level-of-detail rings around
+the moving 64-bit origin and projecting vertices into camera-relative meters before upload). Keep
+streaming optional and bounded by frame time and network/offline graceful degradation — procedural
+terrain remains great whenever authored or imaginary worlds fit better.
+
 ### Deep-Space Backdrop, Solar Lighting & Planetary Limb Scattering
 
-- **True black space (`#000000`):** set `scene.background = new THREE.Color(0x000000)` and declare
-  `intent.scale: cosmic` in `scene-brief.yaml` so `vitrine-visual-qa` audits with
-  `image_audit.py --allow-black-backdrop`.
+- **True black space (`#000000`):** set `scene.background = new THREE.Color(0x000000)` and pass
+  `--allow-black-backdrop` to `image_audit.py` during `vitrine-visual-qa`.
 - **Lighting:** one razor-sharp solar `DirectionalLight` (tight shadow frustum focused on the hero
   spacecraft/station) + subtle cool-blue earthshine `HemisphereLight('#4f84c4', '#060910', 0.14)`
   oriented toward the sunlit planet below (zero flat ambient fill).
@@ -346,13 +353,14 @@ Real-time interiors die without bounced indirect illumination:
   share tiled `UV0`).
 - Explicitly set **`lightMap.channel = 1`** in Three.js (`Texture.channel` defaults to `0`), and
   keep `lightMap.colorSpace = THREE.SRGBColorSpace` (for 8-bit sRGB WebP/PNG) or
-  `THREE.NoColorSpace` (for linear HDR EXR/KTX2).
+  `THREE.NoColorSpace` (for linear HDR KTX2; treat `.exr` strictly as a Cycles baking/authoring
+  intermediate and transcode runtime lightmaps to WebP/KTX2 per `check_glb_budget.py`).
 - Add a **`LightProbe`** (`LightProbeGenerator.fromCubeTexture(roomCubeTex)` from
   `three/addons/lights/LightProbeGenerator.js`) so dynamic movable objects (chairs, sculptures,
   doors) receive matching directional room bounce without needing static lightmaps.
-- **Asset budget note:** multi-room lightmapped ArchViz scenes legitimately require **`8–15 MB`** —
-  override `project_conventions.asset_budget_mb` in `scene-brief.yaml`, reuse tiled PBR surface
-  sets, and pack lightmaps with KTX2 UASTC or WebP.
+- **Asset budget note:** multi-room lightmapped ArchViz scenes legitimately require **`8–15 MB`**
+  (see `vitrine-blender` tiered budgets); reuse tiled PBR surface sets and pack lightmaps with KTX2
+  UASTC or WebP.
 
 ---
 

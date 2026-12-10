@@ -3324,9 +3324,7 @@ export async function createThreeImpossiblePortalsScene(
   splashSprites.renderOrder = 10;
   stationScene.add(splashSprites);
 
-  await renderer.computeAsync(computeRainInit).catch(() => {
-    renderer.compute(computeRainInit);
-  });
+  renderer.compute(computeRainInit);
 
   // =========================================================================
   // 8. 3 Independent HDR `THREE.RenderPipeline`s (Station, Tokyo, Kyoto)

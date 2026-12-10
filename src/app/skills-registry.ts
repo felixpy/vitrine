@@ -14,43 +14,32 @@ const RAW_SKILLS: ReadonlyArray<Omit<SkillEntry, 'githubUrl'>> = [
   {
     slug: 'vitrine-director',
     role: 'Orchestrator',
-    summary: 'Routes any 3D idea from sketch to flagship across intent contracts and craft gates.',
-  },
-  {
-    slug: 'vitrine-creative-direction',
-    role: 'Ideation',
-    summary: 'Turns a one-sentence spark into coherent concept briefs, archetypes, and moods.',
-  },
-  {
-    slug: 'vitrine-lookdev',
-    role: 'LookDev',
-    summary: 'Engine-agnostic checklists for metric scale, AgX exposure, PBR, and causality.',
+    summary:
+      'Clean-room ideation, capability-boundary honesty, unconstrained sourcing, and adaptive budgets.',
   },
   {
     slug: 'vitrine-blender',
     role: 'Blender 5.x',
-    summary: 'Headless Python modeling, Cycles bakes, Draco GLB export, and mesh QA scripts.',
+    summary:
+      'Headless Python modeling, 4-view EEVEE pre-flight, Cycles bakes, Draco GLB export, and mesh QA.',
   },
   {
     slug: 'vitrine-threejs-webgpu',
     role: 'WebGPU + TSL',
-    summary: 'Node materials, optical water, atmosphere, compute particles, NPR, and physics.',
+    summary:
+      'TSL node materials, calibrated AgX LookDev, optical water, volumetric clouds, NPR, and physics.',
   },
   {
     slug: 'vitrine-soundscape',
     role: 'Web Audio',
     summary:
-      'Zero-asset procedural ambience, convolution IR reverb, foley, and loudness mastering.',
+      'Procedural ambience and foley, hybrid live or external audio, IR reverb, and loudness mastering.',
   },
   {
     slug: 'vitrine-visual-qa',
-    role: 'Visual QA',
-    summary: 'Screenshot-gated shot matrices, histogram and banding audits, and 20-point rubrics.',
-  },
-  {
-    slug: 'vitrine-cinematography',
-    role: 'Cinematography',
-    summary: 'Lens optics, Stage Protocol capture, and locked 60fps BT.709 video mastering.',
+    role: 'QA & Capture',
+    summary:
+      '0.5-second perceptual QA, ruthless subtraction, CDP audits, lens optics, and 60fps BT.709 capture.',
   },
 ];
 

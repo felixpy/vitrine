@@ -18,41 +18,11 @@ Contents
 ## 1. Post-processing & MRT multi-pass architecture
 
 Most multi-pass rendering in Three.js WebGPU starts with **`pass()` + `mrt()`** inside
-`RenderPipeline` rather than re-rendering the scene multiple times. Multiple Render Targets (MRT)
-pack geometry attributes in **one** rasterization pass so downstream effects (GTAO, SSR, TRAA,
-motion blur, selective bloom) reuse the same G-buffer without extra draw calls:
-
-```ts
-import * as THREE from 'three/webgpu';
-import {
-  emissive,
-  metalness,
-  mrt,
-  normalView,
-  output,
-  pass,
-  roughness,
-  vec2,
-  velocity,
-} from 'three/tsl';
-
-// One geometry pass outputs beauty + depth + 3 packed auxiliary attachments.
-const scenePass = pass(scene, camera, { samples: 0 }); // disable MSAA if feeding TRAA
-scenePass.setMRT(
-  mrt({
-    output, // linear HDR beauty (RGBA16F)
-    normal: normalView, // view-space normals for GTAO / SSR
-    velocity, // screen-space motion vectors for TRAA / motion blur
-    metalrough: vec2(metalness, roughness), // pack 2 scalars to save an attachment slot
-    emissive, // optional: isolated emissive buffer for selective bloom
-  }),
-);
-const beauty = scenePass.getTextureNode('output');
-const depth = scenePass.getTextureNode('depth');
-const normal = scenePass.getTextureNode('normal');
-const vel = scenePass.getTextureNode('velocity');
-// Feed into bloom / ao / ssr / dof / traa -> renderOutput() -> TPDF dither (see post-and-shadows.md).
-```
+`RenderPipeline` rather than re-rendering the scene multiple times — packing `output`, `normalView`,
+`velocity`, `vec2(metalness, roughness)`, and optional `emissive` in one rasterization pass so
+GTAO, SSR, TRAA, motion blur, and selective bloom reuse the same G-buffer (see
+`references/post-and-shadows.md` §1 for the full `pass()` / `mrt()` / `renderOutput()` / TPDF
+dither pipeline setup).
 
 When a separate pass _is_ justified in a post-processing graph:
 
@@ -141,7 +111,7 @@ function onResize(cssW: number, cssH: number, dpr: number) {
 - **UV orientation**: WebGPU textures are top-down; WebGL's are bottom-up. TSL's `texture()` node
   automatically compensates for render-target textures on the WebGL2 fallback, so
   `texture(rt.texture, screenUV)` works identically on both backends. Never add a manual `flipY()`
-  for RTs sampled in TSL or you will invert one backend. Verify both WebGPU and `forceWebGL: true`.
+  for RTs sampled in TSL or you will invert one backend.
 - **Single tone mapping**: `WebGPURenderer` renders into user `RenderTarget`s in linear working
   space with `NoToneMapping` and applies tone mapping + sRGB encoding only at final output (or via
   `renderOutput()`). Never run `renderOutput()` inside an offscreen pass that gets sampled into the
@@ -324,5 +294,5 @@ function renderPortal(
 - [ ] View-aligned RTs resized via `rt.setSize(w, h)` inside `ResizeObserver` (never recreated).
 - [ ] `setRenderTarget(null)` restored after every offscreen pass; offscreen RTs stay linear HDR.
 - [ ] Receiving surface hidden during its own pass; off-screen/back-facing passes skipped.
-- [ ] Total RT VRAM summed (`w × h × bytesPerPixel`) and inside budget; verified on WebGPU and
-      `forceWebGL: true`.
+- [ ] Total RT VRAM summed (`w × h × bytesPerPixel`) and inside budget (and verify `forceWebGL: true`
+      only when WebGL2 fallback is explicitly targeted).

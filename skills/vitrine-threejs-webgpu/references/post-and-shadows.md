@@ -289,9 +289,9 @@ export function createAssetLoader(renderer: THREE.WebGPURenderer) {
    for albedo/emissive, `NoColorSpace` for normal/ARM), **set `tex.needsUpdate = true`** (without
    it `version === 0` skips GPU upload), and register `bitmap.close()` in your disposable bag
    (`texture.dispose()` does not release `ImageBitmap` backing memory).
-3. **Cap synchronous CPU procedural textures at `≤ 256²`**: generating `1024²` JS noise maps on
-   the main thread evaluates 16× more pixels and freezes startup for seconds; pre-bake larger
-   detail maps offline as WebP/KTX2.
+3. **Cap synchronous main-thread JS startup noise textures at `≤ 256²`**: generating `1024²` JS
+   noise maps synchronously on the main thread evaluates 16× more pixels and freezes startup for
+   seconds; pre-bake larger detail maps offline as WebP/KTX2 or generate them asynchronously/on GPU.
 4. **Sequential async WGSL precompilation per render target**: yield a frame between heavy
    assembly stages so the loader UI stays responsive, then run `await renderer.compileAsync(scene,
    camera)` mapped truthfully across the final 20–30% of the progress bar. **Never** run
@@ -308,8 +308,8 @@ export function createAssetLoader(renderer: THREE.WebGPURenderer) {
    the preconnected socket) to avoid reverse-proxy double-hop cache misses. In multi-scene
    galleries, prefetch the target route chunk, WASM decoder, and primary `.glb` at low priority
    after ~120–150 ms card hover/focus while keeping the gallery entry bundle free of Three.js code.
-6. **Post-load hygiene**: enforce the asset budget (default `<= 3.0 MB` compressed per scene; see
-   `vitrine-blender`). Walk `gltf.scene` to verify `castShadow`/`receiveShadow`, confirm
+6. **Post-load hygiene**: keep total scene assets appropriate to scene scale (see `vitrine-blender`
+   tiered budgets). Walk `gltf.scene` to verify `castShadow`/`receiveShadow`, confirm
    albedo/emissive textures have `SRGBColorSpace` and data maps have `NoColorSpace`, and register
    every geometry, material, texture, and `ImageBitmap.close()` with your disposable bag.
 

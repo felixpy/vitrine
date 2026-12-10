@@ -16,8 +16,7 @@ Contents
 8. Z-fighting, depth bias, and decal meshes
 9. Cost table
 
-All code imports from `three/tsl` and `three/webgpu` (r180+). Verify symbols against your installed
-build before use.
+All code imports from `three/tsl` and `three/webgpu` (verified against `three@0.187.0`).
 
 ## 1. Why `bumpMap()` fails on procedural height
 

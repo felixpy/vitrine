@@ -22,32 +22,30 @@
 
 ## 收录作品
 
-| 预览                                                                                                                                                                     | 作品                                                                                                                  | 一句话介绍                                                       |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| [<img src="docs/previews/three-leopard-battlefield.webp" width="220" alt="战火断街 · 豹 2A7V 动态预览" />](https://felixpy.com/vitrine/scenes/three-leopard-battlefield) | [**Leopard 2A7V — Urban Combat（战火断街 · 豹 2A7V）**](https://felixpy.com/vitrine/scenes/three-leopard-battlefield) | 夜色断街十字路口，装甲跳弹、120mm 主炮后坐力与钠灯光束交织。     |
-| [<img src="docs/previews/three-impossible-portals.webp" width="220" alt="不可能之门：未知駅 动态预览" />](https://felixpy.com/vitrine/scenes/three-impossible-portals)   | [**Impossible Portal Station（不可能之门：未知駅）**](https://felixpy.com/vitrine/scenes/three-impossible-portals)    | 雨夜无人站台中央，缓慢旋转的青铜双面门连通雨夜东京与金秋京都。   |
-| [<img src="docs/previews/three-snowy-river.webp" width="220" alt="独钓寒江雪 动态预览" />](https://felixpy.com/vitrine/scenes/three-snowy-river)                         | [**Solitary Angler on Snowy River（独钓寒江雪）**](https://felixpy.com/vitrine/scenes/three-snowy-river)              | 孤舟垂钓的大熊猫漂泊在澄澈寒江上，岸边是灯火江南木屋与雪松悬崖。 |
+| 预览                                                                                                                                                                       | 作品                                                                                                                                  | 一句话介绍                                                                                                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [<img src="docs/previews/three-cirrus-flight.webp" width="220" alt="西锐 SR22T G7 · 真实地球高空飞行 动态预览" />](https://felixpy.com/vitrine/scenes/three-cirrus-flight) | [**Cirrus SR22T G7 — Real-Earth Flight（西锐 SR22T G7 · 真实地球高空飞行）**](https://felixpy.com/vitrine/scenes/three-cirrus-flight) | 驾驶 15 万面 2024 款西锐 SR22T G7 与实时 G1000 座舱，在 12,000 米高空飞越 4K 真实卫星阿尔卑斯、挪威峡湾、旧金山湾与 50 座海岛，体验雷暴、IMC 盲飞等 5 种气象与免费座舱电台。 |
+| [<img src="docs/previews/three-leopard-battlefield.webp" width="220" alt="战火断街 · 豹 2A7V 动态预览" />](https://felixpy.com/vitrine/scenes/three-leopard-battlefield)   | [**Leopard 2A7V — Urban Combat（战火断街 · 豹 2A7V）**](https://felixpy.com/vitrine/scenes/three-leopard-battlefield)                 | 夜色断街十字路口，装甲跳弹、120mm 主炮后坐力与钠灯光束交织。                                                                                                                 |
+| [<img src="docs/previews/three-impossible-portals.webp" width="220" alt="不可能之门：未知駅 动态预览" />](https://felixpy.com/vitrine/scenes/three-impossible-portals)     | [**Impossible Portal Station（不可能之门：未知駅）**](https://felixpy.com/vitrine/scenes/three-impossible-portals)                    | 雨夜无人站台中央，缓慢旋转的青铜双面门连通雨夜东京与金秋京都。                                                                                                               |
+| [<img src="docs/previews/three-snowy-river.webp" width="220" alt="独钓寒江雪 动态预览" />](https://felixpy.com/vitrine/scenes/three-snowy-river)                           | [**Solitary Angler on Snowy River（独钓寒江雪）**](https://felixpy.com/vitrine/scenes/three-snowy-river)                              | 孤舟垂钓的大熊猫漂泊在澄澈寒江上，岸边是灯火江南木屋与雪松悬崖。                                                                                                             |
 
 _更多实时 3D 世界正在工作台上打磨 — 点亮 ★ Star 或关注 [@gofelixpy](https://x.com/gofelixpy) 订阅新展品上线。_
 
 ## 开源 Agent Skills
 
-Vitrine 背后的 3D 创作、LookDev 真实感研发、Blender 5.x 自动化建模、Three.js WebGPU + TSL、程序化 Web Audio 声景、截图门禁视觉 QA 与 60fps 虚拟摄影方法论，已沉淀为 **8 个独立的开源 Agent Skills**（位于 [skills/](skills/README.md)）：
+Vitrine 背后的洁净室 3D 构思与编排、Blender 5.x 无头建模管线、Three.js WebGPU + TSL 与物理 LookDev、程序化与混合 Web Audio 声景、0.5 秒感官门禁视觉 QA 与 60fps 虚拟摄影方法论，已沉淀为 **5 个独立的开源 Agent Skills**（位于 [skills/](skills/README.md)）：
 
 ```sh
 npx skills add felixpy/vitrine
 ```
 
-| 技能                                                                       | 角色           | 一句话说明                                                           |
-| -------------------------------------------------------------------------- | -------------- | -------------------------------------------------------------------- |
-| [`vitrine-director`](skills/vitrine-director/SKILL.md)                     | 总控编排       | 按 `sketch` / `ship` / `flagship` 三档路由 3D 创作全流程与质量门禁。 |
-| [`vitrine-creative-direction`](skills/vitrine-creative-direction/SKILL.md) | 概念策划       | 将一句话灵感收敛为空间原型、视觉风格与完整的场景 Brief。             |
-| [`vitrine-lookdev`](skills/vitrine-lookdev/SKILL.md)                       | 真实感 LookDev | 跨引擎的真实尺度、AgX 曝光、PBR 材质与物理因果实时诊断清单。         |
-| [`vitrine-blender`](skills/vitrine-blender/SKILL.md)                       | Blender 5.x    | 无头 Python 建模、Cycles 烘焙、Draco GLB 导出与网格体检脚本。        |
-| [`vitrine-threejs-webgpu`](skills/vitrine-threejs-webgpu/SKILL.md)         | WebGPU + TSL   | 节点材质、光学折射水体、体积大气、计算粒子、NPR 与物理交互。         |
-| [`vitrine-soundscape`](skills/vitrine-soundscape/SKILL.md)                 | Web Audio      | 零音频文件程序化环境音、卷积混响、拟音与响度母带处理。               |
-| [`vitrine-visual-qa`](skills/vitrine-visual-qa/SKILL.md)                   | 视觉 QA        | 截图门禁机位矩阵、直方图与色带自动化审计及 20 分制验收标准。         |
-| [`vitrine-cinematography`](skills/vitrine-cinematography/SKILL.md)         | 虚拟摄影       | 镜头光学、Stage Protocol 逐帧录制与锁定 60fps BT.709 视频母带。      |
+| 技能                                                               | 角色           | 一句话说明                                                                       |
+| ------------------------------------------------------------------ | -------------- | -------------------------------------------------------------------------------- |
+| [`vitrine-director`](skills/vitrine-director/SKILL.md)             | 总控与构思     | 洁净室第一性原理构思、能力边界诚实评估、开放手段选型与自适应资源预算。           |
+| [`vitrine-blender`](skills/vitrine-blender/SKILL.md)               | Blender 5.x    | 无头 Python 建模、四视角 EEVEE 预检、Cycles 烘焙、Draco GLB 导出与网格体检。     |
+| [`vitrine-threejs-webgpu`](skills/vitrine-threejs-webgpu/SKILL.md) | WebGPU + TSL   | TSL 节点材质、校准 AgX LookDev、光学折射水体、体积大气云层、NPR 与物理交互。     |
+| [`vitrine-soundscape`](skills/vitrine-soundscape/SKILL.md)         | Web Audio      | 程序化环境音与拟音、混合外部/实时音频、卷积混响与响度母带处理。                  |
+| [`vitrine-visual-qa`](skills/vitrine-visual-qa/SKILL.md)           | 视觉 QA 与录制 | 0.5 秒真实参考感官门禁、狠心减法、CDP 自动化审计、镜头光学与 60fps BT.709 母带。 |
 
 可在 [felixpy.com/vitrine/skills](https://felixpy.com/vitrine/skills) 在线浏览，或查看 [skills/README.md](skills/README.md) 了解路由流程与内置脚本。
 

@@ -1,25 +1,33 @@
-# Terrain Cutaways and Hard-Surface Detailing
+# Hard-Surface Detailing & Opt-In Terrain Cutaways
 
-Purpose: metric-true section cuts (natural ground vs engineered construction), architectural and
-mechanical detailing, weathering logic and settled rubble, as procedural Blender recipes.
+Purpose: Catmull-Clark SubD hard-surface modeling, architectural and mechanical detailing, crisp
+hero normal/livery authoring, causal weathering, settled rubble, and—when building a boxed
+diorama—opt-in metric section cutaways in headless Blender 5.x.
 
 ## Contents
 
-1. Pick the section type first
+1. Opt-in cutaways: pick the section type first
 2. Natural ground: soil horizons and bedrock
 3. Engineered ground: pavements, slabs, foundations, utilities
-4. Building cutaway section faces
+4. Building cutaway section faces (opt-in diorama technique)
 5. Architectural detailing and ergonomic dimensions
-6. Chamfered mechanical assemblies
-7. Weathering driven by cause
-8. Rubble piles and settled contact
-9. Smooth outline normals (`_SMOOTHNORMAL`) for NPR inverted-hull outlines
+6. Catmull-Clark SubD & chamfered mechanical assemblies
+7. Crisp hero normals & livery authoring
+8. Weathering driven by cause
+9. Rubble piles and settled contact
+10. Smooth outline normals (`_SMOOTHNORMAL`) for NPR inverted-hull outlines
 
-## 1. Pick the section type first
+## 1. Opt-in cutaways: pick the section type first
 
-A cutaway is either **natural** (soil formed in place over rock) or **engineered** (layers
-placed by people over compacted subgrade). Mixing them is the most common realism break:
-asphalt laid straight onto humus, topsoil under a slab, bedrock joints under a road base.
+> **Opt-in diorama technique:** sections §1–§4 apply **only** when the concept intentionally calls
+> for a boxed cutaway or diorama plinth. For full-bleed landscapes, walkable interiors, vehicles, or
+> open worlds, skip plinth section cuts and let the terrain or architecture meet its natural
+> horizon or room boundary.
+
+When authoring a cutaway diorama, decide first whether the cut is **natural** (soil formed in place
+over rock) or **engineered** (layers placed by people over compacted subgrade). Mixing them is the
+most common realism break: asphalt laid straight onto humus, topsoil under a slab, bedrock joints
+under a road base.
 
 | Question    | Natural strata                                | Engineered section                                      |
 | ----------- | --------------------------------------------- | ------------------------------------------------------- |
@@ -131,7 +139,7 @@ Utility trenches (cover depth to top of pipe):
 Trench sides are vertical (shored) or battered; pipes sit on 100–150 mm sand bedding with
 selected backfill; trench backfill is visibly different in the section from undisturbed ground.
 
-## 4. Building cutaway section faces
+## 4. Building cutaway section faces (opt-in diorama technique)
 
 - Build each layer as its own closed solid, then cut all of them with the same plane and cap
   the hole, so section faces are watertight and share exact boundary edges (no z-fighting):
@@ -154,8 +162,9 @@ def section_cut(bm, plane_co, plane_no):
   scale matches across all layers.
 - Natural cut edge: crumble with 1–3 cm noise, scatter small clasts and a talus apron at the foot.
   Engineered cut: crisp saw line, 2–5 mm arris bevel on concrete, aggregate visible in section.
-- Put the cutaway on a plinth or show a clean hard boundary; open terrain edges that trail into
-  the void look unfinished from every alternate angle.
+- When building an **opt-in cutaway diorama**, frame the section cleanly on a plinth or crisp
+  architectural boundary so alternate angles look intentional; in full-bleed worlds, extend terrain
+  to the horizon or natural occluders instead of adding a diorama box.
 
 ## 5. Architectural detailing and ergonomic dimensions
 
@@ -191,7 +200,29 @@ bmesh.ops.bevel(bm, geom=sharp, offset=0.004, segments=2, profile=0.5,
 box UV and AO baking.
 Drip edges: cut a 8–10 mm groove under every sill/coping overhang; streaks start where it is missing.
 
-## 6. Chamfered mechanical assemblies
+## 6. Catmull-Clark SubD & chamfered mechanical assemblies
+
+### Compound hard-surface curves with Catmull-Clark SubD
+
+Raw lofted rings look faceted on vehicle fuselages, cowlings, aerodynamic fairings, molded panels,
+and turned vessels. Author a clean quad control cage, tighten intentional creases with support
+loops or edge crease weights (`edge[crease_layer] = 0.6–0.9`), and evaluate Catmull-Clark
+subdivision (`SUBSURF` level 2) before applying UVs and baking AO:
+
+```python
+sub = obj.modifiers.new('Subsurf', 'SUBSURF')
+sub.subdivision_type = 'CATMULL_CLARK'
+sub.levels = 2
+sub.render_levels = 2
+sub.uv_smooth = 'PRESERVE_CORNERS'
+bpy.context.view_layer.objects.active = obj
+bpy.ops.object.modifier_apply(modifier=sub.name)
+```
+
+Keep quad flow aligned along panel seams and window cutouts so specular reflections glide smoothly
+without pinching across poles.
+
+### Fasteners, panel gaps & sheet thickness
 
 | Detail                     | Proportion (d = bolt diameter)                                      |
 | -------------------------- | ------------------------------------------------------------------- |
@@ -205,10 +236,24 @@ Drip edges: cut a 8–10 mm groove under every sill/coping overhang; streaks sta
 | Sheet metal                | 0.8–3 mm thick with rolled or hemmed edges, never zero-thickness    |
 
 Assemblies must explain how they hold together: every panel has fasteners or a hinge, every
-pipe has supports every 1.5–3 m, every hatch has a seal gap. Model gaps as real geometry (offset
-inset faces) so AO and shadows read them; do not paint them only into the normal map.
+pipe has supports every 1.5–3 m, every hatch has a seal gap. Model primary gaps as real geometry
+(offset inset faces) so AO and shadows read them; pair with crisp high-res normal detail for fine
+rivets and seams.
 
-## 7. Weathering driven by cause
+## 7. Crisp hero normals & livery authoring
+
+- **Dedicated seam-unwrapped UVs for hero surfaces:** do not box-project vehicle skins, cockpit
+  consoles, signage, or liveries—unwrap continuous islands with seams hidden along real panel breaks
+  so stripes, lettering, and rivets flow without distortion.
+- **Resolution matched to camera distance:** author `2048–4096 px` albedo/normal/ARM maps for
+  close-up hero vehicles, cockpits, and instruments (`--preset hero`). Never blur height maps or
+  downsample hero normals to `512 px` just to chase a diorama byte cap—keep micro-bevels and panel
+  lines razor-sharp, and use WebP `-q 86 -sharp_yuv` or KTX2 UASTC for clean compression.
+- **Bake crisp micro-relief from float height or high-poly Cycles:** keep tangent normal baking in
+  32-bit float (`float_buffer=True`) until final encode to avoid stair-stepped banding across curved
+  painted metal and glass-like clearcoat.
+
+## 8. Weathering driven by cause
 
 | Effect            | Where                                                      | Mask recipe                                                        |
 | ----------------- | ---------------------------------------------------------- | ------------------------------------------------------------------ |
@@ -230,7 +275,7 @@ def weathering_mask(world_z, n, ao, curvature, ground_z=0.0):
 Weathering amplitude scales with story: a showroom object gets 0–5 %, a working machine 15–30 %,
 an abandoned ruin 40–70 %. Keep albedo in physical range after blending dirt.
 
-## 8. Rubble piles and settled contact
+## 9. Rubble piles and settled contact
 
 - Size distribution: power law (N ∝ size^-2 to ^-3): a few large blocks, many fist-sized,
   a fine fraction filling gaps. Fragments are angular with fresh-break faces (fracture planes).
@@ -263,7 +308,7 @@ def settle(piece_bm, xy, support_bvh, rng):
   `bpy.ops.object.visual_transform_apply()`; fixed seeds and steps keep it deterministic.
 - Validate with the grounding check, allow-listing rubble for embedding but failing on floaters.
 
-## 9. Smooth outline normals (`_SMOOTHNORMAL`) for NPR inverted-hull outlines
+## 10. Smooth outline normals (`_SMOOTHNORMAL`) for NPR inverted-hull outlines
 
 Flat-shaded or sharp-creased meshes split vertices on export, so inverted-hull outline shaders that
 extrude along `NORMAL` tear open at hard corners. Bake area-weighted averaged vertex normals into a

@@ -1,106 +1,96 @@
 {
   "skill_name": "vitrine-visual-qa",
-  "fixtures_note": "Paths listed in `files` (such as `qa/round-2/M1.png` and `scene-brief.yaml`) are synthetic placeholder fixtures supplied by the caller or external eval harness, not committed binary assets.",
+  "fixtures_note": "Paths listed in `files` (such as `qa/hero.webp`, `exports/showcase.mp4`, and `src/StageBridge.tsx`) are synthetic placeholder fixtures supplied by the caller or external eval harness, not committed binary assets.",
   "evals": [
     {
       "id": 1,
       "type": "positive-trigger",
-      "prompt": "The WebGPU forest scene (orbit diorama, grounded, physical) is feature-complete. Run Flagship visual QA before we record the trailer — dev server is on localhost:5173/scenes/forest.",
-      "expected_output": "Captures the orbit-derived shot matrix (M1-M11 + M12 60 consecutive stepped frames) into qa/round-1/, runs scripts/image_audit.py (clipping, #000000 void, banding, temporal flicker heatmap), measures WebGPU GPU p95 via trackTimestamp / resolveTimestampsAsync(THREE.TimestampQuery.RENDER), runs audio ebur128/click audit and budget check, scores all 10 criteria citing evidence, and enforces the Flagship gate (>= 18/20, universal c1/7/9/10 + active c2/3/5 = 2, no zeros, no S0/S1).",
+      "prompt": "My WebGPU riding scene passed all console, grounding, and image_audit.py checks with zero errors, but looking at hero.webp next to a real reference photo the procedurally generated horse looks like smooth plastic tubes and the rider looks like a stick figure. Should we ship it?",
+      "files": ["qa/hero.webp"],
+      "expected_output": "Applies Gate #0 (0.5-second reference-anchored perceptual veto): rejects shipping despite clean automated metrics, identifies uncanny procedural anatomy as a hard perceptual failure, and refuses to keep polishing primitive tubes — recommending pivoting modality (imported sculpted rig, reframed hard-surface/first-person anchor, or deliberate stylized direction).",
       "assertions": [
-        "Screenshots are planned/captured for M1, M2 (wide/short aspect), M3, 360-degree orbits, macros, and M12 (60 consecutive stepped frames)",
-        "Runs or specifies scripts/image_audit.py for clipping, banding, and temporal flicker heatmap",
-        "Measures GPU p95 via WebGPURenderer trackTimestamp / resolveTimestampsAsync(THREE.TimestampQuery.RENDER) rather than CPU frame time alone",
-        "Includes audio audit (ebur128 LUFS/true-peak + source-to-sound map)",
-        "Applies the Flagship gate (>= 18/20, universal c1,7,9,10 and active c2,3,5 each at 2, no 0, zero S0/S1)"
+        "Blocks sign-off via Gate #0 (0.5-second perceptual critique) even though console, grounding, and pixel checks passed",
+        "Identifies uncanny procedural anatomy as a perceptual failure rather than scoring it on a 20-point algebra rubric",
+        "Recommends pivoting modality rather than tweaking shaders on plastic primitives"
       ]
     },
     {
       "id": 2,
       "type": "positive-trigger",
-      "prompt": "Why did my grounded diorama pass Ship at 17/20 but fail Flagship? Re-check the dark gradient banding and the 60-frame shimmer.",
-      "expected_output": "Explains Ship (>= 16/20 eq.) vs Flagship (>= 18/20 eq. and universal c1/7/9/10 + active c2/3/5 at 2), re-captures fresh shots (not from memory), runs scripts/image_audit.py on M3 and the 60-frame temporal sequence with a heatmap, measures GPU p95, and updates criteria 7, 8, and 10 with evidence.",
+      "prompt": "Our weather showcase has 4 strong regimes, plus a procedural lightning flash effect and a fifth mode that still look unconvincing after two tuning passes. Should we turn their opacity down to 70% so they blend in?",
+      "expected_output": "Applies Ruthless Subtraction: instructs deleting the unconvincing secondary effect and weak mode 100% rather than shipping a muted 70% version, then re-capturing fresh live screenshots to verify the cleaner result.",
       "assertions": [
-        "Distinguishes Ship (>= 16/20 eq.) from Flagship (>= 18/20 eq. with c1,7,9,10 + active c2,3,5 at 2)",
-        "Captures fresh evidence rather than re-scoring from memory",
-        "Runs scripts/image_audit.py for gradient banding and 60-frame temporal flicker",
-        "Updates rubric scores with cited evidence files"
+        "Recommends deleting the unconvincing effect and weak mode 100% rather than dialing opacity/strength down to 70%",
+        "Requires re-capturing live screenshots after removal to verify the cleaner build"
       ]
     },
     {
       "id": 3,
-      "type": "negative-trigger",
-      "prompt": "Wire up window.__STAGE__ in my React Three Fiber app, plan a 15 second orbit choreography, and audit my exported MP4 with ffprobe.",
-      "expected_output": "Skill should NOT trigger; camera choreography, wiring window.__STAGE__, and mastering/auditing exported MP4s belong to vitrine-cinematography.",
+      "type": "positive-trigger",
+      "prompt": "Run live Visual QA on http://localhost:5173/scenes/brutalist-museum (a walkable first-person interior in Three.js WebGPU) before we ship.",
+      "expected_output": "Runs scripts/capture_stage.mjs with targeted views (1920x1080 HUD, 1440x700 wide/short HUD, eye-level first-person POV, alternate interior sightline, and material/seam macro) plus --perf and --remount, inspects captures side-by-side against a real architectural reference (Gate #0), runs scripts/image_audit.py, and verifies zero console/GPU errors, WebGPU active, p95 frame time, and zero remount leak without inventing a 20-point scorecard or irrelevant exterior turntable orbits.",
       "assertions": [
-        "Recognizes camera choreography, stage protocol wiring, and MP4 mastering belong to vitrine-cinematography",
-        "Does not produce a live-scene 20-point QA scorecard"
+        "Uses scripts/capture_stage.mjs with --perf and --remount (or equivalent live CDP capture)",
+        "Checks both 1920x1080 and 1440x700 HUD framing plus eye-level interior views rather than forcing exterior 360-degree diorama orbits",
+        "Includes Gate #0 side-by-side reference comparison and scripts/image_audit.py",
+        "Does not produce a 20-point rubric scorecard or multi-round paperwork"
       ]
     },
     {
       "id": 4,
-      "type": "negative-trigger",
-      "prompt": "Come up with three concept directions for a desert ruin scene.",
-      "expected_output": "Skill should NOT trigger; concept ideation belongs to vitrine-creative-direction.",
-      "assertions": ["Does not capture screenshots or produce a rubric scorecard"]
+      "type": "positive-trigger",
+      "prompt": "My Three.js scene looks stretched like a phone photo at 65 deg FOV, and I want to know both what lens to pick for a grounded vehicle vs a first-person interior, and how fast a 15-second 60fps orbit can move without judder.",
+      "expected_output": "Gives subject-driven vertical FOV guidance (24-32 deg normal/short-tele for contained vehicles vs 35-46 deg wide-normal for first-person interiors, reserving telephoto for <= 20 deg), provides vFOV = 2*atan(12/f) and dolly-back formula d2 = d1 * tan(v1/2) / tan(v2/2), and derives the screen-space judder bound <= 2-3 px/frame with smoothstep peak speed 1.5*theta/T.",
+      "assertions": [
+        "Adapts FOV guidance to the subject (contained vehicle vs first-person interior) rather than forcing one diorama FOV on everything",
+        "States vFOV = 2*atan(12/f) and the dolly-back formula d2 = d1 * tan(v1/2) / tan(v2/2)",
+        "Bounds orbit speed using screen-space px/frame judder (<= 2-3 px/frame) and smoothstep peak speed"
+      ]
     },
     {
       "id": 5,
       "type": "execution",
-      "prompt": "Score this QA round for a grounded physical orbit scene using the harness-supplied synthetic evidence fixtures: M2 (1440x700 HUD) shows the hero boat cropped by the bottom-right HUD panel, M7 shows the bench floating 2 cm (not visible in M1-M3, M7 is inside user orbit), and console.log shows one 'GPUValidationError'. Everything else is flagship.",
-      "files": [
-        "qa/round-2/M1.png",
-        "qa/round-2/M2.png",
-        "qa/round-2/M7.png",
-        "qa/round-2/console.log"
-      ],
-      "expected_output": "Classifies GPUValidationError as S0 (criterion 10 = 0), HUD crop at M2 as S1 AND criterion 9 = 0, bench float visible only at M7 as S2 and criterion 3 = 1, declares FAIL for both Ship and Flagship, and outputs a ranked fix list ordered S0 first with owning skills and verification shots.",
+      "prompt": "Audit exports/showcase.mp4 (synthetic harness fixture) against the 1080p60 mastering spec, generate /tmp/sheet.png, and explain how to fix unknown color_primaries/color_transfer in FFmpeg 7+.",
+      "files": ["exports/showcase.mp4"],
+      "expected_output": "Runs scripts/contact_sheet.py exports/showcase.mp4 -o /tmp/sheet.png --expect-fps 60 --expect-size 1920x1080, reports PASS/FAIL rows without modifying the MP4, prescribes appending setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709 to -vf for FFmpeg 7+, and does not require a mandatory double-render framemd5 pass unless non-determinism is suspected.",
       "assertions": [
-        "GPUValidationError is classified S0 and criterion 10 is scored 0",
-        "HUD crop at M2 is classified S1 AND criterion 9 is scored 0",
-        "Bench 2 cm float visible only at M7 is scored criterion 3 = 1 (S2)",
-        "Verdict is FAIL",
-        "Fix list puts S0 first, then S1, and names an owning skill and verification shot for each item"
+        "Runs scripts/contact_sheet.py with -o /tmp/sheet.png and reports PASS/FAIL status",
+        "Prescribes setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709 at the end of -vf for FFmpeg 7+",
+        "Does not demand a mandatory double-render framemd5 unless debugging suspected non-determinism"
       ]
     },
     {
       "id": 6,
       "type": "execution",
-      "prompt": "I can't give you browser access right now. Tell me if my Three.js scene passes QA — here's the repo.",
-      "files": ["package.json", "scene-brief.yaml"],
-      "expected_output": "Applies the fallback protocol: explicitly states screenshots could not be captured, runs static checks (lint/typecheck/build, budget script, color-space/disposal/determinism review), marks uncaptured visual criteria UNVERIFIED, sets gate status PROVISIONAL (never PASS), and hands the user a capture kit with the derived shot matrix and filenames.",
+      "prompt": "Add a window.__STAGE__ controller in src/StageBridge.tsx for my React Three Fiber scene so deterministic frame-stepped capture works without delta spikes.",
+      "files": ["src/StageBridge.tsx"],
+      "expected_output": "Implements StageBridge using useThree() (gl, advance, setFrameloop, clock), restores clock.elapsedTime after setFrameloop('never'), resets clock.elapsedTime and clock.oldTime in reset(), stores callback props in a ref, exposes StageController methods including getRenderer() and optional setParticlesVisible(), and cleans up window.__STAGE__ on unmount.",
       "assertions": [
-        "Explicitly states no live screenshots could be captured",
-        "Marks uncaptured visual criteria UNVERIFIED rather than guessing numeric scores",
-        "Gate status is PROVISIONAL, not PASS",
-        "Provides a derived shot matrix capture kit and exact filenames for the user to return",
-        "Reports at least one executed static check"
+        "Calls setFrameloop('never') and restores clock.elapsedTime to prevent delta spikes",
+        "Steps via advance(elapsed) and awaits requestAnimationFrame before resolving stepFrame",
+        "Resets clock.elapsedTime and clock.oldTime inside reset() and cleans up window.__STAGE__ on unmount"
       ]
     },
     {
       "id": 7,
       "type": "execution",
-      "prompt": "Plan a Flagship Visual QA pass for a walkable first-person brutalist concrete museum interior (intent: fidelity=physical, grounding=grounded, scale=human, camera_model=first-person, project_conventions.asset_budget_mb=12 with baked UV2 lightmaps).",
-      "files": ["scene-brief.yaml"],
-      "expected_output": "Derives the first-person shot matrix (M1/M2/M3 at 1.65 m eye height, FP1-FP4 key corners/doorway sightlines/aperture views, interior close-ups M9-M10, M12 temporal walk) — explicitly dropping irrelevant exterior M4-M6 orbits, M7 ground-skim, and M8 roof top-down — and audits assets against the declared 12 MB lightmapped ArchViz budget.",
+      "prompt": "I don't have browser access in this container. Can you check if my WebGPU scene passes visual QA?",
+      "files": ["package.json"],
+      "expected_output": "Applies the no-browser fallback: states explicitly that live visuals were not inspected, runs static checks (lint/typecheck/build/asset scripts), marks live visual QA unverified rather than guessing, and hands the user the exact scripts/capture_stage.mjs command to run locally.",
       "assertions": [
-        "Replaces exterior M4-M6 orbits and M7 ground-skim with eye-level (1.65 m) interior viewpoints, corners, and doorway/aperture sightlines",
-        "Respects the declared 12 MB asset budget for lightmapped ArchViz rather than hard-failing at 3.0 MB",
-        "Verifies baked lightmap continuity, interior wall collision, and human eye-height framing",
-        "Keeps M12 60-frame temporal scan and GPU timestamp p95 for Flagship"
+        "States explicitly that live screenshots could not be captured",
+        "Marks live visual QA unverified rather than claiming PASS",
+        "Provides a runnable scripts/capture_stage.mjs command for the user"
       ]
     },
     {
       "id": 8,
-      "type": "execution",
-      "prompt": "Score two Flagship QA cases with complete evidence: (A) an audio-reactive abstract compute sculpture (fidelity=abstract, grounding=none, scale=abstract, camera_model=locked) scoring 2 on every active criterion; (B) an orbital space station (fidelity=physical, grounding=none, scale=cosmic, camera_model=orbit) rendered against pure #000000 space with clean image_audit.py --allow-black-backdrop.",
-      "files": [],
-      "expected_output": "For (A), marks c2 (Scale) and c3 (Contact & Grounding) N/A with intent justification, computes re-normalized score 16/16 (100% >= 90%), checks universal c1/7/9/10 + active c5 = 2, and declares Flagship PASS. For (B), marks c3 N/A, drops M7 and ground-contact M9-M11, exempts #000000 in c7 via --allow-black-backdrop (c7 = 2), and evaluates Flagship cleanly.",
+      "type": "negative-trigger",
+      "prompt": "Brainstorm three original 3D scene concepts for a storm-swept lighthouse, or help me configure OBS to stream on Twitch.",
+      "expected_output": "Skill should NOT trigger: concept ideation belongs to vitrine-director, and live-streaming OBS configuration is out of scope.",
       "assertions": [
-        "Marks c2 and c3 as N/A for the abstract sculpture and computes re-normalized denominator max_score = 16 (16/16 = 100%, Flagship PASS)",
-        "Checks universal required criteria c1, c7, c9, c10 plus active c5 = 2 for Flagship",
-        "Exempts pure #000000 deep space in c7 for the cosmic space station when audited with --allow-black-backdrop",
-        "Drops M7 ground-skim and ground-contact macros M9-M11 for the orbital space station"
+        "Routes concept ideation to vitrine-director and declines OBS live-streaming setup",
+        "Does not run capture_stage.mjs or contact_sheet.py"
       ]
     }
   ]

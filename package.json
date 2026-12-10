@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "packageManager": "pnpm@12.21.0",
   "license": "MIT",
   "author": "Felix Yang <https://github.com/felixpy>",
   "homepage": "https://felixpy.com/vitrine",
@@ -29,6 +30,7 @@
     "format:staged": "lint-staged --max-arg-length 4000",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
+    "verify": "node scripts/verify-repo.mjs",
     "check:commit": "commitlint",
     "new:scene": "node scripts/create-scene.mjs",
     "record:showcase": "node scripts/record-showcase.mjs"

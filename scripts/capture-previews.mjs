@@ -59,6 +59,22 @@ const SCENE_SCRIPTS = [
       { atMs: 5150, js: `window.__STAGE__?.call('triggerArtilleryStrike')` },
     ],
   },
+  {
+    id: 'three-cirrus-flight',
+    durationMs: 8400,
+    posterDelayMs: 1200,
+    readyCheckJs: `(() => { const m = window.__STAGE__?.call?.('getMetrics'); return Boolean(m && m.tileStats && m.tileStats.baseTilesLoaded > 0 && m.tileStats.detailTilesPending === 0); })()`,
+    timeline: [
+      { atMs: 0, js: `window.__STAGE__?.call('setShot', 1)` },
+      { atMs: 2200, js: `window.__STAGE__?.call('setShot', 2)` },
+      { atMs: 4200, js: `window.__STAGE__?.call('setShot', 4)` },
+      {
+        atMs: 5600,
+        js: `window.__STAGE__?.call('setShot', 1); window.__STAGE__?.call('setWeather', 'thunderstorm')`,
+      },
+      { atMs: 7300, js: `window.__STAGE__?.call('setWeather', 'golden-cumulus')` },
+    ],
+  },
 ];
 
 function sleep(ms) {
@@ -156,14 +172,15 @@ async function captureScene(cdp, spec) {
   console.log(`\n[capture] Navigating to ${url}`);
   await cdp.send('Page.navigate', { url });
 
-  // Wait for window.__STAGE__ and a live canvas
-  for (let i = 0; i < 80; i++) {
+  // Wait for window.__STAGE__, a live canvas, and optional scene-specific asset/tile readiness
+  for (let i = 0; i < 160; i++) {
     const ready = await cdp.eval(`
       Boolean(
         window.__STAGE__ &&
         window.__STAGE__.sceneId === ${JSON.stringify(spec.id)} &&
         window.__STAGE__.getCanvas() &&
-        window.__STAGE__.getCanvas().width > 0
+        window.__STAGE__.getCanvas().width > 0 &&
+        (${spec.readyCheckJs ?? 'true'})
       )
     `);
     if (ready) break;

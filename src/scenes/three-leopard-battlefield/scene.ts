@@ -2736,9 +2736,7 @@ export async function createLeopardBattlefieldScene(
   emberSprites.renderOrder = 16;
   scene.add(emberSprites);
 
-  await renderer.computeAsync(computeEmbersInit).catch(() => {
-    renderer.compute(computeEmbersInit);
-  });
+  renderer.compute(computeEmbersInit);
 
   // =========================================================================
   // 9. TSL HDR RENDER PIPELINE WITH HIGH-THRESHOLD BLOOM!

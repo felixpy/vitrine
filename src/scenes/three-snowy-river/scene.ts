@@ -3642,9 +3642,7 @@ export async function createSnowyRiverScene(
   snowSprites.renderOrder = 12;
   snowLayerGroup.add(snowSprites);
 
-  await renderer.computeAsync(computeSnowInit).catch(() => {
-    renderer.compute(computeSnowInit);
-  });
+  renderer.compute(computeSnowInit);
 
   // =========================================================================
   // 9. TSL HDR RenderPipeline (High-Threshold Bloom: ONLY practical lanterns & ember core glow!)

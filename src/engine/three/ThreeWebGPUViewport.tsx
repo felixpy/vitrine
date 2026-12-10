@@ -19,6 +19,32 @@ export function computeResponsiveFov(baseFov: number, aspect: number): number {
   return Math.min(THREE.MathUtils.radToDeg(compensated), Math.max(baseFov + 22, 46));
 }
 
+/**
+ * Allocates an offscreen HDR RenderTarget whose long edge is automatically clamped to
+ * `maxLongEdge` (default 1280px) to keep WebGPU post/portal/cloud fillrate bounded.
+ */
+export function createCappedHdrRenderTarget(
+  width: number,
+  height: number,
+  maxLongEdge = 1280,
+  options: THREE.RenderTargetOptions = {},
+): THREE.RenderTarget {
+  const safeW = Math.max(1, Math.round(width));
+  const safeH = Math.max(1, Math.round(height));
+  const longEdge = Math.max(safeW, safeH);
+  const scale = longEdge > maxLongEdge ? maxLongEdge / longEdge : 1;
+  return new THREE.RenderTarget(
+    Math.max(1, Math.round(safeW * scale)),
+    Math.max(1, Math.round(safeH * scale)),
+    {
+      type: THREE.HalfFloatType,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      ...options,
+    },
+  );
+}
+
 export interface ThreeWebGPUContext {
   readonly container: HTMLDivElement;
   readonly canvas: HTMLCanvasElement;
@@ -216,6 +242,16 @@ export function ThreeWebGPUViewport({
         }
         controller = ctrl;
         applyResize(false);
+
+        if (import.meta.env.DEV) {
+          scene.traverse((obj) => {
+            if (obj instanceof THREE.PointLight && obj.castShadow) {
+              console.error(
+                `[ThreeWebGPUViewport] PointLight "${obj.name || 'unnamed'}" has castShadow=true (6 cube-face passes/frame in WebGPU). Disable shadow casting or use a directional/spot light.`,
+              );
+            }
+          });
+        }
 
         if (controller.reset) {
           const resetFn = controller.reset;

@@ -29,4 +29,5 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm verify
       - run: pnpm build

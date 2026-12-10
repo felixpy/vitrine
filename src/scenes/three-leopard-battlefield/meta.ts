@@ -5,7 +5,7 @@ export const meta: SceneMeta = {
   title: 'Leopard 2A7V — Urban Combat',
   category: 'Nocturnal diorama',
   backdropColor: '#1a2330',
-  subtitle: 'A nocturnal intersection alive with ricochets, 120mm recoil, and sodium glow.',
+  subtitle: 'Nocturnal intersection alive with ricochets, 120mm recoil, and sodium glow.',
   previewVideo: '/previews/three-leopard-battlefield.webm',
   previewPoster: '/previews/three-leopard-battlefield.webp',
   engine: 'three',

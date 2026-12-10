@@ -29,6 +29,7 @@
     "format:staged": "lint-staged --max-arg-length 4000",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
+    "verify": "node scripts/verify-repo.mjs",
     "check:commit": "commitlint",
     "new:scene": "node scripts/create-scene.mjs",
     "record:showcase": "node scripts/record-showcase.mjs"

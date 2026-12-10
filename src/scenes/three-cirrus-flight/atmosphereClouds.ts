@@ -461,60 +461,69 @@ function trilinearSample3D(
  * - B: Inverted Worley octave 2 (period 11, medium cauliflower billows)
  * - A: Inverted Worley octave 3 (period 18, crisp turret clusters)
  */
+let cachedNoise3DBytes: Uint8Array | null = null;
+let cachedDetail3DBytes: Uint8Array | null = null;
+
 function createCloudNoise3DTexture(): THREE.Data3DTexture {
   const N = NOISE_3D_SIZE;
-  const lowGrid = 32;
-  const hiGrid = 48;
+  let data = cachedNoise3DBytes;
+  if (!data) {
+    const lowGrid = 32;
+    const hiGrid = 48;
 
-  const w4Grid = samplePeriodicWorley3DGrid(lowGrid, 4, buildWorleyPoints3D(4, 1337));
-  const w6Grid = samplePeriodicWorley3DGrid(lowGrid, 6, buildWorleyPoints3D(6, 4219));
-  const w11Grid = samplePeriodicWorley3DGrid(hiGrid, 11, buildWorleyPoints3D(11, 7919));
-  const w18Grid = samplePeriodicWorley3DGrid(hiGrid, 18, buildWorleyPoints3D(18, 15485));
+    const w4Grid = samplePeriodicWorley3DGrid(lowGrid, 4, buildWorleyPoints3D(4, 1337));
+    const w6Grid = samplePeriodicWorley3DGrid(lowGrid, 6, buildWorleyPoints3D(6, 4219));
+    const w11Grid = samplePeriodicWorley3DGrid(hiGrid, 11, buildWorleyPoints3D(11, 7919));
+    const w18Grid = samplePeriodicWorley3DGrid(hiGrid, 18, buildWorleyPoints3D(18, 15485));
 
-  const rng = mulberry32(99173);
-  const val4 = new Float32Array(4 * 4 * 4);
-  for (let i = 0; i < val4.length; i += 1) val4[i] = rng();
-  const val8 = new Float32Array(8 * 8 * 8);
-  for (let i = 0; i < val8.length; i += 1) val8[i] = rng();
-  const val16 = new Float32Array(16 * 16 * 16);
-  for (let i = 0; i < val16.length; i += 1) val16[i] = rng();
+    const rng = mulberry32(99173);
+    const val4 = new Float32Array(4 * 4 * 4);
+    for (let i = 0; i < val4.length; i += 1) val4[i] = rng();
+    const val8 = new Float32Array(8 * 8 * 8);
+    for (let i = 0; i < val8.length; i += 1) val8[i] = rng();
+    const val16 = new Float32Array(16 * 16 * 16);
+    for (let i = 0; i < val16.length; i += 1) val16[i] = rng();
 
-  const data = new Uint8Array(N * N * N * 4);
-  const invN = 1 / N;
+    data = new Uint8Array(N * N * N * 4);
+    const invN = 1 / N;
 
-  for (let z = 0; z < N; z += 1) {
-    const w = z * invN;
-    const zBase = z * N * N;
-    for (let y = 0; y < N; y += 1) {
-      const v = y * invN;
-      const yzBase = zBase + y * N;
-      for (let x = 0; x < N; x += 1) {
-        const u = x * invN;
-        const voxelIdx = yzBase + x;
+    for (let z = 0; z < N; z += 1) {
+      const w = z * invN;
+      const zBase = z * N * N;
+      for (let y = 0; y < N; y += 1) {
+        const v = y * invN;
+        const yzBase = zBase + y * N;
+        for (let x = 0; x < N; x += 1) {
+          const u = x * invN;
+          const voxelIdx = yzBase + x;
 
-        const pFbm =
-          samplePeriodicValue3D(u, v, w, 4, val4) * 0.54 +
-          samplePeriodicValue3D(u, v, w, 8, val8) * 0.3 +
-          samplePeriodicValue3D(u, v, w, 16, val16) * 0.16;
+          const pFbm =
+            samplePeriodicValue3D(u, v, w, 4, val4) * 0.54 +
+            samplePeriodicValue3D(u, v, w, 8, val8) * 0.3 +
+            samplePeriodicValue3D(u, v, w, 16, val16) * 0.16;
 
-        const w4 = trilinearSample3D(w4Grid, lowGrid, u, v, w);
-        const w6 = trilinearSample3D(w6Grid, lowGrid, u, v, w);
-        const w11 = trilinearSample3D(w11Grid, hiGrid, u, v, w);
-        const w18 = trilinearSample3D(w18Grid, hiGrid, u, v, w);
+          const w4 = trilinearSample3D(w4Grid, lowGrid, u, v, w);
+          const w6 = trilinearSample3D(w6Grid, lowGrid, u, v, w);
+          const w11 = trilinearSample3D(w11Grid, hiGrid, u, v, w);
+          const w18 = trilinearSample3D(w18Grid, hiGrid, u, v, w);
 
-        // Sculptural Nubis / Schneider Perlin-Worley macro cumulus core with pronounced cellular crevices
-        const worleyMacro = w4 * 0.6 + w6 * 0.4;
-        const lowBound = (1.0 - worleyMacro) * 0.72;
-        const perlinWorley = Math.max(0, Math.min(1, (pFbm - lowBound) / (1.0 - lowBound + 1e-4)));
-        const baseShape = Math.max(0, Math.min(1, perlinWorley * 0.62 + worleyMacro * 0.38));
+          const worleyMacro = w4 * 0.6 + w6 * 0.4;
+          const lowBound = (1.0 - worleyMacro) * 0.72;
+          const perlinWorley = Math.max(
+            0,
+            Math.min(1, (pFbm - lowBound) / (1.0 - lowBound + 1e-4)),
+          );
+          const baseShape = Math.max(0, Math.min(1, perlinWorley * 0.62 + worleyMacro * 0.38));
 
-        const outIdx = voxelIdx * 4;
-        data[outIdx] = Math.round(baseShape * 255);
-        data[outIdx + 1] = Math.round(w6 * 255);
-        data[outIdx + 2] = Math.round(w11 * 255);
-        data[outIdx + 3] = Math.round(w18 * 255);
+          const outIdx = voxelIdx * 4;
+          data[outIdx] = Math.round(baseShape * 255);
+          data[outIdx + 1] = Math.round(w6 * 255);
+          data[outIdx + 2] = Math.round(w11 * 255);
+          data[outIdx + 3] = Math.round(w18 * 255);
+        }
       }
     }
+    cachedNoise3DBytes = data;
   }
 
   const tex = new THREE.Data3DTexture(data, N, N, N);
@@ -542,45 +551,49 @@ function createCloudNoise3DTexture(): THREE.Data3DTexture {
  */
 function createCloudDetail3DTexture(): THREE.Data3DTexture {
   const N = DETAIL_3D_SIZE;
-  const lowGrid = 32;
-  const hiGrid = 48;
-  const d5Grid = samplePeriodicWorley3DGrid(lowGrid, 5, buildWorleyPoints3D(5, 21013));
-  const d10Grid = samplePeriodicWorley3DGrid(hiGrid, 10, buildWorleyPoints3D(10, 37199));
-  const d18Grid = samplePeriodicWorley3DGrid(hiGrid, 18, buildWorleyPoints3D(18, 54881));
+  let data = cachedDetail3DBytes;
+  if (!data) {
+    const lowGrid = 32;
+    const hiGrid = 48;
+    const d5Grid = samplePeriodicWorley3DGrid(lowGrid, 5, buildWorleyPoints3D(5, 21013));
+    const d10Grid = samplePeriodicWorley3DGrid(hiGrid, 10, buildWorleyPoints3D(10, 37199));
+    const d18Grid = samplePeriodicWorley3DGrid(hiGrid, 18, buildWorleyPoints3D(18, 54881));
 
-  const rng = mulberry32(61333);
-  const val8 = new Float32Array(8 * 8 * 8);
-  for (let i = 0; i < val8.length; i += 1) val8[i] = rng();
-  const val16 = new Float32Array(16 * 16 * 16);
-  for (let i = 0; i < val16.length; i += 1) val16[i] = rng();
+    const rng = mulberry32(61333);
+    const val8 = new Float32Array(8 * 8 * 8);
+    for (let i = 0; i < val8.length; i += 1) val8[i] = rng();
+    const val16 = new Float32Array(16 * 16 * 16);
+    for (let i = 0; i < val16.length; i += 1) val16[i] = rng();
 
-  const data = new Uint8Array(N * N * N * 4);
-  const invN = 1 / N;
+    data = new Uint8Array(N * N * N * 4);
+    const invN = 1 / N;
 
-  for (let z = 0; z < N; z += 1) {
-    const w = z * invN;
-    const zBase = z * N * N;
-    for (let y = 0; y < N; y += 1) {
-      const v = y * invN;
-      const yzBase = zBase + y * N;
-      for (let x = 0; x < N; x += 1) {
-        const u = x * invN;
-        const i = yzBase + x;
-        const r = trilinearSample3D(d5Grid, lowGrid, u, v, w);
-        const g = trilinearSample3D(d10Grid, hiGrid, u, v, w);
-        const b = trilinearSample3D(d18Grid, hiGrid, u, v, w);
-        const wisp =
-          samplePeriodicValue3D(u, v, w, 8, val8) * 0.56 +
-          samplePeriodicValue3D(u, v, w, 16, val16) * 0.44;
-        const curlMod = Math.max(0, Math.min(1, wisp * 0.52 + (1.0 - g) * 0.48));
+    for (let z = 0; z < N; z += 1) {
+      const w = z * invN;
+      const zBase = z * N * N;
+      for (let y = 0; y < N; y += 1) {
+        const v = y * invN;
+        const yzBase = zBase + y * N;
+        for (let x = 0; x < N; x += 1) {
+          const u = x * invN;
+          const i = yzBase + x;
+          const r = trilinearSample3D(d5Grid, lowGrid, u, v, w);
+          const g = trilinearSample3D(d10Grid, hiGrid, u, v, w);
+          const b = trilinearSample3D(d18Grid, hiGrid, u, v, w);
+          const wisp =
+            samplePeriodicValue3D(u, v, w, 8, val8) * 0.56 +
+            samplePeriodicValue3D(u, v, w, 16, val16) * 0.44;
+          const curlMod = Math.max(0, Math.min(1, wisp * 0.52 + (1.0 - g) * 0.48));
 
-        const outIdx = i * 4;
-        data[outIdx] = Math.round(r * 255);
-        data[outIdx + 1] = Math.round(g * 255);
-        data[outIdx + 2] = Math.round(b * 255);
-        data[outIdx + 3] = Math.round(curlMod * 255);
+          const outIdx = i * 4;
+          data[outIdx] = Math.round(r * 255);
+          data[outIdx + 1] = Math.round(g * 255);
+          data[outIdx + 2] = Math.round(b * 255);
+          data[outIdx + 3] = Math.round(curlMod * 255);
+        }
       }
     }
+    cachedDetail3DBytes = data;
   }
 
   const tex = new THREE.Data3DTexture(data, N, N, N);
@@ -1704,44 +1717,55 @@ class VolumetricCloudTemporalNode extends THREE.Node<'vec4'> {
           const baseCloud = max(rawBaseCloud, plumpCore);
           const shaped = smoothstep(float(0.026), float(0.76), baseCloud.mul(envelope)).toVar();
 
-          // Dual-scale 64³ Worley spherical cauliflower erosion
-          If(includeDetail.greaterThan(0.5).and(shaped.greaterThan(0.002)), () => {
-            const detMidUVW = p
-              .add(shear.mul(1.2))
-              .add(windShift.mul(1.12))
-              .mul(float(1.0 / 980.0));
-            const detMid = texture3DLevel(u.detail3DTexture, detMidUVW, float(0.0));
+          // Skip detail erosion inside dense cores (shaped >= 0.76 where edgeWeight <= 0.004)
+          // and distance-gate the 340 m fine tap (includeDetail > 1.5 -> < 13.5 km) where sub-pixel.
+          If(
+            includeDetail
+              .greaterThan(0.5)
+              .and(shaped.greaterThan(0.002))
+              .and(shaped.lessThan(0.76)),
+            () => {
+              const detMidUVW = p
+                .add(shear.mul(1.2))
+                .add(windShift.mul(1.12))
+                .mul(float(1.0 / 980.0));
+              const detMid = texture3DLevel(u.detail3DTexture, detMidUVW, float(0.0));
+              const midFbm = detMid.r.mul(0.56).add(detMid.g.mul(0.29)).add(detMid.b.mul(0.15));
+              const combinedWorley = midFbm.toVar();
 
-            const detFineUVW = p
-              .add(shear.mul(1.5))
-              .add(windShift.mul(1.32))
-              .mul(float(1.0 / 340.0));
-            const detFine = texture3DLevel(u.detail3DTexture, detFineUVW, float(0.0));
+              If(includeDetail.greaterThan(1.5), () => {
+                const detFineUVW = p
+                  .add(shear.mul(1.5))
+                  .add(windShift.mul(1.32))
+                  .mul(float(1.0 / 340.0));
+                const detFine = texture3DLevel(u.detail3DTexture, detFineUVW, float(0.0));
+                const fineFbm = detFine.r
+                  .mul(0.54)
+                  .add(detFine.g.mul(0.31))
+                  .add(detFine.b.mul(0.15));
+                combinedWorley.assign(midFbm.mul(0.56).add(fineFbm.mul(0.44)));
+              });
 
-            const midFbm = detMid.r.mul(0.56).add(detMid.g.mul(0.29)).add(detMid.b.mul(0.15));
-            const fineFbm = detFine.r.mul(0.54).add(detFine.g.mul(0.31)).add(detFine.b.mul(0.15));
-            const combinedWorley = midFbm.mul(0.56).add(fineFbm.mul(0.44));
-
-            // Wispy wind-shear streaks at condensation base; round bulbous cauliflower puffs on walls & crowns
-            const detailMod = mix(
-              detMid.a.mul(0.42).add(combinedWorley.mul(0.58)),
-              float(1.0).sub(combinedWorley.mul(0.9)),
-              smoothstep(float(0.06), float(0.42), h),
-            );
-            const edgeWeight = pow(
-              float(1.0).sub(clamp(shaped.mul(1.26), float(0.0), float(0.99))),
-              float(1.4),
-            );
-            const erodeStrength = mix(float(0.38), float(0.42), vfrStormScale);
-            const eroded = clamp(
-              shaped
-                .sub(float(1.0).sub(detailMod).mul(erodeStrength).mul(edgeWeight))
-                .div(float(1.0).sub(erodeStrength.mul(0.62))),
-              float(0.0),
-              float(1.0),
-            );
-            shaped.assign(eroded);
-          });
+              const detailMod = mix(
+                detMid.a.mul(0.42).add(combinedWorley.mul(0.58)),
+                float(1.0).sub(combinedWorley.mul(0.9)),
+                smoothstep(float(0.06), float(0.42), h),
+              );
+              const edgeWeight = pow(
+                float(1.0).sub(clamp(shaped.mul(1.26), float(0.0), float(0.99))),
+                float(1.4),
+              );
+              const erodeStrength = mix(float(0.38), float(0.42), vfrStormScale);
+              const eroded = clamp(
+                shaped
+                  .sub(float(1.0).sub(detailMod).mul(erodeStrength).mul(edgeWeight))
+                  .div(float(1.0).sub(erodeStrength.mul(0.62))),
+                float(0.0),
+                float(1.0),
+              );
+              shaped.assign(eroded);
+            },
+          );
 
           outDens.assign(shaped.mul(u.uCloudDensityMult));
         });
@@ -1750,14 +1774,21 @@ class VolumetricCloudTemporalNode extends THREE.Node<'vec4'> {
       },
     );
 
-    // Fast 3-tap macro-only self-shadow sun march (ZERO detail3D taps -> locked 60.0 fps!)
-    const sampleSunOpticalDepth = Fn(([p]: [THREE.Node<'vec3'>]) => {
-      const s1 = sampleCloudDensity(p.add(u.uSunDir.mul(135.0)), float(0.0)).x;
-      const s2 = sampleCloudDensity(p.add(u.uSunDir.mul(480.0)), float(0.0)).x;
-      const s3 = sampleCloudDensity(p.add(u.uSunDir.mul(1750.0)), float(0.0)).x;
-
-      return s1.mul(215.0).add(s2.mul(590.0)).add(s3.mul(1720.0));
-    });
+    // 3-tap macro sun march, dropping the far 3rd tap on low-weight tail steps (transmittance < 0.08)
+    const sampleSunOpticalDepth = Fn(
+      ([p, includeFarTap]: [THREE.Node<'vec3'>, THREE.Node<'float'>]) => {
+        const s1 = sampleCloudDensity(p.add(u.uSunDir.mul(135.0)), float(0.0)).x;
+        const s2 = sampleCloudDensity(p.add(u.uSunDir.mul(480.0)), float(0.0)).x;
+        const od = s1.mul(215.0).add(s2.mul(590.0)).toVar();
+        If(includeFarTap.greaterThan(0.5), () => {
+          const s3 = sampleCloudDensity(p.add(u.uSunDir.mul(1750.0)), float(0.0)).x;
+          od.addAssign(s3.mul(1720.0));
+        }).Else(() => {
+          od.addAssign(s2.mul(1380.0));
+        });
+        return od;
+      },
+    );
 
     const outCloud = property('vec4');
     const outMeta = property('vec4');
@@ -2032,7 +2063,7 @@ class VolumetricCloudTemporalNode extends THREE.Node<'vec4'> {
             const cubicFocus = smoothstep(float(20_000.0), float(56_000.0), marchSpan).toConst();
 
             Loop(PRIMARY_MARCH_STEPS, ({ i }) => {
-              If(transmittance.lessThan(0.014), () => {
+              If(transmittance.lessThan(0.018), () => {
                 Break();
               });
 
@@ -2051,7 +2082,9 @@ class VolumetricCloudTemporalNode extends THREE.Node<'vec4'> {
               const tSample = mix(t0, t1, jitter).toConst();
 
               const samplePos = u.uCameraPos.add(rdWorld.mul(tSample)).toConst();
-              const useDetail = tSample.lessThan(26_000.0).select(float(1.0), float(0.0));
+              const useDetail = tSample
+                .lessThan(13_500.0)
+                .select(float(2.0), tSample.lessThan(25_000.0).select(float(1.0), float(0.0)));
               const cloudSample = sampleCloudDensity(samplePos, useDetail).toConst();
 
               const distFade = smoothstep(float(70_000.0), float(108_000.0), tSample).oneMinus();
@@ -2068,7 +2101,10 @@ class VolumetricCloudTemporalNode extends THREE.Node<'vec4'> {
               const h = cloudSample.y;
 
               If(dens.greaterThan(0.00001), () => {
-                const sunOD = sampleSunOpticalDepth(samplePos).toConst();
+                const includeFarSunTap = transmittance
+                  .greaterThan(0.08)
+                  .select(float(1.0), float(0.0));
+                const sunOD = sampleSunOpticalDepth(samplePos, includeFarSunTap).toConst();
                 const stormSculpt = u.uStormDarkening.mul(0.85).toConst();
 
                 // High-Contrast Sculptural 3-Octave Multi-Scattering + Deep Steel-Blue Crevices:

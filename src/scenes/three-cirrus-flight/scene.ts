@@ -142,9 +142,9 @@ function configureAircraftMaterials(
     fuselageColor: THREE.Texture;
     fuselageNormal: THREE.Texture;
     fuselageArm: THREE.Texture;
-    cockpitColor: THREE.Texture;
-    cockpitNormal: THREE.Texture;
-    cockpitArm: THREE.Texture;
+    cockpitColor?: THREE.Texture | null;
+    cockpitNormal?: THREE.Texture | null;
+    cockpitArm?: THREE.Texture | null;
     propBlur: THREE.Texture;
     pfdTexture: THREE.CanvasTexture;
     mfdTexture: THREE.CanvasTexture;
@@ -152,9 +152,11 @@ function configureAircraftMaterials(
 ): {
   canopyGlassMaterials: THREE.MeshStandardMaterial[];
   fuselagePaintMaterials: THREE.MeshStandardMaterial[];
+  cockpitPbrMaterials: THREE.MeshStandardMaterial[];
 } {
   const canopyGlassMaterials: THREE.MeshStandardMaterial[] = [];
   const fuselagePaintMaterials: THREE.MeshStandardMaterial[] = [];
+  const cockpitPbrMaterials: THREE.MeshStandardMaterial[] = [];
   const processed = new Set<THREE.Material>();
 
   const noShadowNodes = new Set<string>([
@@ -289,19 +291,26 @@ function configureAircraftMaterials(
         matName === AIRCRAFT_MATERIALS.Mat_CockpitLeather ||
         matName === AIRCRAFT_MATERIALS.Mat_CockpitMetal
       ) {
-        // 4-quadrant 2K cockpit PBR atlas: quilted tan/obsidian leather, 3K carbon twill, brushed anodized bezels
-        mat.color.setHex(0xffffff);
-        mat.map = textures.cockpitColor;
-        mat.normalMap = textures.cockpitNormal;
-        mat.normalScale.set(0.72, 0.72);
-        mat.aoMap = textures.cockpitArm;
-        mat.aoMapIntensity = 0.62;
-        mat.roughnessMap = textures.cockpitArm;
-        mat.metalnessMap = textures.cockpitArm;
-        mat.roughness = 1.0;
-        mat.metalness = 1.0;
+        if (textures.cockpitColor && textures.cockpitNormal && textures.cockpitArm) {
+          mat.color.setHex(0xffffff);
+          mat.map = textures.cockpitColor;
+          mat.normalMap = textures.cockpitNormal;
+          mat.normalScale.set(0.72, 0.72);
+          mat.aoMap = textures.cockpitArm;
+          mat.aoMapIntensity = 0.62;
+          mat.roughnessMap = textures.cockpitArm;
+          mat.metalnessMap = textures.cockpitArm;
+          mat.roughness = 1.0;
+          mat.metalness = 1.0;
+        } else {
+          // Neutral charcoal placeholder until background 2K cockpit PBR finishes streaming (~150 ms)
+          mat.color.setHex(matName === AIRCRAFT_MATERIALS.Mat_CockpitMetal ? 0x3b4048 : 0x1d2026);
+          mat.roughness = matName === AIRCRAFT_MATERIALS.Mat_CockpitMetal ? 0.36 : 0.72;
+          mat.metalness = matName === AIRCRAFT_MATERIALS.Mat_CockpitMetal ? 0.78 : 0.08;
+        }
         mat.envMapIntensity = matName === AIRCRAFT_MATERIALS.Mat_CockpitMetal ? 1.05 : 0.52;
         mat.needsUpdate = true;
+        cockpitPbrMaterials.push(mat);
       } else if (matName === AIRCRAFT_MATERIALS.Mat_CockpitBacklight) {
         mat.emissiveIntensity = Math.min(0.42, mat.emissiveIntensity || 0.35);
         mat.envMapIntensity = 0.25;
@@ -332,7 +341,7 @@ function configureAircraftMaterials(
     }
   });
 
-  return { canopyGlassMaterials, fuselagePaintMaterials };
+  return { canopyGlassMaterials, fuselagePaintMaterials, cockpitPbrMaterials };
 }
 
 export async function createCirrusFlightScene(
@@ -360,7 +369,9 @@ export async function createCirrusFlightScene(
     viewportControls.setLoadingProgress(Math.min(0.78, ratio));
   };
 
-  const assetsPromise = Promise.all([
+  // Critical-path assets only (1.35 MB): fuselage + GLB unblock Frame 1 immediately;
+  // cockpit 2K PBR maps stream concurrently in background and bind seamlessly (~150 ms).
+  const coreAssetsPromise = Promise.all([
     loadCompressedGLB(`${ASSET_BASE}/cirrus-sr22t.glb`, disposables, (r) => {
       aircraftLoadRatio = r;
       updateFetchProgress();
@@ -368,10 +379,13 @@ export async function createCirrusFlightScene(
     loadWebPTexture(`${ASSET_BASE}/fuselage_color.webp`, THREE.SRGBColorSpace, disposables),
     loadWebPTexture(`${ASSET_BASE}/fuselage_normal.webp`, THREE.NoColorSpace, disposables),
     loadWebPTexture(`${ASSET_BASE}/fuselage_arm.webp`, THREE.NoColorSpace, disposables),
+    loadWebPTexture(`${ASSET_BASE}/prop_blur.webp`, THREE.SRGBColorSpace, disposables),
+  ]);
+
+  const cockpitAssetsPromise = Promise.all([
     loadWebPTexture(`${ASSET_BASE}/cockpit_color.webp`, THREE.SRGBColorSpace, disposables),
     loadWebPTexture(`${ASSET_BASE}/cockpit_normal.webp`, THREE.NoColorSpace, disposables),
     loadWebPTexture(`${ASSET_BASE}/cockpit_arm.webp`, THREE.NoColorSpace, disposables),
-    loadWebPTexture(`${ASSET_BASE}/prop_blur.webp`, THREE.SRGBColorSpace, disposables),
   ]);
 
   // Build Stratospheric Atmosphere, Temporally-Reprojected Volumetric Clouds & Sky PMREM
@@ -420,46 +434,64 @@ export async function createCirrusFlightScene(
   disposables.listen(canvas, 'pointerdown', tryUnlockAudio, { passive: true });
   disposables.listen(window, 'keydown', tryUnlockAudio, { passive: true });
 
-  // Await high-poly Cirrus GLB, 4K/2K PBR textures, AND real-Earth Z9/Z10 satellite mosaic so Frame 1 has zero blank tiles
-  const [
-    [
-      aircraftGltf,
-      fuselageColor,
-      fuselageNormal,
-      fuselageArm,
-      cockpitColor,
-      cockpitNormal,
-      cockpitArm,
-      propBlur,
-    ],
-  ] = await Promise.all([assetsPromise, terrainReadyPromise]);
+  const [[aircraftGltf, fuselageColor, fuselageNormal, fuselageArm, propBlur]] = await Promise.all([
+    coreAssetsPromise,
+    terrainReadyPromise,
+  ]);
 
   if (disposables.isDisposed) {
     throw new Error('Scene disposed during asset & real-Earth tile load');
   }
   viewportControls.setLoadingProgress(0.8);
 
-  // Feed live preloaded real-Earth satellite mosaic directly into the Garmin G1000 MFD moving map
   const satelliteMapSource = terrain.getSatelliteMapSource();
   if (satelliteMapSource) {
     avionics.setSatelliteMapSource?.(satelliteMapSource);
   }
 
-  // Configure Aircraft materials BEFORE attaching to flightDynamics so prop/strobe refs are exact
-  const { canopyGlassMaterials, fuselagePaintMaterials } = configureAircraftMaterials(
-    aircraftGltf.scene,
-    {
+  let initialCockpitMaps: readonly [THREE.Texture, THREE.Texture, THREE.Texture] | null = null;
+  if (params.cameraMode === 'cockpit') {
+    initialCockpitMaps = await cockpitAssetsPromise;
+    if (disposables.isDisposed) {
+      throw new Error('Scene disposed during cockpit texture load');
+    }
+  }
+
+  const { canopyGlassMaterials, fuselagePaintMaterials, cockpitPbrMaterials } =
+    configureAircraftMaterials(aircraftGltf.scene, {
       fuselageColor,
       fuselageNormal,
       fuselageArm,
-      cockpitColor,
-      cockpitNormal,
-      cockpitArm,
+      cockpitColor: initialCockpitMaps?.[0] ?? null,
+      cockpitNormal: initialCockpitMaps?.[1] ?? null,
+      cockpitArm: initialCockpitMaps?.[2] ?? null,
       propBlur,
       pfdTexture: avionics.pfdTexture,
       mfdTexture: avionics.mfdTexture,
-    },
-  );
+    });
+
+  if (!initialCockpitMaps) {
+    void cockpitAssetsPromise
+      .then(([cockpitColor, cockpitNormal, cockpitArm]) => {
+        if (disposables.isDisposed) return;
+        for (const mat of cockpitPbrMaterials) {
+          mat.color.setHex(0xffffff);
+          mat.map = cockpitColor;
+          mat.normalMap = cockpitNormal;
+          mat.normalScale.set(0.72, 0.72);
+          mat.aoMap = cockpitArm;
+          mat.aoMapIntensity = 0.62;
+          mat.roughnessMap = cockpitArm;
+          mat.metalnessMap = cockpitArm;
+          mat.roughness = 1.0;
+          mat.metalness = 1.0;
+          mat.needsUpdate = true;
+        }
+      })
+      .catch(() => {
+        // Keep clean dark charcoal fallback materials if background fetch fails
+      });
+  }
 
   const aircraftGroup = new THREE.Group();
   aircraftGroup.name = 'CirrusAircraftLayer';
@@ -704,7 +736,7 @@ export async function createCirrusFlightScene(
     lastTelemetry.radioStation = radioStatus?.stationId ?? currentRadioStation;
     lastTelemetry.radioState =
       radioStatus?.state ?? (currentRadioStation === 'off' ? 'off' : 'playing');
-    avionics.update(dt, elapsed, lastTelemetry);
+    avionics.update(dt, elapsed, lastTelemetry, params.cameraMode === 'cockpit');
 
     // 6. Update procedural spatial aviation audio (with cockpit acoustic isolation filter)
     audio.update(dt, lastTelemetry, params.cameraMode, weatherFxVisible ? rainIntensity : 0);

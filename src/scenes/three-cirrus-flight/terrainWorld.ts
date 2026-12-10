@@ -70,10 +70,10 @@ const ESRI_IMAGERY_URL = (z: number, x: number, y: number): string =>
 const EOX_FALLBACK_IMAGERY_URL = (z: number, x: number, y: number): string =>
   `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/GoogleMapsCompatible/${z}/${y}/${x}.jpg`;
 
-const BASE_DEM_SIZE = 1024; // 112 km / 1024 = 109.4 m/px (8.4 MB RGBA16F)
-const BASE_COLOR_SIZE = 4096; // 112 km / 4096 = 27.3 m/px (4x crisp distant vista + G1000 MFD!)
-const DETAIL_DEM_SIZE = 1536; // 22 km / 1536 = 14.3 m/px (5.2x sharper real mountain ridges & fjords!)
-const DETAIL_COLOR_SIZE = 4096; // 22 km / 4096 = 5.37 m/px (12x sharper true Z13 ESRI orthoimagery!)
+const BASE_DEM_SIZE = 1024;
+const BASE_COLOR_SIZE = 2048; // 54.7 m/px (2× finer than Z10 source; saves 64 MB VRAM & 4× build CPU)
+const DETAIL_DEM_SIZE = 1536;
+const DETAIL_COLOR_SIZE = 4096;
 const DETAIL_WINDOW_METERS = 22_000;
 const DETAIL_FORWARD_BIAS_M = 5_600; // Biased +5.6 km ahead along look track where 12 km camera gazes!
 const DETAIL_RECENTER_THRESHOLD_M = 3_600;
@@ -86,11 +86,11 @@ const ISLAND_BASE_ZOOM = 11;
 const ISLAND_MID_ZOOM = 12;
 const ISLAND_DETAIL_ZOOM = 13;
 
-const MAX_CONCURRENT_REQUESTS = 16;
+const MAX_CONCURRENT_REQUESTS = 24;
 const TILE_CACHE_MAX_ENTRIES = 480;
-const BASE_FETCH_TIMEOUT_MS = 9_000;
-const DETAIL_FETCH_TIMEOUT_MS = 7_500;
-const READY_RACE_TIMEOUT_MS = 14_000;
+const BASE_FETCH_TIMEOUT_MS = 6_000;
+const DETAIL_FETCH_TIMEOUT_MS = 6_500;
+const READY_RACE_TIMEOUT_MS = 2_400;
 
 const CLIPMAP_NUM_RINGS = 8;
 const CLIPMAP_HALF_CELLS = 72; // 144x144 quads per ring (~258k tris, 1 single draw call!)
@@ -2216,12 +2216,14 @@ function collectIslandTileJobs(
 function collectBaseTileJobs(
   baseIslands: readonly PlacedOceanIsland[],
   loader: RealEarthTileLoader,
+  regionIds: readonly RealEarthLandRegionId[] = LAND_REGION_IDS,
+  includeHeroIslands = true,
 ): TileJob[] {
   const jobs: TileJob[] = [];
   const seen = new Set<string>();
   const radiusM = 23_000;
 
-  for (const id of LAND_REGION_IDS) {
+  for (const id of regionIds) {
     const geo = REGION_TRANSFORMS[id];
     const z = BASE_ZOOM_BY_REGION[id];
     const tl = worldToTileFrac(geo, geo.worldCenterX - radiusM, geo.worldCenterZ - radiusM, z);
@@ -2249,8 +2251,8 @@ function collectBaseTileJobs(
     }
   }
 
-  // Preload compact Z11 real satellite + DEM tiles for the 5 pre-seeded Hero ocean islands
-  // (remaining corner hash-grid islands + Z12/Z13 hero island detail stream asynchronously)
+  if (!includeHeroIslands) return jobs;
+
   for (const island of baseIslands) {
     if (!island.isHero) continue;
     const iJobs = collectIslandTileJobs(
@@ -3009,16 +3011,6 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): TerrainWo
     return false;
   };
 
-  const rebuildDetailAtlasSync = (): void => {
-    startDetailStagingTask();
-    const maxSteps = Math.ceil(DETAIL_DEM_SIZE / DETAIL_DEM_ROWS_PER_STEP) + 8;
-    for (let i = 0; i < maxSteps; i++) {
-      if (!stepDetailStagingTask()) {
-        break;
-      }
-    }
-  };
-
   const startBackgroundBasePolish = (): void => {
     if (disposed || basePolishStarted) return;
     basePolishStarted = true;
@@ -3129,19 +3121,31 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): TerrainWo
     }
   };
 
-  // Preload all 3 Real-Earth Regions + 5 Hero Ocean Islands + Initial Forward-Biased Z12/Z13 Patch
+  // Fast-path cold start: block only on the initial start region's Z10 base tiles (< 2.4 s),
+  // then stream distant regions, hero ocean islands, and Z12/Z13 detail asynchronously after Frame 1.
   const preloadBaseAndInitialDetail = async (): Promise<void> => {
-    const baseJobs = collectBaseTileJobs(baseOceanIslands, tileLoader);
-    baseTilesTotal = baseJobs.length * 2;
+    const initReg = options.initialRegion;
+    const startRegionId: RealEarthLandRegionId =
+      initReg === 'norwegian-fjords' || initReg === 'sf-bay' ? initReg : 'swiss-alps';
+    const otherRegionIds = LAND_REGION_IDS.filter((id) => id !== startRegionId);
 
-    const basePromises: Promise<unknown>[] = [];
-    for (const job of baseJobs) {
-      basePromises.push(
+    const priorityJobs = collectBaseTileJobs(baseOceanIslands, tileLoader, [startRegionId], false);
+    const backgroundBaseJobs = collectBaseTileJobs(
+      baseOceanIslands,
+      tileLoader,
+      otherRegionIds,
+      true,
+    );
+    baseTilesTotal = (priorityJobs.length + backgroundBaseJobs.length) * 2;
+
+    const priorityPromises: Promise<unknown>[] = [];
+    for (const job of priorityJobs) {
+      priorityPromises.push(
         tileLoader.loadDemTile(job.geo, job.z, job.x, job.y, BASE_FETCH_TIMEOUT_MS).then((res) => {
           if (!disposed && res !== null) baseTilesLoaded++;
         }),
       );
-      basePromises.push(
+      priorityPromises.push(
         tileLoader
           .loadColorTile(job.geo, job.z, job.x, job.y, BASE_FETCH_TIMEOUT_MS)
           .then((res) => {
@@ -3150,54 +3154,38 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): TerrainWo
       );
     }
 
-    const half = DETAIL_WINDOW_METERS * 0.5;
-    const initDetailIslands = getOceanIslandsInRect({
-      minX: targetDetailCenterX - half,
-      maxX: targetDetailCenterX + half,
-      minZ: targetDetailCenterZ - half,
-      maxZ: targetDetailCenterZ + half,
-    });
-    const initDetailJobs = collectDetailTileJobs(
-      targetDetailCenterX,
-      targetDetailCenterZ,
-      initDetailIslands,
-      tileLoader,
-    ).slice(0, 14);
-    const initDetailPromises: Promise<unknown>[] = [];
-    for (const job of initDetailJobs) {
-      if (job.needDem) {
-        initDetailPromises.push(
-          tileLoader
-            .loadDemTile(job.geo, job.z, job.x, job.y, BASE_FETCH_TIMEOUT_MS)
-            .then((res) => {
-              if (!disposed && res !== null) detailTilesLoaded++;
-            }),
-        );
-      }
-      if (job.needColor) {
-        initDetailPromises.push(
-          tileLoader
-            .loadColorTile(job.geo, job.z, job.x, job.y, BASE_FETCH_TIMEOUT_MS)
-            .then((res) => {
-              if (!disposed && res !== null) detailTilesLoaded++;
-            }),
-        );
-      }
-    }
-
     const raceTimeout = new Promise<void>((resolve) => {
       window.setTimeout(resolve, READY_RACE_TIMEOUT_MS);
     });
 
-    await Promise.race([Promise.allSettled([...basePromises, ...initDetailPromises]), raceTimeout]);
+    await Promise.race([Promise.allSettled(priorityPromises), raceTimeout]);
     if (disposed) return;
 
     rebuildBaseAtlas();
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-    if (disposed) return;
 
-    rebuildDetailAtlasSync();
+    // Immediately launch Z12/Z13 foreground detail streaming + distant regions in background
     pumpDetailTilesAround(targetDetailCenterX, targetDetailCenterZ, false);
+
+    const backgroundPromises: Promise<unknown>[] = [];
+    for (const job of backgroundBaseJobs) {
+      backgroundPromises.push(
+        tileLoader.loadDemTile(job.geo, job.z, job.x, job.y, BASE_FETCH_TIMEOUT_MS).then((res) => {
+          if (!disposed && res !== null) baseTilesLoaded++;
+        }),
+      );
+      backgroundPromises.push(
+        tileLoader
+          .loadColorTile(job.geo, job.z, job.x, job.y, BASE_FETCH_TIMEOUT_MS)
+          .then((res) => {
+            if (!disposed && res !== null) baseTilesLoaded++;
+          }),
+      );
+    }
+
+    void Promise.allSettled([...priorityPromises, ...backgroundPromises]).then(() => {
+      if (disposed) return;
+      rebuildBaseAtlas();
+    });
   };
 
   const readyPromise = preloadBaseAndInitialDetail();

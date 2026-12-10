@@ -226,12 +226,19 @@ function hasDrawableDimensions(
 export function createG1000Avionics(options: CreateG1000AvionicsOptions = {}): G1000AvionicsHandle {
   const pfd = createScreenCanvas();
   const mfd = createScreenCanvas();
-  const fallbackTopoCanvas = buildFallbackTopoCanvas(options.sampleElevation);
+  let fallbackTopoCanvas: HTMLCanvasElement | null = null;
+  const getFallbackTopoCanvas = (): HTMLCanvasElement => {
+    if (!fallbackTopoCanvas) {
+      fallbackTopoCanvas = buildFallbackTopoCanvas(options.sampleElevation);
+    }
+    return fallbackTopoCanvas;
+  };
 
   let satelliteMapSource: SatelliteMapSource | null = options.initialSatelliteMapSource ?? null;
   let forceRedraw = true;
   let accumulator = 0;
   let hasRenderedOnce = false;
+  let wasCockpitView = false;
   let disposed = false;
 
   let lastRadioStation: RadioStationId | undefined;
@@ -1086,7 +1093,7 @@ export function createG1000Avionics(options: CreateG1000AvionicsOptions = {}): G
       const spanH = (WORLD_ATLAS_BOUNDS.maxZ - WORLD_ATLAS_BOUNDS.minZ) * pxPerMeter;
       const imgLeft = (WORLD_ATLAS_BOUNDS.minX - t.posX) * pxPerMeter;
       const imgTop = (WORLD_ATLAS_BOUNDS.minZ - t.posZ) * pxPerMeter;
-      ctx.drawImage(fallbackTopoCanvas, imgLeft, imgTop, spanW, spanH);
+      ctx.drawImage(getFallbackTopoCanvas(), imgLeft, imgTop, spanW, spanH);
     }
 
     // Subtle aviation glass contrast tint over satellite imagery so magenta route & ICAO tags pop
@@ -1382,8 +1389,18 @@ export function createG1000Avionics(options: CreateG1000AvionicsOptions = {}): G
     mfd.texture.needsUpdate = true;
   }
 
-  function update(dt: number, elapsed: number, telemetry: FlightTelemetry): void {
+  function update(
+    dt: number,
+    elapsed: number,
+    telemetry: FlightTelemetry,
+    isCockpitView = true,
+  ): void {
     if (disposed) return;
+
+    if (isCockpitView && !wasCockpitView) {
+      forceRedraw = true;
+    }
+    wasCockpitView = isCockpitView;
 
     if (telemetry.radioStation !== lastRadioStation || telemetry.radioState !== lastRadioState) {
       lastRadioStation = telemetry.radioStation;
@@ -1391,9 +1408,10 @@ export function createG1000Avionics(options: CreateG1000AvionicsOptions = {}): G
       forceRedraw = true;
     }
 
+    const interval = isCockpitView ? UPDATE_INTERVAL_SEC : 1.0;
     accumulator += Math.max(0, dt);
-    if (hasRenderedOnce && !forceRedraw && accumulator < UPDATE_INTERVAL_SEC) return;
-    accumulator = accumulator % UPDATE_INTERVAL_SEC;
+    if (hasRenderedOnce && !forceRedraw && accumulator < interval) return;
+    accumulator = accumulator % interval;
     hasRenderedOnce = true;
     forceRedraw = false;
 
@@ -1412,8 +1430,11 @@ export function createG1000Avionics(options: CreateG1000AvionicsOptions = {}): G
     pfd.canvas.height = 0;
     mfd.canvas.width = 0;
     mfd.canvas.height = 0;
-    fallbackTopoCanvas.width = 0;
-    fallbackTopoCanvas.height = 0;
+    if (fallbackTopoCanvas) {
+      fallbackTopoCanvas.width = 0;
+      fallbackTopoCanvas.height = 0;
+      fallbackTopoCanvas = null;
+    }
   }
 
   return {

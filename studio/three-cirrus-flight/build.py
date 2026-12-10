@@ -775,8 +775,16 @@ def generate_all_textures() -> None:
     c_rough = q_bl * tan_rough + q_br * obs_rough + q_tl * cf_rough + q_tr * 0.28
     c_metal = q_bl * 0.02 + q_br * 0.03 + q_tl * cf_metal + q_tr * 0.82
 
-    save_webp(np.clip(c_col, 0, 255).astype(np.uint8), os.path.join(OUT_ASSETS_DIR, "cockpit_color.webp"), quality=90)
-    save_webp(height_to_normal_u8(c_h, strength=2.6), os.path.join(OUT_ASSETS_DIR, "cockpit_normal.webp"), quality=88)
+    save_webp(
+        np.clip(downsample_2x(c_col), 0, 255).astype(np.uint8),
+        os.path.join(OUT_ASSETS_DIR, "cockpit_color.webp"),
+        quality=86,
+    )
+    save_webp(
+        height_to_normal_u8(downsample_2x(c_h), strength=2.6),
+        os.path.join(OUT_ASSETS_DIR, "cockpit_normal.webp"),
+        quality=84,
+    )
     save_webp(
         pack_arm_u8(downsample_2x(c_ao), downsample_2x(c_rough), downsample_2x(c_metal)),
         os.path.join(OUT_ASSETS_DIR, "cockpit_arm.webp"),

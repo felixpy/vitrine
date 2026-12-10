@@ -536,7 +536,7 @@ export interface G1000AvionicsHandle {
   readonly pfdTexture: THREE.CanvasTexture;
   readonly mfdTexture: THREE.CanvasTexture;
   setSatelliteMapSource?(source: SatelliteMapSource): void;
-  update(dt: number, elapsed: number, telemetry: FlightTelemetry): void;
+  update(dt: number, elapsed: number, telemetry: FlightTelemetry, isCockpitView?: boolean): void;
   dispose(): void;
 }
 

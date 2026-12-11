@@ -13,6 +13,7 @@ Run:
 import math
 import os
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -39,7 +40,7 @@ TEX_DIR = os.path.join(OUT_DIR, "textures")
 OUT_GLB = os.path.join(OUT_DIR, "scene.glb")
 OUT_BLEND = os.path.join(STUDIO_DIR, "scene.blend")
 POLYHAVEN_CACHE = "/tmp/polyhaven_cache"
-CWEBP_BIN = "/opt/homebrew/bin/cwebp"
+CWEBP_BIN = shutil.which("cwebp") or "cwebp"
 
 # Optional review clay render path (outside tracked repo!)
 CLAY_REVIEW_PNG = os.environ.get("PORTALS_CLAY_OUT", "")

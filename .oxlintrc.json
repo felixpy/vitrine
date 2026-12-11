@@ -16,6 +16,18 @@
   },
   "overrides": [
     {
+      "files": ["src/**/*.ts", "src/**/*.tsx"],
+      "rules": {
+        "eslint/max-lines": ["error", { "max": 500, "skipBlankLines": true, "skipComments": true }]
+      }
+    },
+    {
+      "files": ["src/**/*.catalog.ts", "src/app/skills-registry.ts"],
+      "rules": {
+        "eslint/max-lines": "off"
+      }
+    },
+    {
       "files": ["src/**/*.ts"],
       "rules": {
         "unicorn/filename-case": ["error", { "case": "kebabCase" }]

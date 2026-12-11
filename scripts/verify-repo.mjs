@@ -9,7 +9,7 @@
  *  3. Interactive UI primitive enforcement (no raw <button>/<input>/<select> in src/scenes or src/pages).
  *  4. Naming conventions (kebab-case .ts, PascalCase .tsx except main.tsx & scene index.tsx)
  *     and canonical @engine/* / @app/* imports.
- *  5. File size guardrail (<= 550 non-blank code lines, excluding *.catalog.ts and skills-registry.ts).
+ *  5. File size guardrail (<= 500 non-blank code lines, excluding *.catalog.ts and skills-registry.ts).
  *  6. Bilingual README.md / README.zh-CN.md, skills/README.md, src/app/skills-registry.ts,
  *     and docs/badges/skills.svg synchronization with actual disk directories.
  *  7. Static WebGPU/TSL/WebAudio invariant check via check_webgpu.mjs.
@@ -50,7 +50,7 @@ function countNonBlankLines(src) {
 const KEBAB_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const KEBAB_TS_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*\.ts$/;
 const PASCAL_TSX_RE = /^[A-Z][A-Za-z0-9]*\.tsx$/;
-const MAX_NON_BLANK_LINES = 550;
+const MAX_NON_BLANK_LINES = 500;
 
 const LEGACY_IMPORT_MAP = new Map([
   ['@engine/three/assetLoader', '@engine/three/asset-loader'],

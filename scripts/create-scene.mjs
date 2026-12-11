@@ -78,7 +78,8 @@ if (existsSync(sceneDir)) {
   process.exit(1);
 }
 
-mkdirSync(sceneDir, { recursive: true });
+mkdirSync(resolve(sceneDir, 'config'), { recursive: true });
+mkdirSync(resolve(sceneDir, 'ui'), { recursive: true });
 
 const metaContent = `import type { SceneMeta } from '@app/scene-types';
 
@@ -94,22 +95,16 @@ export const meta: SceneMeta = {
   tags: ['${engine === 'three' ? 'Three.js' : '@pixi/3d'}', '${backend.toUpperCase()}', '${mode === 'imperative' ? 'Imperative' : 'Declarative'}'],
   createdAt: '${today}',
   controlsHint: 'Drag to orbit · Space pause · R reset · C inspector · H hide HUD',
+  prompt: 'Describe the core visual concept, lighting mood, and interactive controls for ${title}.',
 };
 `;
 
 writeFileSync(resolve(sceneDir, 'meta.ts'), metaContent, 'utf8');
 
 if (engine === 'three' && mode === 'imperative' && backend === 'webgpu') {
-  const sceneContent =
+  const constantsContent =
     preset === 'studio'
-      ? `import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import * as THREE from 'three/webgpu';
-import type { ParamRecord } from '@engine/core/inspector';
-import {
-  createAtmosphericBackdropNode,
-  createProceduralSkyPMREM,
-} from '@engine/three/atmosphere';
-import type { ThreeWebGPUContext, ThreeWebGPUController } from '@engine/three/ThreeWebGPUViewport';
+      ? `import type { ParamRecord } from '@engine/core/inspector';
 
 export interface SceneParams extends ParamRecord {
   roughness: number;
@@ -120,6 +115,30 @@ export const DEFAULT_PARAMS: SceneParams = {
   roughness: 0.24,
   accentColor: '#5ca4ff',
 };
+`
+      : `import type { ParamRecord } from '@engine/core/inspector';
+
+export interface SceneParams extends ParamRecord {
+  sunElevation: number;
+  fogDensity: number;
+}
+
+export const DEFAULT_PARAMS: SceneParams = {
+  sunElevation: 24,
+  fogDensity: 0.0045,
+};
+`;
+
+  const sceneContent =
+    preset === 'studio'
+      ? `import {
+  createAtmosphericBackdropNode,
+  createProceduralSkyPMREM,
+} from '@engine/three/atmosphere';
+import type { ThreeWebGPUContext, ThreeWebGPUController } from '@engine/three/ThreeWebGPUViewport';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import * as THREE from 'three/webgpu';
+import type { SceneParams } from './config/constants';
 
 export function createScene(
   ctx: ThreeWebGPUContext,
@@ -146,7 +165,6 @@ export function createScene(
     roughness: params.roughness,
   });
 
-  // Replace this placeholder with your hero geometry or GLB asset
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), material);
   mesh.position.y = 0.7;
   scene.add(mesh);
@@ -165,21 +183,11 @@ export function createScene(
   };
 }
 `
-      : `import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import * as THREE from 'three/webgpu';
-import type { ParamRecord } from '@engine/core/inspector';
-import { createProceduralSkyPMREM } from '@engine/three/atmosphere';
+      : `import { createProceduralSkyPMREM } from '@engine/three/atmosphere';
 import type { ThreeWebGPUContext, ThreeWebGPUController } from '@engine/three/ThreeWebGPUViewport';
-
-export interface SceneParams extends ParamRecord {
-  sunElevation: number;
-  fogDensity: number;
-}
-
-export const DEFAULT_PARAMS: SceneParams = {
-  sunElevation: 24,
-  fogDensity: 0.0045,
-};
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import * as THREE from 'three/webgpu';
+import type { SceneParams } from './config/constants';
 
 export function createScene(
   ctx: ThreeWebGPUContext,
@@ -187,14 +195,12 @@ export function createScene(
 ): ThreeWebGPUController {
   const { scene, camera, canvas, renderer, disposables } = ctx;
 
-  // Full-bleed horizon starter: swap in physical sky dome, terrain, or architecture
   const fog = new THREE.FogExp2('#9fbcd6', params.fogDensity);
   scene.background = new THREE.Color('#8cb0d4');
   scene.fog = fog;
   scene.environment = createProceduralSkyPMREM(renderer, disposables, { preset: 'autumn' });
   scene.environmentIntensity = 0.75;
 
-  // Eye-level starting vantage (1.65 m standing height)
   camera.position.set(0, 1.65, 8);
 
   const controls = new OrbitControls(camera, canvas);
@@ -238,10 +244,11 @@ export function createScene(
 
   const indexContent =
     preset === 'studio'
-      ? `import { useCallback } from 'react';
-import { useSceneInspector } from '@engine/core/inspector';
+      ? `import { useSceneInspector } from '@engine/core/inspector';
 import { type ThreeWebGPUContext, ThreeWebGPUViewport } from '@engine/three/ThreeWebGPUViewport';
-import { createScene, DEFAULT_PARAMS, type SceneParams } from './scene';
+import { useCallback } from 'react';
+import { DEFAULT_PARAMS, type SceneParams } from './config/constants';
+import { createScene } from './scene';
 
 export default function ScenePage() {
   const params = useSceneInspector<SceneParams>({
@@ -264,10 +271,11 @@ export default function ScenePage() {
   return <ThreeWebGPUViewport setup={setup} />;
 }
 `
-      : `import { useCallback } from 'react';
-import { useSceneInspector } from '@engine/core/inspector';
+      : `import { useSceneInspector } from '@engine/core/inspector';
 import { type ThreeWebGPUContext, ThreeWebGPUViewport } from '@engine/three/ThreeWebGPUViewport';
-import { createScene, DEFAULT_PARAMS, type SceneParams } from './scene';
+import { useCallback } from 'react';
+import { DEFAULT_PARAMS, type SceneParams } from './config/constants';
+import { createScene } from './scene';
 
 export default function ScenePage() {
   const params = useSceneInspector<SceneParams>({
@@ -291,13 +299,11 @@ export default function ScenePage() {
 }
 `;
 
+  writeFileSync(resolve(sceneDir, 'config/constants.ts'), constantsContent, 'utf8');
   writeFileSync(resolve(sceneDir, 'scene.ts'), sceneContent, 'utf8');
   writeFileSync(resolve(sceneDir, 'index.tsx'), indexContent, 'utf8');
 } else if (engine === 'three' && mode === 'imperative') {
-  const sceneContent = `import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { ParamRecord } from '@engine/core/inspector';
-import type { ThreeSceneContext, ThreeSceneController } from '@engine/three/ThreeViewport';
+  const constantsContent = `import type { ParamRecord } from '@engine/core/inspector';
 
 export interface SceneParams extends ParamRecord {
   rotationSpeed: number;
@@ -306,6 +312,12 @@ export interface SceneParams extends ParamRecord {
 export const DEFAULT_PARAMS: SceneParams = {
   rotationSpeed: 0.6,
 };
+`;
+
+  const sceneContent = `import type { ThreeSceneContext, ThreeSceneController } from '@engine/three/ThreeViewport';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type { SceneParams } from './config/constants';
 
 export function createScene(ctx: ThreeSceneContext, params: SceneParams): ThreeSceneController {
   const { scene, camera, canvas, disposables } = ctx;
@@ -341,10 +353,11 @@ export function createScene(ctx: ThreeSceneContext, params: SceneParams): ThreeS
 }
 `;
 
-  const indexContent = `import { useCallback } from 'react';
-import { useSceneInspector } from '@engine/core/inspector';
+  const indexContent = `import { useSceneInspector } from '@engine/core/inspector';
 import { type ThreeSceneContext, ThreeViewport } from '@engine/three/ThreeViewport';
-import { createScene, DEFAULT_PARAMS, type SceneParams } from './scene';
+import { useCallback } from 'react';
+import { DEFAULT_PARAMS, type SceneParams } from './config/constants';
+import { createScene } from './scene';
 
 export default function ScenePage() {
   const params = useSceneInspector<SceneParams>({
@@ -367,20 +380,29 @@ export default function ScenePage() {
 }
 `;
 
+  writeFileSync(resolve(sceneDir, 'config/constants.ts'), constantsContent, 'utf8');
   writeFileSync(resolve(sceneDir, 'scene.ts'), sceneContent, 'utf8');
   writeFileSync(resolve(sceneDir, 'index.tsx'), indexContent, 'utf8');
 } else if (engine === 'three' && mode === 'declarative') {
-  const indexContent = `import { OrbitControls } from '@react-three/drei';
+  const constantsContent = `import type { ParamRecord } from '@engine/core/inspector';
+
+export interface SceneParams extends ParamRecord {
+  rotationSpeed: number;
+}
+
+export const DEFAULT_PARAMS: SceneParams = {
+  rotationSpeed: 0.6,
+};
+`;
+
+  const indexContent = `import { useSceneInspector } from '@engine/core/inspector';
+import { useSceneRuntime } from '@engine/core/SceneContext';
+import { R3FViewport } from '@engine/three/R3FViewport';
+import { OrbitControls } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import type * as THREE from 'three';
-import { type ParamRecord, useSceneInspector } from '@engine/core/inspector';
-import { useSceneRuntime } from '@engine/core/scene-context';
-import { R3FViewport } from '@engine/three/R3FViewport';
-
-interface SceneParams extends ParamRecord {
-  rotationSpeed: number;
-}
+import { DEFAULT_PARAMS, type SceneParams } from './config/constants';
 
 function Subject({ params }: { params: SceneParams }) {
   const { viewportControls } = useSceneRuntime();
@@ -411,7 +433,7 @@ function Subject({ params }: { params: SceneParams }) {
 export default function ScenePage() {
   const params = useSceneInspector<SceneParams>({
     title: '${title}',
-    defaults: { rotationSpeed: 0.6 },
+    defaults: DEFAULT_PARAMS,
     sections: [
       {
         id: 'motion',
@@ -431,19 +453,10 @@ export default function ScenePage() {
 }
 `;
 
+  writeFileSync(resolve(sceneDir, 'config/constants.ts'), constantsContent, 'utf8');
   writeFileSync(resolve(sceneDir, 'index.tsx'), indexContent, 'utf8');
 } else if (engine === 'pixi' && mode === 'imperative') {
-  const sceneContent = `import {
-  AmbientLight,
-  DirectionalLight,
-  Material3D,
-  Mesh3D,
-  TorusKnotGeometry,
-  View3D,
-} from '@pixi/3d';
-import { BloomEffect, OrbitCamera } from '@pixi/3d/extras';
-import type { ParamRecord } from '@engine/core/inspector';
-import type { PixiSceneContext, PixiSceneController } from '@engine/pixi/PixiViewport';
+  const constantsContent = `import type { ParamRecord } from '@engine/core/inspector';
 
 export interface SceneParams extends ParamRecord {
   spinSpeed: number;
@@ -456,6 +469,19 @@ export const DEFAULT_PARAMS: SceneParams = {
   roughness: 0.18,
   bloomIntensity: 0.85,
 };
+`;
+
+  const sceneContent = `import type { PixiSceneContext, PixiSceneController } from '@engine/pixi/PixiViewport';
+import {
+  AmbientLight,
+  DirectionalLight,
+  Material3D,
+  Mesh3D,
+  TorusKnotGeometry,
+  View3D,
+} from '@pixi/3d';
+import { BloomEffect, OrbitCamera } from '@pixi/3d/extras';
+import type { SceneParams } from './config/constants';
 
 export function createScene(ctx: PixiSceneContext, params: SceneParams): PixiSceneController {
   const { app } = ctx;
@@ -509,10 +535,11 @@ export function createScene(ctx: PixiSceneContext, params: SceneParams): PixiSce
 }
 `;
 
-  const indexContent = `import { useCallback } from 'react';
-import { useSceneInspector } from '@engine/core/inspector';
+  const indexContent = `import { useSceneInspector } from '@engine/core/inspector';
 import { type PixiSceneContext, PixiViewport } from '@engine/pixi/PixiViewport';
-import { createScene, DEFAULT_PARAMS, type SceneParams } from './scene';
+import { useCallback } from 'react';
+import { DEFAULT_PARAMS, type SceneParams } from './config/constants';
+import { createScene } from './scene';
 
 export default function ScenePage() {
   const params = useSceneInspector<SceneParams>({
@@ -537,20 +564,29 @@ export default function ScenePage() {
 }
 `;
 
+  writeFileSync(resolve(sceneDir, 'config/constants.ts'), constantsContent, 'utf8');
   writeFileSync(resolve(sceneDir, 'scene.ts'), sceneContent, 'utf8');
   writeFileSync(resolve(sceneDir, 'index.tsx'), indexContent, 'utf8');
 } else {
-  const indexContent = `import { extend, useTick } from '@pixi/react';
-import { Graphics } from 'pixi.js';
-import { useCallback, useRef } from 'react';
-import { type ParamRecord, useSceneInspector } from '@engine/core/inspector';
-import { PixiReactViewport } from '@engine/pixi/PixiReactViewport';
+  const constantsContent = `import type { ParamRecord } from '@engine/core/inspector';
 
-extend({ Graphics });
-
-interface SceneParams extends ParamRecord {
+export interface SceneParams extends ParamRecord {
   speed: number;
 }
+
+export const DEFAULT_PARAMS: SceneParams = {
+  speed: 0.9,
+};
+`;
+
+  const indexContent = `import { useSceneInspector } from '@engine/core/inspector';
+import { PixiReactViewport } from '@engine/pixi/PixiReactViewport';
+import { extend, useTick } from '@pixi/react';
+import { Graphics } from 'pixi.js';
+import { useCallback, useRef } from 'react';
+import { DEFAULT_PARAMS, type SceneParams } from './config/constants';
+
+extend({ Graphics });
 
 function KineticRing({ params }: { params: SceneParams }) {
   const ringRef = useRef<Graphics | null>(null);
@@ -574,7 +610,7 @@ function KineticRing({ params }: { params: SceneParams }) {
 export default function ScenePage() {
   const params = useSceneInspector<SceneParams>({
     title: '${title}',
-    defaults: { speed: 0.9 },
+    defaults: DEFAULT_PARAMS,
     sections: [
       {
         id: 'motion',
@@ -592,6 +628,7 @@ export default function ScenePage() {
 }
 `;
 
+  writeFileSync(resolve(sceneDir, 'config/constants.ts'), constantsContent, 'utf8');
   writeFileSync(resolve(sceneDir, 'index.tsx'), indexContent, 'utf8');
 }
 

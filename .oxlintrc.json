@@ -16,9 +16,21 @@
   },
   "overrides": [
     {
-      "files": ["src/components/**/*.tsx", "src/pages/**/*.tsx"],
+      "files": ["src/**/*.ts"],
       "rules": {
-        "unicorn/filename-case": ["error", { "case": "pascalCase" }]
+        "unicorn/filename-case": ["error", { "case": "kebabCase" }]
+      }
+    },
+    {
+      "files": ["src/**/*.tsx"],
+      "rules": {
+        "unicorn/filename-case": ["error", { "case": "pascalCase", "ignore": ["WebGPU"] }]
+      }
+    },
+    {
+      "files": ["src/main.tsx", "src/scenes/*/index.tsx"],
+      "rules": {
+        "unicorn/filename-case": "off"
       }
     }
   ],

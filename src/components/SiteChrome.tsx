@@ -1,4 +1,4 @@
-import { type ThemeMode, useTheme } from '@app/theme';
+import { type ThemeMode, useTheme } from '@app/ThemeContext';
 import {
   SegmentedControl,
   SegmentedControlIndicator,

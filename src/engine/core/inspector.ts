@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from 'react';
-import { useSceneRuntime } from './scene-context';
+import { useSceneRuntime } from './SceneContext';
 
 export interface Vec2Value {
   x: number;

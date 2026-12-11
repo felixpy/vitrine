@@ -1,5 +1,5 @@
 import { DisposableBag } from '@engine/core/disposable';
-import { useSceneRuntime } from '@engine/core/scene-context';
+import { useSceneRuntime } from '@engine/core/SceneContext';
 import type { TelemetryFrameStats } from '@engine/core/telemetry';
 import { Application, type ApplicationOptions, RendererType } from 'pixi.js';
 import { useEffect, useRef } from 'react';

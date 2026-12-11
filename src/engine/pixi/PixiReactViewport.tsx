@@ -1,4 +1,4 @@
-import { useSceneRuntime } from '@engine/core/scene-context';
+import { useSceneRuntime } from '@engine/core/SceneContext';
 import { Application as PixiReactApplication, useApplication, useTick } from '@pixi/react';
 import { RendererType } from 'pixi.js';
 import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react';

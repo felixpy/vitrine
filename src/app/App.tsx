@@ -1,4 +1,4 @@
-import { ThemeProvider } from '@app/theme';
+import { ThemeProvider } from '@app/ThemeContext';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { GalleryPage } from '@/pages/GalleryPage';
 import { SceneRoutePage } from '@/pages/SceneRoutePage';

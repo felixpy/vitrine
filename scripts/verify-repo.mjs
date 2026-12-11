@@ -5,12 +5,14 @@
  *  1. Scene folder structure, kebab-case slug, meta.ts contract (id, subtitle <= 75 chars,
  *     non-empty tags & prompt, existing previewPoster & previewVideo files).
  *  2. Module boundary isolation (scenes cannot cross-import scenes or pages; engine cannot
- *     import scenes or pages).
+ *     import scenes or pages; intra-scene non-ui/non-index files cannot import ./ui/*).
  *  3. Interactive UI primitive enforcement (no raw <button>/<input>/<select> in src/scenes or src/pages).
- *  4. Naming conventions (PascalCase components/pages, kebab-case scene directories).
- *  5. Bilingual README.md / README.zh-CN.md, skills/README.md, src/app/skills-registry.ts,
+ *  4. Naming conventions (kebab-case .ts, PascalCase .tsx except main.tsx & scene index.tsx)
+ *     and canonical @engine/* / @app/* imports.
+ *  5. File size guardrail (<= 550 non-blank code lines, excluding *.catalog.ts and skills-registry.ts).
+ *  6. Bilingual README.md / README.zh-CN.md, skills/README.md, src/app/skills-registry.ts,
  *     and docs/badges/skills.svg synchronization with actual disk directories.
- *  6. Static WebGPU/TSL/WebAudio invariant check via check_webgpu.mjs.
+ *  7. Static WebGPU/TSL/WebAudio invariant check via check_webgpu.mjs.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -37,8 +39,27 @@ function walkFiles(dir, exts, out = []) {
   return out;
 }
 
+function countNonBlankLines(src) {
+  let count = 0;
+  for (const line of src.split('\n')) {
+    if (line.trim().length > 0) count += 1;
+  }
+  return count;
+}
+
 const KEBAB_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const KEBAB_TS_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*\.ts$/;
 const PASCAL_TSX_RE = /^[A-Z][A-Za-z0-9]*\.tsx$/;
+const MAX_NON_BLANK_LINES = 550;
+
+const LEGACY_IMPORT_MAP = new Map([
+  ['@engine/three/assetLoader', '@engine/three/asset-loader'],
+  ['@engine/three/proceduralBump', '@engine/three/procedural-bump'],
+  ['@engine/three/volumetricWater', '@engine/three/volumetric-water'],
+  ['@engine/core/scene-context', '@engine/core/SceneContext'],
+  ['@app/useMediaQuery', '@app/use-media-query'],
+  ['@app/theme', '@app/ThemeContext'],
+]);
 
 // 1. Discover and verify every scene under src/scenes/<slug>/
 const scenesRoot = path.join(ROOT, 'src/scenes');
@@ -65,7 +86,6 @@ for (const slug of sceneSlugs) {
     fail('scenes', `${slug}/meta.ts id "${idMatch?.[1] ?? ''}" must match folder slug "${slug}".`);
   }
 
-  // Extract string literal subtitle (handles single-line or wrapped string)
   const subMatch = metaSrc.match(/\bsubtitle\s*:\s*\n?\s*(['"])((?:\\.|(?!\1)[\s\S])*?)\1/);
   if (!subMatch) {
     fail('scenes', `${slug}/meta.ts is missing a string literal subtitle.`);
@@ -99,19 +119,52 @@ for (const slug of sceneSlugs) {
   }
 }
 
-// 2. Module boundary & raw JSX control checks
+// 2. Module boundaries, naming contract, legacy imports, size guardrails, and raw JSX controls
 const TS_EXTS = new Set(['.ts', '.tsx']);
 const allSrcFiles = walkFiles(path.join(ROOT, 'src'), TS_EXTS);
 
 for (const file of allSrcFiles) {
   const rel = path.relative(ROOT, file).split(path.sep).join('/');
+  const base = path.basename(file);
   const src = fs.readFileSync(file, 'utf8');
+  const inScene = rel.startsWith('src/scenes/');
 
-  // Module boundary enforcement
+  // 2a. Strict naming contract
+  if (rel.endsWith('.ts')) {
+    if (!KEBAB_TS_RE.test(base)) {
+      fail('naming', `${rel} must use kebab-case for .ts modules.`);
+    }
+  } else if (rel.endsWith('.tsx')) {
+    const isAllowedLowercaseTsx =
+      rel === 'src/main.tsx' || (inScene && base === 'index.tsx' && rel.split('/').length === 4);
+    if (!isAllowedLowercaseTsx && !PASCAL_TSX_RE.test(base)) {
+      fail('naming', `${rel} must use PascalCase for React component .tsx files.`);
+    }
+  }
+
+  // 2b. File size guardrail (<= 550 non-blank code lines, excluding catalogs & skills-registry)
+  const isSizeExempt = rel.endsWith('.catalog.ts') || rel === 'src/app/skills-registry.ts';
+  if (!isSizeExempt) {
+    const nonBlank = countNonBlankLines(src);
+    if (nonBlank > MAX_NON_BLANK_LINES) {
+      fail(
+        'size',
+        `${rel} has ${nonBlank} non-blank lines (max ${MAX_NON_BLANK_LINES}); decompose into focused modules.`,
+      );
+    }
+  }
+
+  // 2c. Module boundary & legacy import enforcement
   const importRe = /(?:from|import)\s*\(?['"]([^'"]+)['"]\)?/g;
   let im;
   while ((im = importRe.exec(src)) !== null) {
     const spec = im[1];
+
+    const canonical = LEGACY_IMPORT_MAP.get(spec);
+    if (canonical) {
+      fail('imports', `${rel} imports legacy path "${spec}"; use "${canonical}".`);
+    }
+
     if (rel.startsWith('src/engine/')) {
       if (
         spec.startsWith('@scenes/') ||
@@ -125,8 +178,10 @@ for (const file of allSrcFiles) {
         );
       }
     }
-    if (rel.startsWith('src/scenes/')) {
+
+    if (inScene) {
       const ownSlug = rel.split('/')[2];
+      const innerRel = rel.slice(`src/scenes/${ownSlug}/`.length);
       if (spec.startsWith('@pages/') || spec.includes('/pages/')) {
         fail('boundaries', `${rel} must not import page module "${spec}".`);
       }
@@ -137,11 +192,24 @@ for (const file of allSrcFiles) {
           `${rel} cross-imports another scene "${crossScene[1]}"; move shared code to src/engine/.`,
         );
       }
+      // Unidirectional intra-scene rule: non-ui, non-index modules cannot depend on ./ui/*
+      if (innerRel !== 'index.tsx' && !innerRel.startsWith('ui/')) {
+        const importsOwnUi =
+          (spec.startsWith('.') && /(?:^|\/)ui(?:\/|$)/.test(spec)) ||
+          spec === `@scenes/${ownSlug}/ui` ||
+          spec.startsWith(`@scenes/${ownSlug}/ui/`);
+        if (importsOwnUi) {
+          fail(
+            'boundaries',
+            `${rel} must not import UI module "${spec}" (non-ui scene modules cannot depend on ./ui/*).`,
+          );
+        }
+      }
     }
   }
 
-  // Raw interactive HTML control check in scenes and pages (enforce @ui-sdk/react)
-  if ((rel.startsWith('src/scenes/') || rel.startsWith('src/pages/')) && rel.endsWith('.tsx')) {
+  // 2d. Raw interactive HTML control check in scenes and pages (enforce @ui-sdk/react)
+  if ((inScene || rel.startsWith('src/pages/')) && rel.endsWith('.tsx')) {
     const rawControlRe = /<(button|input|select)(?=[\s>/])/g;
     let rc;
     while ((rc = rawControlRe.exec(src)) !== null) {
@@ -153,17 +221,7 @@ for (const file of allSrcFiles) {
   }
 }
 
-// 3. Naming conventions for React components & pages
-for (const dirRel of ['src/components', 'src/pages']) {
-  for (const file of walkFiles(path.join(ROOT, dirRel), new Set(['.tsx']))) {
-    const base = path.basename(file);
-    if (!PASCAL_TSX_RE.test(base)) {
-      fail('naming', `${path.relative(ROOT, file)} must use PascalCase for React component files.`);
-    }
-  }
-}
-
-// 4. Skills, Registry, Badge, and Bilingual README Synchronization
+// 3. Skills, Registry, Badge, and Bilingual README Synchronization
 const skillsRoot = path.join(ROOT, 'skills');
 const diskSkills = fs
   .readdirSync(skillsRoot, { withFileTypes: true })
@@ -209,7 +267,7 @@ for (const readmeName of ['README.md', 'README.zh-CN.md']) {
   }
 }
 
-// 5. Portable WebGPU / TSL / Web Audio static checker
+// 4. Portable WebGPU / TSL / Web Audio static checker
 const webgpuCheck = spawnSync(
   process.execPath,
   [
@@ -233,5 +291,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `[verify-repo] PASS — ${sceneSlugs.length} scenes, ${diskSkills.length} skills, boundaries, @ui-sdk/react, naming, and README sync verified.`,
+  `[verify-repo] PASS — ${sceneSlugs.length} scenes, ${diskSkills.length} skills, boundaries, @ui-sdk/react, naming, size, and README sync verified.`,
 );

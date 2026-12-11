@@ -4,10 +4,10 @@ Most of Vitrine's architecture lives directly in typed code and config (`src/app
 
 ## Layer boundaries (enforced by `pnpm verify`)
 
-- `src/app/` — shell routing, subpath URL helpers (`withBaseUrl`), registries, and theme state.
-- `src/components/` & `src/pages/` — gallery chrome and `SceneShell` (owns `?clean=1`, `window.__STAGE__`, folded Studio Inspector, and top-right mute bar).
-- `src/engine/` — reusable, scene-agnostic Three.js WebGPU/TSL and Web Audio toolkit (cannot depend on `src/scenes/` or `src/pages/`).
-- `src/scenes/<slug>/` — self-contained, code-split 3D works discovered automatically via `import.meta.glob` (cannot cross-import other scenes).
+- `src/app/` — shell routing, subpath URL helpers (`withBaseUrl`), registries, media hooks, and `ThemeContext`.
+- `src/components/` & `src/pages/` — gallery chrome, `SceneShell` + `src/components/shell/` (`?clean=1`, `window.__STAGE__`, top bar, overlays), and `src/components/inspector/` (Studio Inspector).
+- `src/engine/` — reusable, scene-agnostic Three.js WebGPU/TSL (`atmosphere/`, `volumetric-water/`, `asset-loader.ts`, `procedural-bump.ts`) and Web Audio (`core/soundscape/`) toolkit; cannot depend on `src/scenes/` or `src/pages/`.
+- `src/scenes/<slug>/` — self-contained, code-split 3D works discovered automatically via `import.meta.glob`; cannot cross-import other scenes, and non-`ui/` / non-`index.tsx` modules cannot depend on `./ui/*`.
 
 ## Cross-repo deployment topology (`felixpy.com/vitrine`)
 

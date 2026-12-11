@@ -1,4 +1,4 @@
-import { useSceneRuntime } from '@engine/core/scene-context';
+import { useSceneRuntime } from '@engine/core/SceneContext';
 import { useViewportControls } from '@engine/core/viewport-controls';
 import { Canvas, type CanvasProps, useFrame, useThree } from '@react-three/fiber';
 import { type ReactNode, useEffect, useRef } from 'react';

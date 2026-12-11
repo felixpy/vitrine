@@ -293,7 +293,7 @@ export function addTokyoNeonAndSkyline(
     const centerGlow = pow(clamp(dot(nw, vd), float(0.0), float(1.0)), float(1.35));
     const vNorm = clamp(lp.y.negate().div(float(0.5)), float(0.0), float(1.0));
     const endShade = smoothstep(float(0.02), float(0.18), vNorm).mul(
-      smoothstep(float(0.98), float(0.82), vNorm),
+      smoothstep(float(0.82), float(0.98), vNorm).oneMinus(),
     );
     const ribLines = smoothstep(float(0.78), float(0.96), abs(sin(vNorm.mul(Math.PI * 10.0))));
     const texCol = texture(lanternTex, uv()).rgb;
@@ -409,7 +409,7 @@ export function addTokyoNeonAndSkyline(
   {
     const v = uv().y;
     const hFade = smoothstep(float(0.0), float(0.28), v).mul(
-      smoothstep(float(1.0), float(0.22), v),
+      smoothstep(float(0.22), float(1.0), v).oneMinus(),
     );
     mistMat.opacityNode = hFade.mul(0.24);
   }

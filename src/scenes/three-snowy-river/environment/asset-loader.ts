@@ -65,8 +65,8 @@ export function startSnowyRiverAssetStream(
     loadTexTracked('clay-tile', [1, 1], false, true, false),
     loadTexTracked('soil', [1, 1], false, true, false),
     loadTexTracked('riverbed', [1, 1], false, true, false),
-    loadTexTracked('pine_bough', [1, 1], false, false, true),
-    loadTexTracked('fern_frond', [1, 1], false, false, true),
+    loadTexTracked('pine-bough', [1, 1], false, false, true),
+    loadTexTracked('fern-frond', [1, 1], false, false, true),
   ]);
 }
 

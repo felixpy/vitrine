@@ -229,7 +229,7 @@ export function addStationRailwayTrack(
       .mul(0.5)
       .add(0.5);
     const rGrit = mx_fractal_noise_float(wp.mul(16.0), 2, 2.0, 0.5).mul(0.5).add(0.5);
-    const baseDirt = smoothstep(float(-0.08), float(-0.38), wp.y).mul(0.34);
+    const baseDirt = smoothstep(float(-0.38), float(-0.08), wp.y).oneMinus().mul(0.34);
     relayPaintMat.colorNode = vec3(0.26, 0.29, 0.33)
       .mul(mix(float(0.8), float(1.12), rStreak))
       .mul(mix(float(0.9), float(1.08), rGrit))

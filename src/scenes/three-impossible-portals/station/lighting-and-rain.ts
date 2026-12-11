@@ -148,19 +148,19 @@ export function addStationLightingAndRain(
 
     // Keep sheltered canopy interior strictly DRY (`x ∈ [-2.55, 5.55]`, `z ∈ [-4.55, -1.72]`, `y < 3.42`)
     const inCanopyX = smoothstep(float(-2.7), float(-2.35), p.x).mul(
-      smoothstep(float(5.65), float(5.3), p.x),
+      smoothstep(float(5.3), float(5.65), p.x).oneMinus(),
     );
     const inCanopyZ = smoothstep(float(-4.62), float(-4.3), p.z).mul(
-      smoothstep(float(-1.58), float(-1.92), p.z),
+      smoothstep(float(-1.92), float(-1.58), p.z).oneMinus(),
     );
-    const inCanopyY = smoothstep(float(3.55), float(3.22), p.y);
+    const inCanopyY = smoothstep(float(3.22), float(3.55), p.y).oneMinus();
     const canopyDryMask = float(1.0).sub(inCanopyX.mul(inCanopyZ).mul(inCanopyY));
 
     // Soft outer perimeter fade so surrounding pure `#000000` void stays crisp & dark
-    const edgeFadeX = smoothstep(float(6.3), float(5.15), abs(p.x.add(0.08)));
-    const edgeFadeZ = smoothstep(float(4.65), float(3.8), abs(p.z));
+    const edgeFadeX = smoothstep(float(5.15), float(6.3), abs(p.x.add(0.08))).oneMinus();
+    const edgeFadeZ = smoothstep(float(3.8), float(4.65), abs(p.z)).oneMinus();
     const edgeFadeY = smoothstep(float(0.06), float(0.42), p.y).mul(
-      smoothstep(float(7.35), float(5.4), p.y),
+      smoothstep(float(5.4), float(7.35), p.y).oneMinus(),
     );
     const camNearFade = smoothstep(float(2.2), float(5.6), length(cameraPosition.sub(p)));
 
@@ -235,9 +235,9 @@ export function addStationLightingAndRain(
 
     // Suppress any splash landing under the dry canopy roof (`X ∈ [-2.62, 5.56], Z < -1.62`)
     const inDryX = smoothstep(float(-2.68), float(-2.35), sx).mul(
-      smoothstep(float(5.62), float(5.3), sx),
+      smoothstep(float(5.3), float(5.62), sx).oneMinus(),
     );
-    const inDryZ = smoothstep(float(-1.58), float(-1.82), sz);
+    const inDryZ = smoothstep(float(-1.82), float(-1.58), sz).oneMinus();
     const exposedMask = float(1.0).sub(inDryX.mul(inDryZ));
 
     // Delicate physical upward micro-droplet splash mist (ZERO floating billboard O-rings!)

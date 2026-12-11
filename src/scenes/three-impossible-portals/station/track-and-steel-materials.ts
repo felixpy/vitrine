@@ -66,7 +66,7 @@ export function createStationTrackAndSteelMaterials(
       .mul(0.5)
       .add(0.5);
     // Deep rain-dampened basalt/granite retaining masonry so dressed blocks integrate seamlessly into the dark wet platform cutaway
-    const depthDarken = smoothstep(float(-0.55), float(-1.28), wp.y);
+    const depthDarken = smoothstep(float(-1.28), float(-0.55), wp.y).oneMinus();
     const upperMasonry = mix(vec3(0.068, 0.074, 0.084), vec3(0.125, 0.132, 0.144), stoneGrain);
     const lowerBasalt = mix(vec3(0.036, 0.042, 0.05), vec3(0.072, 0.078, 0.088), stoneGrain);
     let col = mix(upperMasonry, lowerBasalt, depthDarken);
@@ -163,7 +163,9 @@ export function createStationTrackAndSteelMaterials(
     const bArm = texture(ballastPBR.armMap, bUv).rgb;
     const bGrit = mx_fractal_noise_float(wp.mul(14.0), 3, 2.2, 0.55).mul(0.5).add(0.5);
     // Authentic dark oil/grease & iron-oxide brake-dust darkening right along the 1067mm railway center (`x ≈ -4.95`)!
-    const railGrease = smoothstep(float(0.78), float(0.18), abs(wp.x.add(4.95))).mul(0.44);
+    const railGrease = smoothstep(float(0.18), float(0.78), abs(wp.x.add(4.95)))
+      .oneMinus()
+      .mul(0.44);
     const dampRock = bCol
       .mul(vec3(0.66, 0.68, 0.72))
       .mul(mix(float(0.7), float(1.12), bArm.r))
@@ -262,7 +264,7 @@ export function createStationTrackAndSteelMaterials(
     )
       .mul(0.5)
       .add(0.5);
-    const baseDamp = smoothstep(float(0.55), float(0.02), wp.y);
+    const baseDamp = smoothstep(float(0.02), float(0.55), wp.y).oneMinus();
     const rustMask = smoothstep(float(0.62), float(0.86), rustN).mul(baseDamp.mul(0.65).add(0.25));
     const paintCol = vec3(0.11, 0.13, 0.16).mul(mix(float(0.82), float(1.16), rustN));
     const rustCol = vec3(0.26, 0.13, 0.075);

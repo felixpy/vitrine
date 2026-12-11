@@ -34,7 +34,7 @@ export function createPoliceCarMaterials(track: TrackDisposable): PoliceCarMater
     // Lower doors & rear quarters black up to y=0.55; front fender/bumper sweeps up to y=0.635
     // while keeping the sculpted upper hood center (|x| < 0.62, y > 0.68) crisp pearl white!
     const frontSweep = smoothstep(float(1.15), float(1.88), lp.z).mul(0.085);
-    const rearSweep = smoothstep(float(-1.35), float(-1.95), lp.z).mul(0.045);
+    const rearSweep = smoothstep(float(-1.95), float(-1.35), lp.z).oneMinus().mul(0.045);
     const splitY = float(0.555).add(frontSweep).add(rearSweep);
     const isWhite = smoothstep(splitY.sub(0.008), splitY.add(0.008), lp.y);
 

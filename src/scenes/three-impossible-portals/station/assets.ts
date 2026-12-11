@@ -87,21 +87,21 @@ export async function loadStationAssets(
       hasArm: true,
       flipY: false,
     }).then(bindArmUv0),
-    loadPBRTextureSet(`${assetBase}/textures/fern_frond`, bag, {
+    loadPBRTextureSet(`${assetBase}/textures/fern-frond`, bag, {
       repeat: [1, 1],
       hasArm: false,
       flipY: false,
       wrapS: THREE.ClampToEdgeWrapping,
       wrapT: THREE.ClampToEdgeWrapping,
     }),
-    loadPBRTextureSet(`${assetBase}/textures/maple_spray`, bag, {
+    loadPBRTextureSet(`${assetBase}/textures/maple-spray`, bag, {
       repeat: [1, 1],
       hasArm: false,
       flipY: false,
       wrapS: THREE.ClampToEdgeWrapping,
       wrapT: THREE.ClampToEdgeWrapping,
     }),
-    loadPBRTextureSet(`${assetBase}/textures/pine_bough`, bag, {
+    loadPBRTextureSet(`${assetBase}/textures/pine-bough`, bag, {
       repeat: [1, 1],
       hasArm: false,
       flipY: false,

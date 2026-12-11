@@ -50,7 +50,7 @@ export function addTokyoStreetFurniture(
     )
       .mul(0.5)
       .add(0.5);
-    const splash = smoothstep(float(0.68), float(0.18), wp.y);
+    const splash = smoothstep(float(0.18), float(0.68), wp.y).oneMinus();
     const enamel = mix(vec3(0.22, 0.26, 0.32), vec3(0.34, 0.38, 0.45), grime);
     vendBodyMat.colorNode = mix(enamel, enamel.mul(0.42), splash.mul(0.72)).mul(vAo);
     vendBodyMat.roughnessNode = mix(float(0.38), float(0.78), splash.mul(0.7).add(grime.mul(0.25)));

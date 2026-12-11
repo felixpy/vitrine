@@ -48,7 +48,7 @@ export function addStationPlatformFurniture(
       .mul(0.5)
       .add(0.5);
     const scuff = mx_fractal_noise_float(wp.mul(9.5), 3, 2.0, 0.55).mul(0.5).add(0.5);
-    const baseGrime = smoothstep(float(0.3), float(0.03), wp.y);
+    const baseGrime = smoothstep(float(0.03), float(0.3), wp.y).oneMinus();
     const grimeMask = clamp(
       baseGrime.mul(0.65).add(smoothstep(float(0.64), float(0.88), scuff).mul(0.28)),
       float(0),
@@ -178,7 +178,7 @@ export function addStationPlatformFurniture(
   {
     const wp = positionWorld;
     const nL = mx_fractal_noise_float(wp.mul(8.0), 3, 2.1, 0.5).mul(0.5).add(0.5);
-    const lowDamp = smoothstep(float(0.35), float(0.02), wp.y);
+    const lowDamp = smoothstep(float(0.02), float(0.35), wp.y).oneMinus();
     lockerBodyMat.colorNode = mix(vec3(0.18, 0.22, 0.27), vec3(0.26, 0.31, 0.37), nL).mul(
       float(1.0).sub(lowDamp.mul(0.28)),
     );

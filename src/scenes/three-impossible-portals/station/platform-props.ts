@@ -211,7 +211,7 @@ export function addStationPlatformProps(
       .mul(0.5)
       .add(0.5);
     const microChip = mx_fractal_noise_float(wp.mul(32.0), 2, 2.2, 0.55).mul(0.5).add(0.5);
-    const baseSkirt = smoothstep(float(0.38), float(0.02), wp.y);
+    const baseSkirt = smoothstep(float(0.02), float(0.38), wp.y).oneMinus();
     const domeTop = smoothstep(float(0.35), float(0.85), nw.y);
     const chipMask = smoothstep(float(0.8), float(0.92), microChip).mul(
       baseSkirt.mul(0.6).add(0.25),
@@ -224,7 +224,9 @@ export function addStationPlatformProps(
     col = mix(col, ironChip, chipMask.mul(0.42));
     col = col.mul(mix(float(0.86), float(1.06), rainStreak)).mul(mix(float(0.52), float(1.0), vAo));
     // Subtle vertical height modulation near plinth seam
-    const seamDark = smoothstep(float(0.09), float(0.01), abs(lp.y.sub(0.48))).mul(0.14);
+    const seamDark = smoothstep(float(0.01), float(0.09), abs(lp.y.sub(0.48)))
+      .oneMinus()
+      .mul(0.14);
     postboxMat.colorNode = col.mul(float(1.0).sub(seamDark));
     // Satin weathered cast-iron enamel on vertical faces (0.42-0.66), rain-dampened sheen on top dome & streak channels
     const dampGloss = domeTop

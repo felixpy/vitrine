@@ -1,7 +1,7 @@
 import { withBaseUrl } from '@app/paths';
 import type { DisposableBag } from '@engine/core/disposable';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { DRACO_GLTF_CONFIG, DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import * as THREE from 'three/webgpu';
@@ -56,8 +56,6 @@ export interface PBRTextureSet {
   ) => void;
 }
 
-const DEFAULT_DRACO_PATH = '/draco/';
-
 let sharedDracoLoader: DRACOLoader | null = null;
 const prefetchedUrls = new Set<string>();
 
@@ -69,7 +67,11 @@ const prefetchedUrls = new Set<string>();
 function getSharedDracoLoader(): DRACOLoader {
   if (!sharedDracoLoader) {
     const loader = new DRACOLoader();
-    loader.setDecoderPath(withBaseUrl(DEFAULT_DRACO_PATH));
+    // Prefer Three.js's bundled Vite-hashed glTF Draco WASM decoder (~192 kB vs ~285 kB full
+    // decoder) when WebAssembly is available; otherwise retain the loader's bundled JS fallback.
+    if (typeof WebAssembly === 'object') {
+      loader.setDecoderPath(DRACO_GLTF_CONFIG);
+    }
     const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
     loader.setWorkerLimit(Math.max(2, Math.min(4, Math.floor(cores / 2))));
     sharedDracoLoader = loader;
@@ -155,8 +157,8 @@ export async function precompileSceneAsync(
 }
 
 /**
- * Loads a Draco- and/or Meshopt-compressed `.glb` model 100% offline (local `/draco/`
- * decoders + bundled `MeshoptDecoder`) and automatically registers all geometries,
+ * Loads a Draco- and/or Meshopt-compressed `.glb` model 100% offline (bundled Vite-hashed
+ * Draco WASM decoder + `MeshoptDecoder`) and automatically registers all geometries,
  * materials, and textures in `disposables`.
  */
 export async function loadCompressedGLB(

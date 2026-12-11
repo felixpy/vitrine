@@ -163,19 +163,21 @@ export function addStationPlatformCutaway(
       0.5,
     ).mul(0.16);
     const dryCanopyX = smoothstep(float(-2.74), float(-2.36), wp.x.add(dripWarp)).mul(
-      smoothstep(float(5.68), float(5.32), wp.x.sub(dripWarp)),
+      smoothstep(float(5.32), float(5.68), wp.x.sub(dripWarp)).oneMinus(),
     );
-    const dryCanopyZ = smoothstep(float(-1.46), float(-1.82), wp.z.add(dripWarp));
+    const dryCanopyZ = smoothstep(float(-1.82), float(-1.46), wp.z.add(dripWarp)).oneMinus();
     const canopyExposedMask = float(1.0).sub(dryCanopyX.mul(dryCanopyZ));
 
     // Gentle edge feather only in the outermost 12cm of the cutaway slab (no clipped interior box!)
     const edgeMaskX = smoothstep(float(-3.4), float(-3.12), wp.x).mul(
-      smoothstep(float(6.26), float(6.02), wp.x),
+      smoothstep(float(6.02), float(6.26), wp.x).oneMinus(),
     );
-    const edgeMaskZ = smoothstep(float(4.68), float(4.46), abs(wp.z));
+    const edgeMaskZ = smoothstep(float(4.46), float(4.68), abs(wp.z)).oneMinus();
     // Softly attenuate mirror opacity directly over the raised yellow tactile braille blocks so they stay readable
     const tactileAtten = float(1.0).sub(
-      smoothstep(float(0.24), float(0.14), abs(wp.x.sub(-2.92))).mul(0.55),
+      smoothstep(float(0.14), float(0.24), abs(wp.x.sub(-2.92)))
+        .oneMinus()
+        .mul(0.55),
     );
 
     const deepPuddle = smoothstep(float(0.46), float(0.74), rawPool);

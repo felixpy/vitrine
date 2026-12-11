@@ -1,6 +1,10 @@
 const BASE_PREFIX = '/vitrine';
+const HASHED_BUILD_ASSET_RE = /^\/assets\/[^/]+-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/;
 
-function stripBasePrefix(pathname: string): string | null {
+export const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+export const REVALIDATED_ASSET_CACHE_CONTROL = 'public, max-age=300, stale-while-revalidate=86400';
+
+export function stripBasePrefix(pathname: string): string | null {
   if (pathname === `${BASE_PREFIX}/`) {
     return '/';
   }
@@ -10,12 +14,22 @@ function stripBasePrefix(pathname: string): string | null {
   return null;
 }
 
-function isImmutableAssetPath(strippedPath: string): boolean {
-  return (
-    strippedPath.startsWith('/assets/') ||
-    strippedPath.startsWith('/draco/') ||
-    strippedPath.startsWith('/previews/')
-  );
+export function isHashedBuildAssetPath(strippedPath: string): boolean {
+  return HASHED_BUILD_ASSET_RE.test(strippedPath);
+}
+
+export function isCrossOriginAssetPath(strippedPath: string): boolean {
+  return strippedPath.startsWith('/assets/') || strippedPath.startsWith('/previews/');
+}
+
+export function resolveAssetCacheControl(strippedPath: string): string | null {
+  if (isHashedBuildAssetPath(strippedPath)) {
+    return IMMUTABLE_CACHE_CONTROL;
+  }
+  if (isCrossOriginAssetPath(strippedPath)) {
+    return REVALIDATED_ASSET_CACHE_CONTROL;
+  }
+  return null;
 }
 
 export default {
@@ -35,7 +49,7 @@ export default {
       return new Response('Not Found', { status: 404 });
     }
 
-    if (request.method === 'OPTIONS' && isImmutableAssetPath(strippedPath)) {
+    if (request.method === 'OPTIONS' && isCrossOriginAssetPath(strippedPath)) {
       return new Response(null, {
         status: 204,
         headers: {
@@ -53,11 +67,18 @@ export default {
     const assetRequest = new Request(assetUrl.toString(), request);
     const response = await env.ASSETS.fetch(assetRequest);
 
-    // Apply immutable edge cache + CORS headers for static 3D assets so `felixpy.com/vitrine`
-    // can fetch GLB/WebP/Draco directly from Cloudflare Edge without a Vercel proxy hop.
-    if (response.ok && isImmutableAssetPath(strippedPath)) {
+    // Apply differentiated edge cache + CORS headers so `felixpy.com/vitrine` can fetch
+    // static 3D assets directly from Cloudflare Edge without a Vercel proxy hop:
+    // - Vite content-hashed build assets (`/assets/<name>-<hash>.<ext>`) are cached immutably.
+    // - Unhashed scene assets (`/assets/<slug>/...`) and previews (`/previews/...`) use SWR.
+    const cacheControl = resolveAssetCacheControl(strippedPath);
+    if (
+      response.ok &&
+      cacheControl !== null &&
+      !(response.headers.get('content-type') ?? '').includes('text/html')
+    ) {
       const headers = new Headers(response.headers);
-      headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      headers.set('Cache-Control', cacheControl);
       headers.set('Access-Control-Allow-Origin', '*');
       headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
       headers.set('Timing-Allow-Origin', '*');

@@ -270,7 +270,9 @@ export function addKyotoForestAndFerns(
   );
   {
     const v = uv().y;
-    const vMask = smoothstep(float(0.0), float(0.28), v).mul(smoothstep(float(1.0), float(0.2), v));
+    const vMask = smoothstep(float(0.0), float(0.28), v).mul(
+      smoothstep(float(0.2), float(1.0), v).oneMinus(),
+    );
     forestMistMat.opacityNode = vMask.mul(0.16);
   }
   for (const [rad, yPos, h] of [

@@ -3,7 +3,7 @@
 Mechanical invariants (formatting, lint, TypeScript types, scene metadata, previews, module boundaries, `@ui-sdk/react` controls, naming, WebGPU/TSL static checks, and bilingual README/skills sync) are enforced by:
 
 ```sh
-pnpm format:check && pnpm lint && pnpm typecheck && pnpm verify && pnpm build
+pnpm format:check && pnpm lint && pnpm lint:py && pnpm typecheck && pnpm test && pnpm verify && pnpm build
 ```
 
 Only the irreducible engineering and artistic judgments below live here:

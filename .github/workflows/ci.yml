@@ -18,6 +18,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - uses: astral-sh/setup-uv@v5
       - run: pnpm install --frozen-lockfile
       - name: Validate pull request title
         if: github.event_name == 'pull_request'
@@ -26,6 +27,8 @@ jobs:
         run: printf '%s\n' "$PR_TITLE" | pnpm exec commitlint
       - run: pnpm format:check
       - run: pnpm lint
+      - run: pnpm lint:py
       - run: pnpm typecheck
+      - run: pnpm test
       - run: pnpm verify
       - run: pnpm build

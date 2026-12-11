@@ -9,15 +9,17 @@
  *  3. Interactive UI primitive enforcement (no raw <button>/<input>/<select> in src/scenes or src/pages).
  *  4. Naming conventions (kebab-case .ts, PascalCase .tsx except main.tsx & scene index.tsx)
  *     and canonical @engine/* / @app/* imports.
- *  5. File size guardrail (<= 500 non-blank code lines, excluding *.catalog.ts and skills-registry.ts).
- *  6. Bilingual README.md / README.zh-CN.md, skills/README.md, src/app/skills-registry.ts,
- *     and docs/badges/skills.svg synchronization with actual disk directories.
+ *  5. File size guardrail (<= 500 non-blank code lines across src/, scripts/, worker/, tests/,
+ *     and studio/ Python files, excluding *.catalog.ts and skills-registry.ts).
+ *  6. Public texture folder kebab-case naming, skills hygiene/progressive-disclosure budgets,
+ *     and bilingual README.md / README.zh-CN.md / skills/README.md / skills-registry / badge sync.
  *  7. Static WebGPU/TSL/WebAudio invariant check via check_webgpu.mjs.
  */
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { verifySkillsHygiene } from './verify-repo/skills-hygiene.mjs';
 
 const ROOT = process.cwd();
 const errors = [];
@@ -142,7 +144,7 @@ for (const file of allSrcFiles) {
     }
   }
 
-  // 2b. File size guardrail (<= 550 non-blank code lines, excluding catalogs & skills-registry)
+  // 2b. File size guardrail (<= 500 non-blank code lines, excluding catalogs & skills-registry)
   const isSizeExempt = rel.endsWith('.catalog.ts') || rel === 'src/app/skills-registry.ts';
   if (!isSizeExempt) {
     const nonBlank = countNonBlankLines(src);
@@ -221,6 +223,45 @@ for (const file of allSrcFiles) {
   }
 }
 
+// 2e. File size guardrail across scripts/, worker/, tests/, and studio/ Python modules
+const EXTRA_SIZE_SCOPES = [
+  { dir: 'scripts', exts: new Set(['.mjs']) },
+  { dir: 'worker', exts: new Set(['.ts']) },
+  { dir: 'tests', exts: new Set(['.ts']) },
+  { dir: 'studio', exts: new Set(['.py']) },
+];
+for (const scope of EXTRA_SIZE_SCOPES) {
+  for (const file of walkFiles(path.join(ROOT, scope.dir), scope.exts)) {
+    const rel = path.relative(ROOT, file).split(path.sep).join('/');
+    const nonBlank = countNonBlankLines(fs.readFileSync(file, 'utf8'));
+    if (nonBlank > MAX_NON_BLANK_LINES) {
+      fail(
+        'size',
+        `${rel} has ${nonBlank} non-blank lines (max ${MAX_NON_BLANK_LINES}); decompose into focused modules.`,
+      );
+    }
+  }
+}
+
+// 2f. Enforce kebab-case directory names for public/assets/*/textures/*
+const publicAssetsRoot = path.join(ROOT, 'public/assets');
+if (fs.existsSync(publicAssetsRoot)) {
+  for (const sceneEntry of fs.readdirSync(publicAssetsRoot, { withFileTypes: true })) {
+    if (!sceneEntry.isDirectory()) continue;
+    const texturesDir = path.join(publicAssetsRoot, sceneEntry.name, 'textures');
+    if (!fs.existsSync(texturesDir)) continue;
+    for (const texEntry of fs.readdirSync(texturesDir, { withFileTypes: true })) {
+      if (!texEntry.isDirectory()) continue;
+      if (!/^[a-z0-9-]+$/.test(texEntry.name)) {
+        fail(
+          'assets',
+          `public/assets/${sceneEntry.name}/textures/${texEntry.name} must use kebab-case (/^[a-z0-9-]+$/).`,
+        );
+      }
+    }
+  }
+}
+
 // 3. Skills, Registry, Badge, and Bilingual README Synchronization
 const skillsRoot = path.join(ROOT, 'skills');
 const diskSkills = fs
@@ -266,6 +307,8 @@ for (const readmeName of ['README.md', 'README.zh-CN.md']) {
     }
   }
 }
+
+verifySkillsHygiene({ root: ROOT, diskSkills, fail });
 
 // 4. Portable WebGPU / TSL / Web Audio static checker
 const webgpuCheck = spawnSync(

@@ -123,7 +123,7 @@ export function createStationPlatformBaseMaterials(
       const env = exp(delta.mul(delta).mul(-380.0))
         .mul(smoothstep(float(0.0), float(0.08), age))
         .mul(pow(clamp(float(1.0).sub(age), float(0), float(1)), float(1.75)))
-        .mul(smoothstep(float(0.48), float(0.32), dist));
+        .mul(smoothstep(float(0.32), float(0.48), dist).oneMinus());
 
       const wave = sin(delta.mul(64.0)).mul(env);
       const dirX = dx.div(dist);
@@ -196,9 +196,9 @@ export function createStationPlatformBaseMaterials(
     // with organic drip-line variation so ONLY under-canopy stays dry while all exposed concrete is rain-soaked!
     const dripJitter = warpX.mul(0.16);
     const dryCanX = smoothstep(float(-2.74), float(-2.36), wp.x.add(dripJitter)).mul(
-      smoothstep(float(5.68), float(5.32), wp.x.sub(dripJitter)),
+      smoothstep(float(5.32), float(5.68), wp.x.sub(dripJitter)).oneMinus(),
     );
-    const dryCanZ = smoothstep(float(-1.46), float(-1.82), wp.z.add(dripJitter));
+    const dryCanZ = smoothstep(float(-1.82), float(-1.46), wp.z.add(dripJitter)).oneMinus();
     const canopySheltered = dryCanX.mul(dryCanZ);
     const wetExposed = float(1.0).sub(canopySheltered);
     const rainSoak = clamp(
@@ -227,7 +227,7 @@ export function createStationPlatformBaseMaterials(
     const crackField = abs(
       mx_fractal_noise_float(vec3(wp.x.mul(1.65), wp.z.mul(1.65), float(9.1)), 4, 2.15, 0.52),
     );
-    const hairlineCrack = smoothstep(float(0.042), float(0.007), crackField).mul(0.42);
+    const hairlineCrack = smoothstep(float(0.007), float(0.042), crackField).oneMinus().mul(0.42);
 
     // Subtle per-slab tone variation + moss/grime near back fence (`z < -3.8`) + rust/water drip stain along canopy line (`z ~ -1.55`)!
     const slabTone = mix(float(0.84), float(1.1), slabHash);
@@ -241,16 +241,20 @@ export function createStationPlatformBaseMaterials(
 
     // Grounded contact AO beneath canopy columns, bench, portal sill & back safety fence!
     const portalFootDist = length(vec2(wp.x.sub(1.45), wp.z.sub(1.02)).mul(vec2(0.75, 1.45)));
-    const portalContactAO = smoothstep(float(1.65), float(0.35), portalFootDist).mul(0.24);
+    const portalContactAO = smoothstep(float(0.35), float(1.65), portalFootDist)
+      .oneMinus()
+      .mul(0.24);
     const benchAO = smoothstep(
-      float(1.35),
       float(0.35),
+      float(1.35),
       length(vec2(wp.x.sub(0.35), wp.z.add(3.65))),
-    ).mul(0.28);
-    const fenceGrime = smoothstep(float(-3.4), float(-4.5), wp.z).mul(0.38);
+    )
+      .oneMinus()
+      .mul(0.28);
+    const fenceGrime = smoothstep(float(-4.5), float(-3.4), wp.z).oneMinus().mul(0.38);
     const dripStreak = exp(pow(wp.z.add(1.56), float(2)).mul(-14.0))
       .mul(smoothstep(float(-2.7), float(-2.3), wp.x))
-      .mul(smoothstep(float(5.6), float(5.2), wp.x))
+      .mul(smoothstep(float(5.2), float(5.6), wp.x).oneMinus())
       .mul(stainNoise)
       .mul(0.34);
     let col = mix(baseGray, vec3(0.14, 0.165, 0.135), fenceGrime);
@@ -333,7 +337,7 @@ export function createStationPlatformBaseMaterials(
     const grain = mx_fractal_noise_float(wp.mul(8.5), 3, 2.15, 0.52).mul(0.5).add(0.5);
     const yEff = wp.y.add(warp);
 
-    const underTrack = smoothstep(float(-3.2), float(-3.8), wp.x);
+    const underTrack = smoothstep(float(-3.8), float(-3.2), wp.x).oneMinus();
     const footingConc = concTex
       .mul(vec3(0.52, 0.54, 0.57))
       .mul(mix(float(0.84), float(1.14), grain));
@@ -351,14 +355,14 @@ export function createStationPlatformBaseMaterials(
       .mul(vec3(0.24, 0.27, 0.32))
       .mul(mix(float(0.72), float(1.16), grain));
 
-    const m2 = smoothstep(float(-0.58), float(-0.67), yEff);
-    const m3 = smoothstep(float(-0.82), float(-0.92), yEff);
-    const m4 = smoothstep(float(-1.14), float(-1.26), yEff);
+    const m2 = smoothstep(float(-0.67), float(-0.58), yEff).oneMinus();
+    const m3 = smoothstep(float(-0.92), float(-0.82), yEff).oneMinus();
+    const m4 = smoothstep(float(-1.26), float(-1.14), yEff).oneMinus();
 
     let sCol = mix(layer1Col, layer2Gravel, m2);
     sCol = mix(sCol, layer3Clay, m3);
     sCol = mix(sCol, layer4Bedrock, m4);
-    const bottomShade = smoothstep(float(-0.35), float(-0.88), nw.y);
+    const bottomShade = smoothstep(float(-0.88), float(-0.35), nw.y).oneMinus();
     sCol = mix(sCol, vec3(0.06, 0.07, 0.085), bottomShade);
 
     strataMat.colorNode = sCol;

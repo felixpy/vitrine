@@ -221,5 +221,5 @@ bpy.ops.export_scene.gltf(
   world transforms match Blender at 24/30/60 fps in the runtime.
 - **Runtime playback, retargeting & IK hand-off**: once exported, wire deterministic
   `AnimationMixer` stepping, `SkeletonUtils.clone()` / `retargetClip()`, locomotion state machines,
-  2-bone foot IK, and disposal via `vitrine-threejs-webgpu`
-  (`references/character-animation-retargeting.md`).
+  2-bone foot IK, and disposal via sibling skill `vitrine-threejs-webgpu`
+  (`character-animation-retargeting.md`).

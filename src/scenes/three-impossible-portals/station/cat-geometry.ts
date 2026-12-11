@@ -236,14 +236,14 @@ export function createCatFurMaterial(
       .add(abs(lp.x).mul(12.0))
       .add(warp.mul(12.0));
     const stripeMask = smoothstep(float(0.52), float(0.84), sin(stripePhase).mul(0.5).add(0.5));
-    const spineMask = smoothstep(float(0.06), float(0.01), abs(lp.x)).mul(
-      smoothstep(float(0.04), float(-0.05), lp.z),
-    );
+    const spineMask = smoothstep(float(0.01), float(0.06), abs(lp.x))
+      .oneMinus()
+      .mul(smoothstep(float(-0.05), float(0.04), lp.z).oneMinus());
     // Soft creamy-white chest bib ONLY on front chest (+Z, mid-upper torso)
     const chestBib = smoothstep(float(0.045), float(0.095), lp.z)
-      .mul(smoothstep(float(0.075), float(0.02), abs(lp.x)))
+      .mul(smoothstep(float(0.02), float(0.075), abs(lp.x)).oneMinus())
       .mul(smoothstep(float(0.04), float(0.11), lp.y))
-      .mul(smoothstep(float(0.32), float(0.23), lp.y));
+      .mul(smoothstep(float(0.23), float(0.32), lp.y).oneMinus());
     whiteAccent = chestBib;
     coat = mix(
       coat,
@@ -264,7 +264,7 @@ export function createCatFurMaterial(
       .mul(0.5)
       .add(0.5);
     const cheekBars = smoothstep(float(0.03), float(0.075), abs(lp.x))
-      .mul(smoothstep(float(0.04), float(-0.02), lp.y))
+      .mul(smoothstep(float(-0.02), float(0.04), lp.y).oneMinus())
       .mul(
         smoothstep(
           float(0.54),
@@ -283,9 +283,10 @@ export function createCatFurMaterial(
       float(1),
     );
     // Subtle pale cream bridge around nose & lower jaw (blending smoothly into sculpted muzzle pads)
-    const lowerChinBlend = smoothstep(float(-0.012), float(-0.048), lp.y)
+    const lowerChinBlend = smoothstep(float(-0.048), float(-0.012), lp.y)
+      .oneMinus()
       .mul(smoothstep(float(0.03), float(0.072), lp.z))
-      .mul(smoothstep(float(0.05), float(0.018), abs(lp.x)));
+      .mul(smoothstep(float(0.018), float(0.05), abs(lp.x)).oneMinus());
     whiteAccent = lowerChinBlend;
     coat = mix(coat, gingerDeep, tabbyFace);
     coat = mix(coat, creamWhite, lowerChinBlend.mul(0.68));
@@ -294,8 +295,8 @@ export function createCatFurMaterial(
     const tipDark = smoothstep(float(0.042), float(0.072), lp.y).mul(0.55);
     const conchaMask = smoothstep(float(0.002), float(0.011), lp.z)
       .mul(smoothstep(float(0.008), float(0.024), lp.y))
-      .mul(smoothstep(float(0.064), float(0.042), lp.y))
-      .mul(smoothstep(float(0.026), float(0.008), abs(lp.x)));
+      .mul(smoothstep(float(0.042), float(0.064), lp.y).oneMinus())
+      .mul(smoothstep(float(0.008), float(0.026), abs(lp.x)).oneMinus());
     coat = mix(coat, gingerDeep, tipDark);
     coat = mix(coat, earBlush, conchaMask.mul(0.88));
   } else {

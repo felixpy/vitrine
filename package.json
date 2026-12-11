@@ -22,14 +22,18 @@
     "build": "pnpm run typecheck && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "cf-typegen": "wrangler types",
     "deploy": "pnpm run build && wrangler deploy",
     "preview:worker": "pnpm run build && wrangler dev",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
+    "format:py": "uvx ruff check --fix studio skills && uvx ruff format studio skills",
     "format:staged": "lint-staged --max-arg-length 4000",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
+    "lint:py": "uvx ruff check studio skills && uvx ruff format --check studio skills",
     "verify": "node scripts/verify-repo.mjs",
     "check:commit": "commitlint",
     "new:scene": "node scripts/create-scene.mjs",
@@ -70,6 +74,7 @@
     "typescript": "^5.8.3",
     "vite": "^8.4.1",
     "vite-plugin-glsl": "^1.6.3",
+    "vitest": "^5.1.2",
     "wrangler": "^4.171.0"
   }
 }

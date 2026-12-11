@@ -23,7 +23,7 @@ Defaults to scanning ./src if no paths are given.
 
 Options:
   --json            Emit machine-readable JSON summary
-  --strict          Treat warnings (e.g. inverted smoothstep / bumpMap) as errors (exit 1)
+  --strict          Treat warnings (e.g. procedural bumpMap) as errors (exit 1)
   --quiet-warnings  Suppress per-line warning details (still printed in summary count)
   --help            Show this help message`;
 
@@ -202,7 +202,7 @@ function checkFile(filePath) {
         findings.push({
           file: rel,
           line: lineAt(code, sm.index),
-          severity: low === high ? 'error' : 'warn',
+          severity: 'error',
           rule: 'wgsl-smoothstep-order',
           message: `smoothstep(${low}, ${high}, ...) has low >= high (WGSL validation error / UB). Swap bounds and invert with .oneMinus().`,
         });

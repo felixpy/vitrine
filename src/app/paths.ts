@@ -1,4 +1,4 @@
-const DIRECT_CDN_ASSET_PREFIXES = ['/assets/', '/draco/', '/previews/'] as const;
+const DIRECT_CDN_ASSET_PREFIXES = ['/assets/', '/previews/'] as const;
 const DEFAULT_DIRECT_CDN_ORIGIN = 'https://vitrine.felixpy.com';
 
 function resolveDirectAssetOrigin(): string {
@@ -8,7 +8,7 @@ function resolveDirectAssetOrigin(): string {
   }
   if (import.meta.env.PROD && typeof window !== 'undefined') {
     const host = window.location.hostname.toLowerCase();
-    // When served behind the `felixpy.com/vitrine` Vercel rewrite proxy, fetch immutable
+    // When served behind the `felixpy.com/vitrine` Vercel rewrite proxy, fetch static
     // binary 3D assets directly from the Cloudflare Workers edge domain to eliminate the
     // double-hop proxy miss (`x-vercel-cache: MISS`).
     if (host === 'felixpy.com' || host === 'www.felixpy.com') {
@@ -24,11 +24,11 @@ function isDirectCdnPath(path: string): boolean {
 }
 
 /**
- * Resolves a public-root asset path (such as `/assets/...`, `/previews/...`, or `/draco/`)
+ * Resolves a public-root asset path (such as `/assets/...` or `/previews/...`)
  * against Vite's configured `import.meta.env.BASE_URL`, allowing the app to run seamlessly
  * at both `/` (local dev) and subpath deployments like `https://felixpy.com/vitrine/`.
  *
- * In production behind the `felixpy.com` proxy, immutable binary assets automatically route
+ * In production behind the `felixpy.com` proxy, static binary assets automatically route
  * directly to the Cloudflare edge origin (`vitrine.felixpy.com`) with CORS enabled.
  */
 export function withBaseUrl(path: string): string {

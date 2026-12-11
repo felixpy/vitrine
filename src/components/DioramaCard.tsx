@@ -33,9 +33,13 @@ function lowPriorityPrefetch(url: string): void {
 function warmSceneResources(sceneId: string, engine: RegisteredScene['meta']['engine']): void {
   preloadSceneChunk(sceneId);
   if (engine === 'three') {
-    lowPriorityPrefetch(withBaseUrl('/draco/draco_wasm_wrapper.js'));
-    lowPriorityPrefetch(withBaseUrl('/draco/draco_decoder.wasm'));
     lowPriorityPrefetch(withBaseUrl(`/assets/${sceneId}/scene.glb`));
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (!conn?.saveData) {
+      void import('@engine/three/asset-loader')
+        .then(({ preloadDracoDecoder }) => preloadDracoDecoder())
+        .catch(() => {});
+    }
   }
 }
 

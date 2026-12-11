@@ -16,7 +16,13 @@
   },
   "overrides": [
     {
-      "files": ["src/**/*.ts", "src/**/*.tsx"],
+      "files": [
+        "src/**/*.ts",
+        "src/**/*.tsx",
+        "scripts/**/*.mjs",
+        "worker/**/*.ts",
+        "tests/**/*.ts"
+      ],
       "rules": {
         "eslint/max-lines": ["error", { "max": 500, "skipBlankLines": true, "skipComments": true }]
       }
@@ -52,7 +58,6 @@
     "worker-configuration.d.ts",
     "node_modules/**",
     "public/previews/**",
-    "public/draco/**",
     ".agents/**"
   ]
 }

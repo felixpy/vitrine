@@ -123,7 +123,7 @@ export function createTokyoArchitectureKit(track: TrackDisposable): TokyoArchite
 
     const topShade = nw.y.greaterThan(float(0.65)).select(float(0.74), float(1.0));
     // Realistic nocturnal rain-splash darkening near sidewalk base (`y < 2.2`)
-    const baseDamp = smoothstep(float(2.4), float(0.15), wp.y);
+    const baseDamp = smoothstep(float(0.15), float(2.4), wp.y).oneMinus();
     mat.colorNode = colTex.mul(topShade).mul(float(1.0).sub(baseDamp.mul(0.22)));
     mat.roughnessNode = clamp(
       rghTex.mul(baseRough).mul(float(1.0).sub(baseDamp.mul(0.26))),

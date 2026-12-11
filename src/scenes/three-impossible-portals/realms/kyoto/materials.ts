@@ -146,9 +146,9 @@ export function createKyotoMaterials(
       .mul(mix(float(0.84), float(1.14), grain))
       .add(vec3(0.14, 0.06, 0.02).mul(sunFade));
     // Damp mountain forest moss & rain splash near lower columns
-    const lowDamp = smoothstep(float(1.15), float(0.22), wp.y).mul(
-      smoothstep(float(0.42), float(0.76), flakeNoise),
-    );
+    const lowDamp = smoothstep(float(0.22), float(1.15), wp.y)
+      .oneMinus()
+      .mul(smoothstep(float(0.42), float(0.76), flakeNoise));
     let col = mix(richVerm, agedCedar, flakeMask);
     col = mix(col, vec3(0.14, 0.24, 0.09), lowDamp.mul(0.48));
     toriiVermilionMat.colorNode = col.mul(vAo);
@@ -284,9 +284,9 @@ export function createKyotoMaterials(
     )
       .mul(0.5)
       .add(0.5);
-    const baseMoss = smoothstep(float(1.65), float(0.18), wp.y).mul(
-      smoothstep(float(0.35), float(0.72), ridge),
-    );
+    const baseMoss = smoothstep(float(0.18), float(1.65), wp.y)
+      .oneMinus()
+      .mul(smoothstep(float(0.35), float(0.72), ridge));
     const barkBase = mix(vec3(0.11, 0.075, 0.055), vec3(0.24, 0.16, 0.11), ridge);
     cedarBarkMat.colorNode = mix(barkBase, vec3(0.16, 0.27, 0.09), baseMoss.mul(0.78));
     cedarBarkMat.roughnessNode = float(0.93);

@@ -105,12 +105,13 @@ export function addTokyoStreetSurface(
     const wetSheen = smoothstep(float(0.28), float(0.74), puddleNoise).mul(0.72).add(0.28);
 
     // Exact T-shaped roadway mask covering full approach + wide cross-avenue (`|x| < 56`)
-    const inApproach = smoothstep(float(3.78), float(3.2), abs(wp.x)).mul(
-      smoothstep(float(-17.9), float(-17.3), wp.z),
-    );
-    const inCrossAve = smoothstep(float(-17.2), float(-17.8), wp.z)
+    const inApproach = smoothstep(float(3.2), float(3.78), abs(wp.x))
+      .oneMinus()
+      .mul(smoothstep(float(-17.9), float(-17.3), wp.z));
+    const inCrossAve = smoothstep(float(-17.8), float(-17.2), wp.z)
+      .oneMinus()
       .mul(smoothstep(float(-25.8), float(-25.1), wp.z))
-      .mul(smoothstep(float(58.0), float(46.0), abs(wp.x)));
+      .mul(smoothstep(float(46.0), float(58.0), abs(wp.x)).oneMinus());
     const tRoadMask = clamp(inApproach.add(inCrossAve), float(0), float(1));
 
     const reflRgb = clamp(tokyoRoadRefl.rgb.mul(0.82), vec3(0, 0, 0), vec3(1.45, 1.45, 1.45));

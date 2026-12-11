@@ -51,7 +51,7 @@ export function loadBattlefieldAssets(
         viewportControls?.setLoadingProgress(0.06 + ratio * 0.58);
       }
     }),
-    loadPBRTextureSet(`${ASSET_BASE}/textures/nato_armor`, disposables, {
+    loadPBRTextureSet(`${ASSET_BASE}/textures/nato-armor`, disposables, {
       repeat: [1, 1],
       hasArm: true,
       flipY: false,
@@ -86,7 +86,7 @@ export function loadBattlefieldAssets(
       hasArm: true,
       flipY: false,
     }),
-    loadPBRTextureSet(`${ASSET_BASE}/textures/wild_grass`, disposables, {
+    loadPBRTextureSet(`${ASSET_BASE}/textures/wild-grass`, disposables, {
       repeat: [1, 1],
       hasArm: false,
       flipY: false,

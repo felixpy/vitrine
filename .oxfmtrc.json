@@ -9,7 +9,6 @@
     ".wrangler/**",
     "worker-configuration.d.ts",
     "public/previews/**",
-    "public/draco/**",
     ".agents/**"
   ]
 }

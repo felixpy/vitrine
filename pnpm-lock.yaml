@@ -258,8 +258,8 @@ importers:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
       vite-plugin-glsl:
-        specifier: ^1.6.3
-        version: 1.6.3(esbuild@0.28.2)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+        specifier: ^1.6.4
+        version: 1.6.4(esbuild@0.28.2)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -2217,8 +2217,8 @@ packages:
     resolution: {integrity: sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g==}
     engines: {node: '>=18.12.0'}
 
-  vite-plugin-glsl@1.6.3:
-    resolution: {integrity: sha512-TB5vhaN/o7ofY4cj79hHAx3zNI0JiTqLtZYHOzS0kXx8D2htIhil37yfiUfgHvalxJeBl8E2z5acnj/uQU7BpQ==}
+  vite-plugin-glsl@1.6.4:
+    resolution: {integrity: sha512-eJ5oGAu4d826sZdnv4wnnQUZHlshs3JfiuCvmfuWyLgjwAiKpC35V0h3fqFSfcPEcMaIG05/SZYL0NRJB2Ywew==}
     engines: {node: '>= 20.17.0', npm: '>= 10.8.3'}
     peerDependencies:
       '@rollup/pluginutils': ^5.x
@@ -4008,7 +4008,7 @@ snapshots:
 
   verkit@0.5.0: {}
 
-  vite-plugin-glsl@1.6.3(esbuild@0.28.2)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)):
+  vite-plugin-glsl@1.6.4(esbuild@0.28.2)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)):
     dependencies:
       vite: 8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
     optionalDependencies:

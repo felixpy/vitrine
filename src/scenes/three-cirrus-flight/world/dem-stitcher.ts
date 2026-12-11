@@ -105,35 +105,33 @@ export function smoothUnderwaterCoastalShelf(
   size: number,
 ): void {
   scratch.set(heights);
-  for (let pass = 0; pass < 3; pass++) {
-    const src = pass % 2 === 0 ? scratch : heights;
-    const dst = pass % 2 === 0 ? heights : scratch;
-    const dropPerTexel = 4.6 + pass * 1.4;
-    for (let py = 0; py < size; py++) {
-      const row = py * size;
-      const rowU = (py > 0 ? py - 1 : 0) * size;
-      const rowD = (py + 1 < size ? py + 1 : size - 1) * size;
-      for (let px = 0; px < size; px++) {
-        const idx = row + px;
-        const h0 = src[idx] ?? OPEN_OCEAN_BED_Y;
-        if (h0 >= -0.55) {
-          dst[idx] = h0;
-          continue;
-        }
-        const pxL = px > 0 ? px - 1 : 0;
-        const pxR = px + 1 < size ? px + 1 : size - 1;
-        let maxN = src[row + pxL] ?? h0;
-        const nR = src[row + pxR] ?? h0;
-        const nU = src[rowU + px] ?? h0;
-        const nD = src[rowD + px] ?? h0;
-        if (nR > maxN) maxN = nR;
-        if (nU > maxN) maxN = nU;
-        if (nD > maxN) maxN = nD;
-        const cappedMax = maxN > 2.4 ? 2.4 : maxN;
-        const shelfH = cappedMax - dropPerTexel;
-        const nextH = shelfH > h0 ? shelfH : h0;
-        dst[idx] = nextH < -1.25 ? nextH : -1.25;
+  // Single steep anti-staircase pass keeps shoreline edges clean without creating a wide
+  // artificial shallow-water halo around steep islands and fjord cliffs.
+  const dropPerTexel = 13.5;
+  for (let py = 0; py < size; py++) {
+    const row = py * size;
+    const rowU = (py > 0 ? py - 1 : 0) * size;
+    const rowD = (py + 1 < size ? py + 1 : size - 1) * size;
+    for (let px = 0; px < size; px++) {
+      const idx = row + px;
+      const h0 = scratch[idx] ?? OPEN_OCEAN_BED_Y;
+      if (h0 >= -0.55) {
+        heights[idx] = h0;
+        continue;
       }
+      const pxL = px > 0 ? px - 1 : 0;
+      const pxR = px + 1 < size ? px + 1 : size - 1;
+      let maxN = scratch[row + pxL] ?? h0;
+      const nR = scratch[row + pxR] ?? h0;
+      const nU = scratch[rowU + px] ?? h0;
+      const nD = scratch[rowD + px] ?? h0;
+      if (nR > maxN) maxN = nR;
+      if (nU > maxN) maxN = nU;
+      if (nD > maxN) maxN = nD;
+      const cappedMax = maxN > 1.2 ? 1.2 : maxN;
+      const shelfH = cappedMax - dropPerTexel;
+      const nextH = shelfH > h0 ? shelfH : h0;
+      heights[idx] = nextH < -1.8 ? nextH : -1.8;
     }
   }
   for (let py = 0; py < size; py++) {
@@ -145,10 +143,10 @@ export function smoothUnderwaterCoastalShelf(
         scratch[idx] = h0;
         continue;
       }
-      const hL = Math.min(heights[row + (px > 0 ? px - 1 : 0)] ?? h0, 2.0);
-      const hR = Math.min(heights[row + (px + 1 < size ? px + 1 : size - 1)] ?? h0, 2.0);
-      const avg = hL * 0.25 + h0 * 0.5 + hR * 0.25;
-      scratch[idx] = avg < -1.25 ? avg : -1.25;
+      const hL = Math.min(heights[row + (px > 0 ? px - 1 : 0)] ?? h0, 0.8);
+      const hR = Math.min(heights[row + (px + 1 < size ? px + 1 : size - 1)] ?? h0, 0.8);
+      const avg = hL * 0.2 + h0 * 0.6 + hR * 0.2;
+      scratch[idx] = avg < -1.8 ? avg : -1.8;
     }
   }
   for (let py = 0; py < size; py++) {
@@ -162,10 +160,10 @@ export function smoothUnderwaterCoastalShelf(
         heights[idx] = hOrig;
         continue;
       }
-      const hU = Math.min(scratch[rowU + px] ?? hOrig, 2.0);
-      const hD = Math.min(scratch[rowD + px] ?? hOrig, 2.0);
-      const avg = hU * 0.25 + hOrig * 0.5 + hD * 0.25;
-      heights[idx] = avg < -1.25 ? avg : -1.25;
+      const hU = Math.min(scratch[rowU + px] ?? hOrig, 0.8);
+      const hD = Math.min(scratch[rowD + px] ?? hOrig, 0.8);
+      const avg = hU * 0.2 + hOrig * 0.6 + hD * 0.2;
+      heights[idx] = avg < -1.8 ? avg : -1.8;
     }
   }
 }

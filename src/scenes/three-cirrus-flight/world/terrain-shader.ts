@@ -167,11 +167,11 @@ export function createTerrainMaterial(params: {
     const satGradZ = clamp(mix(bGradZ.mul(0.55), dGradZ, wDetail), float(-0.26), float(0.26));
 
     const coastalBed = mix(
-      color('#0a2740'),
-      color('#384447'),
-      smoothstep(float(-2.5), float(0.8), hC),
+      color('#071a29'),
+      color('#1d272c'),
+      smoothstep(float(-2.0), float(0.5), hC),
     );
-    const satAlbedo = mix(coastalBed, rawSat, smoothstep(float(-0.8), float(0.45), hC)).toVar();
+    const satAlbedo = mix(coastalBed, rawSat, smoothstep(float(-0.6), float(0.8), hC)).toVar();
 
     const nearGeoFade = smoothstep(float(10_500.0), float(36_000.0), camDist).oneMinus().toVar();
     const midGeoFade = smoothstep(float(13_500.0), float(66_000.0), camDist).oneMinus().toVar();
@@ -327,7 +327,10 @@ export function createTerrainMaterial(params: {
 
     const nWorld = normalize(macroN.add(mix(landPerturb, lakePerturb, inlandWaterMask))).toVar();
 
-    const wetness = uRainWetness
+    const shoreWetMask = smoothstep(float(0.0), float(4.5), hC.add(detailNoiseA.sub(0.5).mul(2.2)))
+      .oneMinus()
+      .mul(smoothstep(float(-0.7), float(0.15), hC));
+    const wetness = max(uRainWetness, shoreWetMask.mul(0.74))
       .mul(float(1.0).sub(snowMask.mul(0.92)))
       .mul(float(1.0).sub(inlandWaterMask));
 
@@ -457,7 +460,8 @@ export function createTerrainMaterial(params: {
       .mul(mix(float(1.0), microShade, float(0.78)));
 
     // Keep discard after derivative-based texture/bump ops so WGSL control flow remains uniform.
-    If(hC.lessThan(float(-0.45)), () => {
+    // Overlap deeply beneath y = 0 (-3.5 m) with ocean-shader (+4.5 m) to eliminate 1px coastal pinholes.
+    If(hC.lessThan(float(-3.5)), () => {
       Discard();
     });
 

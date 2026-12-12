@@ -13,6 +13,8 @@ export interface SceneMeta {
   readonly id: string;
   /** Human-readable display title */
   readonly title: string;
+  /** Override the portfolio brand in the document title and link previews. */
+  readonly siteName?: string;
   /** Concise public-facing curatorial description shown on portfolio cards */
   readonly subtitle: string;
   /** Short quiet exhibition classification (sentence case) */

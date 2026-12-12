@@ -47,11 +47,11 @@ export function useStageBridge({
   }, []);
 
   useEffect(() => {
-    document.title = `${meta.title} — Vitrine`;
+    document.title = `${meta.title} — ${meta.siteName ?? 'Vitrine'}`;
     return () => {
       document.title = 'Vitrine — Interactive WebGPU Works';
     };
-  }, [meta.title]);
+  }, [meta.title, meta.siteName]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setHintVisible(false), 4000);
@@ -70,6 +70,7 @@ export function useStageBridge({
       setIsFullscreen(Boolean(document.fullscreenElement));
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -79,7 +80,7 @@ export function useStageBridge({
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
 
-      if (event.code === 'Space') {
+      if (event.code === 'Space' && !(target instanceof Element && target.closest('button, a'))) {
         event.preventDefault();
         viewportControls.togglePaused();
         return;

@@ -6,51 +6,44 @@ import {
   CRUISE_MIN_TAS_KT,
   METERS_TO_FEET,
 } from '@scenes/three-cirrus-flight/config/constants';
-import {
-  GRAND_TOUR_WAYPOINTS,
-  REAL_EARTH_REGIONS,
-  REGION_SPAWNS,
-} from '@scenes/three-cirrus-flight/config/regions.catalog';
+import { ALPINE_ROUTE, ALPS, SPAWN } from '@scenes/three-cirrus-flight/config/regions.catalog';
 import {
   clamp,
   computeThrottleForTas,
   createInitialTelemetry,
   damp,
   DEG_TO_RAD,
-  detectRegionAtPosition,
   getWeatherTurbulenceScale,
   headingDegFromYaw,
   sampleIsaAtmosphere,
   sampleTurbulence,
   selectNearestTourWaypoint,
   STD_BARO_INHG,
-  waypointIndexForRegion,
   wrapAngleRad,
 } from '@scenes/three-cirrus-flight/simulation/flight-atmosphere';
-import type { RealEarthLandRegionId, WeatherPreset } from '@scenes/three-cirrus-flight/types';
+import type { WeatherPreset } from '@scenes/three-cirrus-flight/types';
 import {
   clampCPU,
-  classifyActiveRegion,
   createGeoTransform,
-  evaluateArchipelagoMasks,
+  alpineMask,
   fallbackGeoElevation,
   fbm3CPU,
   fractCPU,
   hash21CPU,
   localOffsetToTileFrac,
   mixCPU,
-  REGION_TRANSFORMS,
+  ALPINE_GEO,
   ridged3CPU,
   smoothstepCPU,
   tileToWorldBounds,
   vnoise2CPU,
   worldToTileFrac,
 } from '@scenes/three-cirrus-flight/world/geo-math';
-import {
-  EARTH_CIRCUMFERENCE_M,
-  LAND_REGION_IDS,
-} from '@scenes/three-cirrus-flight/world/world-constants';
-import { describe, expect, it } from 'vitest';
+import { EARTH_CIRCUMFERENCE_M } from '@scenes/three-cirrus-flight/world/world-constants';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PerspectiveCamera } from 'three';
+import { createFlightDynamics } from '@scenes/three-cirrus-flight/simulation/flight-dynamics';
+import { intersectsAlps } from '@scenes/three-cirrus-flight/world/tile-scheduler';
 
 describe('Cirrus SR22T ISA atmosphere & flight math', () => {
   it('computes standard ISA sea-level and cruise-altitude density ratio and OAT', () => {
@@ -155,79 +148,66 @@ describe('Cirrus SR22T ISA atmosphere & flight math', () => {
     }
   });
 
-  it('detects regions, ranks tour waypoints, and builds consistent initial telemetry', () => {
-    for (const id of LAND_REGION_IDS) {
-      const spec = REAL_EARTH_REGIONS[id];
-      expect(detectRegionAtPosition(spec.worldCenter.x, spec.worldCenter.z)).toBe(id);
-    }
-    expect(detectRegionAtPosition(250_000, -250_000)).toBe('open-ocean');
-
-    expect(waypointIndexForRegion('swiss-alps')).toBe(0);
-    expect(waypointIndexForRegion('norwegian-fjords')).toBe(2);
-    expect(waypointIndexForRegion('sf-bay')).toBe(4);
-    expect(waypointIndexForRegion('open-ocean')).toBe(4);
-
+  it('ranks circuit waypoints and preserves the original cruise at spawn', () => {
     // Standing right on waypoint 0 (< 1800 m) excludes it so autopilot picks a different leg.
-    const wp0 = GRAND_TOUR_WAYPOINTS[0]!;
+    const wp0 = ALPINE_ROUTE[0]!;
     const nextIdx = selectNearestTourWaypoint(wp0.x, wp0.z, 0);
     expect(nextIdx).not.toBe(0);
     expect(nextIdx).toBeGreaterThanOrEqual(0);
-    expect(nextIdx).toBeLessThan(GRAND_TOUR_WAYPOINTS.length);
+    expect(nextIdx).toBeLessThan(ALPINE_ROUTE.length);
 
-    const telemetry = createInitialTelemetry('swiss-alps', 0.78);
+    const telemetry = createInitialTelemetry(0.78);
     const { sigma, oatC } = sampleIsaAtmosphere(CRUISE_ALTITUDE_METERS);
     expect(telemetry.iasKt).toBeCloseTo(CRUISE_DEFAULT_TAS_KT * Math.sqrt(sigma), 8);
     expect(telemetry.tasKt).toBe(CRUISE_DEFAULT_TAS_KT);
     expect(telemetry.oatC).toBe(oatC);
     expect(telemetry.baroInHg).toBe(STD_BARO_INHG);
-    expect(telemetry.posX).toBe(REGION_SPAWNS['swiss-alps'].x);
-    expect(telemetry.posZ).toBe(REGION_SPAWNS['swiss-alps'].z);
+    expect(telemetry.posX).toBe(SPAWN.x);
+    expect(telemetry.posZ).toBe(SPAWN.z);
   });
 });
 
 describe('Cirrus geographic & Web Mercator tile math', () => {
   it('computes Web Mercator origin and latitude-scaled meter-to-normalized factor', () => {
-    const equator = createGeoTransform('eq', 'island', 0, 0, 0, 0);
+    const equator = createGeoTransform(0, 0, 0, 0);
     expect(equator.normX0).toBeCloseTo(0.5, 12);
     expect(equator.normY0).toBeCloseTo(0.5, 12);
     expect(equator.cosLat).toBeCloseTo(1.0, 12);
     expect(equator.normPerMeter).toBeCloseTo(1 / EARTH_CIRCUMFERENCE_M, 15);
 
-    const highLat = createGeoTransform('north', 'norwegian-fjords', 0, 0, 60, 0);
+    const highLat = createGeoTransform(0, 0, 60, 0);
     expect(highLat.cosLat).toBeCloseTo(0.5, 10);
     expect(highLat.normPerMeter).toBeCloseTo(equator.normPerMeter * 2, 14);
     expect(highLat.normY0).toBeLessThan(0.5);
   });
 
-  it('round-trips worldToTileFrac and tileToWorldBounds across regions and zoom levels', () => {
+  it('round-trips worldToTileFrac and tileToWorldBounds across zoom levels', () => {
     const zooms = [10, 12, 13];
-    for (const id of LAND_REGION_IDS) {
-      const geo = REGION_TRANSFORMS[id];
-      for (const z of zooms) {
-        const centerTile = worldToTileFrac(geo, geo.worldCenterX, geo.worldCenterZ, z);
-        const tx = Math.floor(centerTile.tx);
-        const ty = Math.floor(centerTile.ty);
-        const bounds = tileToWorldBounds(geo, z, tx, ty);
+    const geo = ALPINE_GEO;
+    for (const z of zooms) {
+      const centerTile = worldToTileFrac(geo, geo.worldCenterX, geo.worldCenterZ, z);
+      const tx = Math.floor(centerTile.tx);
+      const ty = Math.floor(centerTile.ty);
+      const bounds = tileToWorldBounds(geo, z, tx, ty);
 
-        expect(bounds.maxX).toBeGreaterThan(bounds.minX);
-        expect(bounds.maxZ).toBeGreaterThan(bounds.minZ);
-        expect(geo.worldCenterX).toBeGreaterThanOrEqual(bounds.minX);
-        expect(geo.worldCenterX).toBeLessThanOrEqual(bounds.maxX);
-        expect(geo.worldCenterZ).toBeGreaterThanOrEqual(bounds.minZ);
-        expect(geo.worldCenterZ).toBeLessThanOrEqual(bounds.maxZ);
+      expect(bounds.maxX).toBeGreaterThan(bounds.minX);
+      expect(bounds.maxZ).toBeGreaterThan(bounds.minZ);
+      expect(geo.worldCenterX).toBeGreaterThanOrEqual(bounds.minX);
+      expect(geo.worldCenterX).toBeLessThanOrEqual(bounds.maxX);
+      expect(geo.worldCenterZ).toBeGreaterThanOrEqual(bounds.minZ);
+      expect(geo.worldCenterZ).toBeLessThanOrEqual(bounds.maxZ);
 
-        const tl = worldToTileFrac(geo, bounds.minX, bounds.minZ, z);
-        const br = worldToTileFrac(geo, bounds.maxX, bounds.maxZ, z);
-        expect(tl.tx).toBeCloseTo(tx, 8);
-        expect(tl.ty).toBeCloseTo(ty, 8);
-        expect(br.tx).toBeCloseTo(tx + 1, 8);
-        expect(br.ty).toBeCloseTo(ty + 1, 8);
-      }
+      const tl = worldToTileFrac(geo, bounds.minX, bounds.minZ, z);
+      const br = worldToTileFrac(geo, bounds.maxX, bounds.maxZ, z);
+      expect(tl.tx).toBeCloseTo(tx, 8);
+      expect(tl.ty).toBeCloseTo(ty, 8);
+      expect(br.tx).toBeCloseTo(tx + 1, 8);
+      expect(br.ty).toBeCloseTo(ty + 1, 8);
     }
   });
 
   it('doubles tile coordinates and halves world tile extent for each +1 zoom level', () => {
-    const geo = REGION_TRANSFORMS['swiss-alps'];
+    const geo = ALPINE_GEO;
     const z10 = localOffsetToTileFrac(geo, 4200, -1800, 10);
     const z11 = localOffsetToTileFrac(geo, 4200, -1800, 11);
     expect(z11.tx).toBeCloseTo(z10.tx * 2, 10);
@@ -269,28 +249,126 @@ describe('Cirrus geographic & Web Mercator tile math', () => {
     expect(hash21CPU(17, 42)).toBeCloseTo(hash21CPU(17 + 512, 42 - 512), 12);
   });
 
-  it('classifies archipelago region masks and produces finite fallback elevations', () => {
-    for (const id of LAND_REGION_IDS) {
-      const center = REAL_EARTH_REGIONS[id].worldCenter;
-      const masks = evaluateArchipelagoMasks(center.x, center.z);
-      expect(classifyActiveRegion(masks)).toBe(id);
+  it('keeps one continuous shoreline and no distant land in every heading', () => {
+    const { x, z } = ALPS.worldCenter;
+    expect(ALPS.geoCenter).toEqual({ lat: 46.58, lon: 7.98 });
+    expect({ x, z }).toEqual({ x: 0, z: -12_000 });
+    expect(SPAWN).toMatchObject({ x: 4200, z: 1800, yaw: 0.34 });
+    expect(alpineMask(SPAWN.x, SPAWN.z)).toBe(1);
+    expect(fallbackGeoElevation(x, z)).toBeGreaterThan(560);
+    for (let a = 0; a < 360; a++) {
+      const dx = Math.sin(a * DEG_TO_RAD),
+        dz = Math.cos(a * DEG_TO_RAD);
+      let previous = 1;
+      let hasSlope = false;
+      for (let d = 15_000; d <= 25_000; d += 125) {
+        const value = alpineMask(x + d * dx, z + d * dz);
+        if (value > previous || value < 0) throw new Error(`Non-monotone coast at ${a}°, ${d} m`);
+        hasSlope ||= value > 0 && value < 1;
+        previous = value;
+      }
+      expect(hasSlope).toBe(true);
+      expect(previous).toBe(0);
+      expect(alpineMask(x + 500_000 * dx, z + 500_000 * dz)).toBe(0);
+      expect(intersectsAlps(x + 56_000 * dx, z + 56_000 * dz, 12_000)).toBe(false);
     }
+  });
+});
 
-    const oceanMasks = evaluateArchipelagoMasks(-150_000, 150_000);
-    expect(classifyActiveRegion(oceanMasks)).toBe('open-ocean');
-
-    const kinds: readonly RealEarthLandRegionId[] = LAND_REGION_IDS;
-    for (const id of kinds) {
-      const geo = REGION_TRANSFORMS[id];
-      const elev = fallbackGeoElevation(geo, geo.worldCenterX, geo.worldCenterZ);
-      expect(Number.isFinite(elev)).toBe(true);
+describe('Alpine flight envelope', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  function flight() {
+    vi.stubGlobal('window', new EventTarget());
+    const sim = createFlightDynamics({
+      domElement: new EventTarget() as HTMLElement,
+      sampleElevation: (x, z) => 1800 * alpineMask(x, z),
+    });
+    const camera = new PerspectiveCamera(60, 1.77, 0.1, 500_000);
+    let elapsed = 0;
+    function step(autopilot: boolean) {
+      elapsed += 0.08;
+      return sim.update({
+        dt: 0.08,
+        elapsed,
+        camera,
+        cameraMode: 'chase',
+        weather: 'clear-alpine',
+        inCloud: 0,
+        autopilot,
+        flaps: 0,
+      });
     }
+    return { sim, step };
+  }
 
-    const alpsGeo = REGION_TRANSFORMS['swiss-alps'];
-    const alpsElev = fallbackGeoElevation(alpsGeo, alpsGeo.worldCenterX, alpsGeo.worldCenterZ);
-    expect(alpsElev).toBeGreaterThan(560);
+  it('continuously circuits the home range on autopilot', () => {
+    const { sim, step } = flight();
+    try {
+      const targets: string[] = [];
+      let farthest = 0;
+      for (let k = 0; k < 22_500; k++) {
+        const t = step(true);
+        if (targets.at(-1) !== t.activeWaypoint) targets.push(t.activeWaypoint);
+        farthest = Math.max(
+          farthest,
+          Math.hypot(t.posX - ALPS.worldCenter.x, t.posZ - ALPS.worldCenter.z),
+        );
+      }
+      const loop = ALPINE_ROUTE.map((wp) => wp.name);
+      expect(targets.slice(0, 2 * loop.length)).toEqual([...loop, ...loop]);
+      expect(farthest).toBeLessThan(18_000);
+    } finally {
+      sim.dispose();
+    }
+  });
 
-    const atollGeo = createGeoTransform('atoll-1', 'atoll', 0, 0, -16.5, -151.7);
-    expect(fallbackGeoElevation(atollGeo, 1600, 0)).toBeCloseTo(12.4, 6);
+  it('resets from manual flight without retargeting a nearer waypoint', () => {
+    const { sim, step } = flight();
+    try {
+      sim.aircraftPosition.set(220_000, 12_000, 180_000);
+      expect(step(false).region).toBe('open-ocean');
+      sim.reset();
+      expect(sim.getTelemetry()).toMatchObject({
+        activeWaypoint: 'JUNGFRAU',
+        weather: 'golden-cumulus',
+        posX: 4200,
+        posY: 12000,
+        posZ: 1800,
+        region: 'swiss-alps',
+        tasKt: 213,
+      });
+      expect(sim.getTelemetry().headingDeg).toBeCloseTo(headingDegFromYaw(0.34));
+      expect(step(true).activeWaypoint).toBe('JUNGFRAU');
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it('allows continuous departure past the old 185 km turn and return by choice', () => {
+    const { sim, step } = flight();
+    try {
+      const t = step(false);
+      const heading = t.headingDeg;
+      let previousRadius = 0;
+      let largestDrift = 0;
+      for (let k = 0; k < 48_000; k++) {
+        step(false);
+        const radius = Math.hypot(t.posX - SPAWN.x, t.posZ - SPAWN.z);
+        if (radius < previousRadius || (k > 0 && radius - previousRadius > 9))
+          throw new Error('Position discontinuity');
+        previousRadius = radius;
+        largestDrift = Math.max(largestDrift, Math.abs(t.headingDeg - heading));
+      }
+      expect(previousRadius).toBeGreaterThan(410_000);
+      expect(largestDrift).toBeLessThan(4);
+      expect(t.region).toBe('open-ocean');
+      for (let k = 0; k < 54_000 && t.region !== 'swiss-alps'; k++) step(true);
+      expect(t.region).toBe('swiss-alps');
+      sim.reset();
+      expect(sim.aircraftPosition.toArray()).toEqual([4200, 12_000, 1800]);
+      expect(step(true).activeWaypoint).toBe('JUNGFRAU');
+    } finally {
+      sim.dispose();
+    }
   });
 });

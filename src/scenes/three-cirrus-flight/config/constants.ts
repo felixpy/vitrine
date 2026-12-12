@@ -21,7 +21,6 @@ export const DEFAULT_CIRRUS_PARAMS: CirrusParams = {
   cloudCoverage: 0.58,
   cameraMode: 'chase',
   autopilot: true,
-  region: 'swiss-alps',
   flaps: 0,
   radioStation: 'off',
   radioVolume: 0.55,

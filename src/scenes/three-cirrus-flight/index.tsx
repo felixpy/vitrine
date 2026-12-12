@@ -11,7 +11,6 @@ import type {
   CockpitToastEvent,
   FlightTelemetry,
   RadioStationId,
-  RegionPreset,
   WeatherPreset,
 } from './types';
 import {
@@ -29,7 +28,6 @@ export default function ThreeCirrusFlightPage() {
     DEFAULT_CIRRUS_PARAMS.cameraMode,
   );
   const [activeWeather, setActiveWeather] = useState<WeatherPreset>(DEFAULT_CIRRUS_PARAMS.weather);
-  const [activeRegion, setActiveRegion] = useState<RegionPreset>(DEFAULT_CIRRUS_PARAMS.region);
   const [activeSunElevation, setActiveSunElevation] = useState<number>(
     DEFAULT_CIRRUS_PARAMS.sunElevation,
   );
@@ -95,7 +93,6 @@ export default function ThreeCirrusFlightPage() {
     activeWeather,
     activeSunElevation,
     activeSunAzimuth,
-    activeRegion,
     activeCameraMode,
     activeRadioStation,
     activeRadioVolume,
@@ -112,7 +109,6 @@ export default function ThreeCirrusFlightPage() {
     onChange: (key, value) => {
       if (key === 'cameraMode') setActiveCameraMode(value as CameraMode);
       else if (key === 'weather') setActiveWeather(value as WeatherPreset);
-      else if (key === 'region') setActiveRegion(value as RegionPreset);
       else if (key === 'sunElevation') setActiveSunElevation(value as number);
       else if (key === 'sunAzimuth') setActiveSunAzimuth(value as number);
       else if (key === 'radioStation') setActiveRadioStation(value as RadioStationId);
@@ -122,9 +118,10 @@ export default function ThreeCirrusFlightPage() {
 
   useEffect(() => {
     return viewportControls.registerDirectorActions({
+      setLayerVisible: (id: string, visible: boolean) =>
+        viewportControls.setLayerVisible(id, visible),
       setShot: (shotId: number) => handleRef.current?.setShot(shotId),
       setWeather: (weather: WeatherPreset) => handleRef.current?.setWeather(weather),
-      setRegion: (region: RegionPreset) => handleRef.current?.setRegion(region),
       setTimeOfDay: (sunElevation: number, sunAzimuth?: number) =>
         handleRef.current?.setTimeOfDay(sunElevation, sunAzimuth),
       setCloudCoverage: (coverage: number) => handleRef.current?.setCloudCoverage(coverage),
@@ -146,7 +143,6 @@ export default function ThreeCirrusFlightPage() {
         onParamsSync: (patch) => {
           if (patch.cameraMode !== undefined) setActiveCameraMode(patch.cameraMode);
           if (patch.weather !== undefined) setActiveWeather(patch.weather);
-          if (patch.region !== undefined) setActiveRegion(patch.region);
           if (patch.sunElevation !== undefined) setActiveSunElevation(patch.sunElevation);
           if (patch.sunAzimuth !== undefined) setActiveSunAzimuth(patch.sunAzimuth);
           if (patch.radioStation !== undefined) setActiveRadioStation(patch.radioStation);

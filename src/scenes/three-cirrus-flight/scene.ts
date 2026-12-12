@@ -69,7 +69,6 @@ export async function createCirrusFlightScene(
   const terrain = createTerrainWorld({
     applyAerialPerspective: atmosphere.applyAerialPerspective,
     sampleCloudShadow: atmosphere.sampleCloudShadow,
-    initialRegion: params.region,
   });
   scene.add(terrain.terrainGroup);
   disposables.add(() => terrain.dispose());
@@ -116,8 +115,8 @@ export async function createCirrusFlightScene(
 
   const flightDynamics = createFlightDynamics({
     domElement: canvas,
+    isPaused: () => viewportControls.state.paused,
     sampleElevation: (x, z) => terrain.sampleElevation(x, z),
-    initialRegion: params.region,
     initialCameraMode: params.cameraMode,
     initialAutopilot: params.autopilot,
     ...createFlightSyncCallbacks(params, callbacks),
@@ -126,7 +125,6 @@ export async function createCirrusFlightScene(
   disposables.add(() => flightDynamics.dispose());
 
   const state: SceneDirectorState = {
-    currentRegion: params.region,
     currentRadioStation: params.radioStation,
     currentRadioVolume: params.radioVolume,
     cloudsVisible: true,
@@ -180,11 +178,6 @@ export async function createCirrusFlightScene(
     flightDynamics.setAutopilot(params.autopilot);
     flightDynamics.setFlaps(params.flaps);
 
-    if (params.region !== state.currentRegion) {
-      state.currentRegion = params.region;
-      flightDynamics.setRegion(state.currentRegion);
-      atmosphere.resetTemporalHistory?.();
-    }
     if (params.radioStation !== state.currentRadioStation) {
       state.currentRadioStation = params.radioStation;
       audio.setRadioStation?.(state.currentRadioStation);
@@ -208,7 +201,6 @@ export async function createCirrusFlightScene(
       autopilot: params.autopilot,
       cameraMode: params.cameraMode,
       flaps: params.flaps,
-      region: state.currentRegion,
     });
 
     atmosphere.update({
@@ -224,7 +216,6 @@ export async function createCirrusFlightScene(
       cloudCoverage: params.cloudCoverage,
       cloudsVisible: state.cloudsVisible,
       weatherFxVisible: state.weatherFxVisible,
-      region: state.currentRegion,
     });
 
     const lightningFlash = atmosphere.getLightningFlashIntensity();

@@ -7,8 +7,8 @@ import {
   CRUISE_MIN_TAS_KT,
   METERS_TO_FEET,
 } from '../config/constants';
-import { GRAND_TOUR_WAYPOINTS, REAL_EARTH_REGIONS, REGION_SPAWNS } from '../config/regions.catalog';
-import type { FlightTelemetry, RegionPreset, WeatherPreset } from '../types';
+import { ALPINE_ROUTE, SPAWN } from '../config/regions.catalog';
+import type { FlightTelemetry, WeatherPreset } from '../types';
 
 export const GRAVITY = 9.80665;
 const GAS_CONSTANT_AIR = 287.05;
@@ -92,55 +92,14 @@ export function sampleTurbulence(t: number, phase: number): number {
   );
 }
 
-export function detectRegionAtPosition(x: number, z: number): RegionPreset {
-  const landRegions = [
-    REAL_EARTH_REGIONS['swiss-alps'],
-    REAL_EARTH_REGIONS['norwegian-fjords'],
-    REAL_EARTH_REGIONS['sf-bay'],
-  ];
-
-  let bestRegion: RegionPreset = 'open-ocean';
-  let bestDist = Number.POSITIVE_INFINITY;
-
-  for (let i = 0; i < landRegions.length; i += 1) {
-    const reg = landRegions[i];
-    if (!reg) continue;
-    const half = reg.sizeMeters * 0.54;
-    const dx = x - reg.worldCenter.x;
-    const dz = z - reg.worldCenter.z;
-    if (Math.abs(dx) <= half && Math.abs(dz) <= half) {
-      const dist = Math.hypot(dx, dz);
-      if (dist < bestDist) {
-        bestDist = dist;
-        bestRegion = reg.id;
-      }
-    }
-  }
-
-  return bestRegion;
-}
-
-export function waypointIndexForRegion(region: RegionPreset): number {
-  switch (region) {
-    case 'swiss-alps':
-      return 0;
-    case 'norwegian-fjords':
-      return 2;
-    case 'sf-bay':
-      return 4;
-    case 'open-ocean':
-      return 4;
-  }
-}
-
 export function selectNearestTourWaypoint(posX: number, posZ: number, yawRad: number): number {
   let bestIdx = 0;
   let bestScore = Number.POSITIVE_INFINITY;
   const fx = -Math.sin(yawRad);
   const fz = -Math.cos(yawRad);
 
-  for (let i = 0; i < GRAND_TOUR_WAYPOINTS.length; i += 1) {
-    const wp = GRAND_TOUR_WAYPOINTS[i];
+  for (let i = 0; i < ALPINE_ROUTE.length; i += 1) {
+    const wp = ALPINE_ROUTE[i];
     if (!wp) continue;
     const dx = wp.x - posX;
     const dz = wp.z - posZ;
@@ -156,10 +115,7 @@ export function selectNearestTourWaypoint(posX: number, posZ: number, yawRad: nu
   return bestIdx;
 }
 
-export function createInitialTelemetry(
-  initialRegion: RegionPreset,
-  initialThrottle: number,
-): FlightTelemetry {
+export function createInitialTelemetry(initialThrottle: number): FlightTelemetry {
   const initialIsa = sampleIsaAtmosphere(CRUISE_ALTITUDE_METERS);
   return {
     iasKt: CRUISE_DEFAULT_TAS_KT * Math.sqrt(initialIsa.sigma),
@@ -167,7 +123,7 @@ export function createInitialTelemetry(
     altFt: CRUISE_ALTITUDE_FT,
     aglFt: CRUISE_ALTITUDE_FT - 2600,
     vsiFpm: 0,
-    headingDeg: 340,
+    headingDeg: headingDegFromYaw(SPAWN.yaw),
     pitchDeg: 0,
     rollDeg: 0,
     throttle: initialThrottle,
@@ -179,12 +135,12 @@ export function createInitialTelemetry(
     onGround: false,
     weather: 'golden-cumulus',
     inCloud: 0,
-    posX: REGION_SPAWNS[initialRegion].x,
+    posX: SPAWN.x,
     posY: CRUISE_ALTITUDE_METERS,
-    posZ: REGION_SPAWNS[initialRegion].z,
-    region: initialRegion,
+    posZ: SPAWN.z,
+    region: 'swiss-alps',
     oatC: initialIsa.oatC,
     baroInHg: STD_BARO_INHG,
-    activeWaypoint: REGION_SPAWNS[initialRegion].waypointName,
+    activeWaypoint: ALPINE_ROUTE[0].name,
   };
 }

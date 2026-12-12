@@ -6,7 +6,6 @@ import {
   DEFAULT_CIRRUS_PARAMS,
 } from '../config/constants';
 import { getRadioStation, RADIO_STATIONS } from '../config/radio.catalog';
-import { REGION_SPAWNS } from '../config/regions.catalog';
 import { TIME_OF_DAY_PRESETS, WEATHER_OPTIONS } from '../config/weather.presets';
 import type {
   AtmosphereCloudsHandle,
@@ -17,21 +16,15 @@ import type {
   FlightDynamicsHandle,
   FlightTelemetry,
   RadioStationId,
-  RegionPreset,
   TerrainWorldHandle,
   WeatherPreset,
 } from '../types';
-
-function isValidRegion(region: string): region is RegionPreset {
-  return Object.prototype.hasOwnProperty.call(REGION_SPAWNS, region);
-}
 
 function isValidRadioStation(stationId: string): stationId is RadioStationId {
   return RADIO_STATIONS.some((s) => s.id === stationId);
 }
 
 export interface SceneDirectorState {
-  currentRegion: RegionPreset;
   currentRadioStation: RadioStationId;
   currentRadioVolume: number;
   cloudsVisible: boolean;
@@ -107,18 +100,8 @@ export function createSceneDirector(deps: {
         cloudCoverage: params.cloudCoverage,
         cloudsVisible: state.cloudsVisible,
         weatherFxVisible: state.weatherFxVisible,
-        region: state.currentRegion,
       });
     }
-    stepSimulation(0, state.lastElapsed);
-  };
-
-  const setRegion = (region: RegionPreset) => {
-    if (!isValidRegion(region)) return;
-    state.currentRegion = region;
-    syncParams({ region });
-    flightDynamics.setRegion(region);
-    atmosphere.resetTemporalHistory?.();
     stepSimulation(0, state.lastElapsed);
   };
 
@@ -219,7 +202,6 @@ export function createSceneDirector(deps: {
   };
 
   const reset = () => {
-    state.currentRegion = DEFAULT_CIRRUS_PARAMS.region;
     state.currentRadioStation = DEFAULT_CIRRUS_PARAMS.radioStation;
     state.currentRadioVolume = DEFAULT_CIRRUS_PARAMS.radioVolume;
     audio.setRadioStation?.(state.currentRadioStation);
@@ -238,7 +220,7 @@ export function createSceneDirector(deps: {
     readyMs,
     weather: params.weather,
     cameraMode: params.cameraMode,
-    region: state.currentRegion,
+    region: state.lastTelemetry.region,
     cruiseAltitudeMeters: CRUISE_ALTITUDE_METERS,
     autopilot: params.autopilot,
     telemetry: { ...state.lastTelemetry },
@@ -252,7 +234,6 @@ export function createSceneDirector(deps: {
     },
     setShot,
     setWeather,
-    setRegion,
     setTimeOfDay,
     setCloudCoverage,
     setAutopilot,
@@ -290,12 +271,6 @@ export function createFlightSyncCallbacks(
       if (Math.abs(params.flaps - flaps) > 0.001) {
         params.flaps = flaps;
         callbacks?.onParamsSync?.({ flaps });
-      }
-    },
-    onRegionChange: (region: RegionPreset) => {
-      if (params.region !== region) {
-        params.region = region;
-        callbacks?.onParamsSync?.({ region });
       }
     },
   };

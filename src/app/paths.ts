@@ -1,3 +1,5 @@
+export const HOME_URL = 'https://felixpy.com';
+
 const DIRECT_CDN_ASSET_PREFIXES = ['/assets/', '/previews/'] as const;
 const DEFAULT_DIRECT_CDN_ORIGIN = 'https://vitrine.felixpy.com';
 

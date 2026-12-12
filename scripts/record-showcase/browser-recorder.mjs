@@ -14,6 +14,12 @@ export class CDPClient {
     this.ws = ws;
     this.nextId = 1;
     this.pending = new Map();
+    this.listeners = new Map();
+    ws.addEventListener('close', ({ code }) => {
+      for (const item of this.pending.values())
+        item.reject(new Error('Chrome connection closed (' + code + ')'));
+      this.pending.clear();
+    });
     ws.addEventListener('message', (event) => {
       const msg = JSON.parse(String(event.data));
       if (msg.id && this.pending.has(msg.id)) {
@@ -24,14 +30,41 @@ export class CDPClient {
         } else {
           res(msg.result);
         }
+      } else if (msg.method) {
+        const handlers = this.listeners.get(msg.method);
+        if (handlers) for (const fn of handlers) fn(msg.params);
       }
     });
+  }
+
+  on(method, fn) {
+    if (!this.listeners.has(method)) this.listeners.set(method, new Set());
+    this.listeners.get(method).add(fn);
+    return () => this.listeners.get(method)?.delete(fn);
   }
 
   send(method, params = {}) {
     const id = this.nextId++;
     return new Promise((res, rej) => {
-      this.pending.set(id, { resolve: res, reject: rej });
+      if (this.ws.readyState !== WebSocket.OPEN)
+        return rej(new Error('Chrome disconnected during ' + method));
+      const timer = setTimeout(
+        () => {
+          this.pending.delete(id);
+          rej(new Error('Chrome timed out during ' + method));
+        },
+        method === 'Runtime.evaluate' ? 150_000 : 30_000,
+      );
+      this.pending.set(id, {
+        resolve: (value) => {
+          clearTimeout(timer);
+          res(value);
+        },
+        reject: (error) => {
+          clearTimeout(timer);
+          rej(error);
+        },
+      });
       this.ws.send(JSON.stringify({ id, method, params }));
     });
   }
@@ -182,20 +215,22 @@ export async function renderWatermarkPng(cdp, outputPath, width, height, handle,
   await cdp.send('Emulation.setDefaultBackgroundColorOverride');
 }
 
-export async function waitForStageReady(cdp, slug, width) {
-  for (let i = 0; i < 80; i++) {
+export async function waitForStageReady(cdp, slug, width, height) {
+  for (let i = 0; i < 180; i++) {
     const ready = await cdp.eval(`
       Boolean(
         window.__STAGE__ &&
         window.__STAGE__.sceneId === ${JSON.stringify(slug)} &&
         typeof window.__STAGE__.stepFrame === 'function' &&
         window.__STAGE__.getCanvas() &&
-        window.__STAGE__.getCanvas().width >= ${width}
+        window.__STAGE__.getCanvas().width >= ${width} &&
+        window.__STAGE__.getCanvas().height >= ${height}
       )
     `);
-    if (ready) break;
+    if (ready) return;
     await sleep(250);
   }
+  throw new Error(`Stage unavailable for ${slug}`);
 }
 
 function serializeArg(value) {

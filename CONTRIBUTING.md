@@ -11,13 +11,13 @@ For rendering or visual bugs, include the scene name or URL, steps to reproduce,
 ## Add or modify a 3D work
 
 1. Use Node.js 22+ and `pnpm` (`pnpm install && pnpm dev`). Scaffold new scenes with `pnpm new:scene <slug> --engine=three`.
-2. Re-capture hover previews after visual changes: `node scripts/capture-previews.mjs <slug>`.
+2. Run `node scripts/capture-previews.mjs <slug>` for the hover poster and video, then add `--social` for the 1200 × 630 scene card. Copy the poster to `docs/previews/<slug>.webp`. Set `PREVIEW_BASE_URL` to use a different local server.
 3. Follow [AGENTS.md](AGENTS.md) and Conventional Commits (enforced by Husky + `commitlint` + CI).
 
 ## Verify before opening a pull request
 
 ```sh
-pnpm format:check && pnpm lint && pnpm typecheck && pnpm verify && pnpm build
+pnpm format:check && pnpm lint && pnpm lint:py && pnpm typecheck && pnpm test && pnpm verify && pnpm build
 ```
 
 For visual changes, verify live WebGPU rendering in Chrome across Day and Night gallery themes and attach before-and-after screenshots or recordings in the pull request.

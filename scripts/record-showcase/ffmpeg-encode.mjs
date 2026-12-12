@@ -4,7 +4,12 @@ const BT709_FILTER_TAIL =
   'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,' +
   'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709';
 
-export function buildFfmpegArgs({ fps, fast, watermarkPath, outMp4 }) {
+export function buildFfmpegArgs({ fps, fast, watermarkPath, outMp4, width = 1920, height = 1080 }) {
+  // Let x264 choose its level from the actual macroblocks per second.
+  const pixels = width * height;
+  const peak = Math.round(
+    Math.max(16, Math.min(156, 41 * (pixels / 2073600) ** 0.71 * (fps / 60) ** 0.54)),
+  );
   const inputCodec = fast ? 'mjpeg' : 'png';
   const ffmpegArgs = [
     '-y',
@@ -37,16 +42,14 @@ export function buildFfmpegArgs({ fps, fast, watermarkPath, outMp4 }) {
     'libx264',
     '-profile:v',
     'high',
-    '-level:v',
-    '4.2',
     '-preset',
     'slow',
     '-crf',
     '16',
     '-maxrate',
-    '16M',
+    peak + 'M',
     '-bufsize',
-    '32M',
+    2 * peak + 'M',
     '-g',
     String(fps * 2),
     '-pix_fmt',
@@ -67,8 +70,8 @@ export function buildFfmpegArgs({ fps, fast, watermarkPath, outMp4 }) {
   return ffmpegArgs;
 }
 
-export function spawnFfmpegEncoder({ fps, fast, watermarkPath, outMp4 }) {
-  const ffmpegArgs = buildFfmpegArgs({ fps, fast, watermarkPath, outMp4 });
+export function spawnFfmpegEncoder(options) {
+  const ffmpegArgs = buildFfmpegArgs(options);
   const proc = spawn('ffmpeg', ffmpegArgs, { stdio: ['pipe', 'ignore', 'pipe'] });
   let ffmpegStderr = '';
   proc.stderr.on('data', (chunk) => {
@@ -76,6 +79,8 @@ export function spawnFfmpegEncoder({ fps, fast, watermarkPath, outMp4 }) {
   });
 
   const done = new Promise((res, rej) => {
+    proc.once('error', rej);
+    proc.stdin.on('error', rej);
     proc.on('close', (code) => {
       if (code === 0) res();
       else rej(new Error(`ffmpeg exited with code ${code}:\n${ffmpegStderr}`));
@@ -87,13 +92,6 @@ export function spawnFfmpegEncoder({ fps, fast, watermarkPath, outMp4 }) {
 
 export function writePipe(stream, buffer) {
   return new Promise((res, rej) => {
-    const ok = stream.write(buffer, (err) => {
-      if (err) rej(err);
-    });
-    if (ok) {
-      res();
-    } else {
-      stream.once('drain', res);
-    }
+    stream.write(buffer, (err) => (err ? rej(err) : res()));
   });
 }

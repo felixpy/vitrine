@@ -5,10 +5,11 @@
  * Drives ThreeWebGPUViewport via `window.__STAGE__.setManualLoop(true)` and
  * `window.__STAGE__.stepFrame(1 / fps)` so every frame advances by an exact
  * fixed timestep (zero frame drops, zero VFR judder), piping lossless PNG
- * frames straight into FFmpeg (H.264 High@L4.2, yuv420p TV-range BT.709, +faststart).
+ * frames straight into FFmpeg (H.264 High, yuv420p TV-range BT.709, +faststart).
  */
-import { mkdirSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
   CDP_PORT,
@@ -37,11 +38,10 @@ async function main() {
   const fps = Math.max(15, Math.min(120, Math.round(opts.fps)));
   const { totalFrames, instantByFrame, orbitTracks, zoomTracks } = compilePlanTracks(plan, fps);
   const outMp4 = opts.outPath || resolve(rootDir, 'exports', `${opts.slug}-${opts.height}p.mp4`);
-  const tmpDir = `/tmp/vitrine-showcase-${opts.slug}`;
-
   mkdirSync(dirname(outMp4), { recursive: true });
-  rmSync(tmpDir, { recursive: true, force: true });
-  mkdirSync(tmpDir, { recursive: true });
+  const tmpDir = mkdtempSync(resolve(tmpdir(), 'vitrine-showcase-'));
+  // A map timeout or a failed encode must leave the previous export intact.
+  const partial = outMp4 + '.' + process.pid + '.partial.mp4';
 
   const profileDir = resolve(tmpDir, 'chrome-profile');
   const chromeProc = launchChrome({
@@ -81,8 +81,7 @@ async function main() {
       `[record] ${opts.slug} -> ${opts.width}x${opts.height} @ ${fps}fps (${plan.duration}s = ${totalFrames} frames)`,
     );
     await cdp.send('Page.navigate', { url });
-    await waitForStageReady(cdp, opts.slug, opts.width);
-
+    await waitForStageReady(cdp, opts.slug, opts.width, opts.height);
     // Let WebGPU pipelines and PMREM settle before switching to manual stepping
     await sleep(1400);
     await cdp.eval(`window.__STAGE__.setManualLoop(true)`);
@@ -95,9 +94,13 @@ async function main() {
       fps,
       fast: opts.fast,
       watermarkPath,
-      outMp4,
+      outMp4: partial,
+      width: opts.width,
+      height: opts.height,
     });
     ffmpegProc = proc;
+    // The pipe can close while the next map is still being fetched.
+    void ffmpegDone.catch(() => {});
 
     const centerX = opts.width * 0.5;
     const centerY = opts.height * 0.5;
@@ -118,7 +121,8 @@ async function main() {
         ...captureFormat,
         fromSurface: true,
       });
-      await writePipe(ffmpegProc.stdin, Buffer.from(shot.data, 'base64'));
+      const picture = Buffer.from(shot.data, 'base64');
+      await writePipe(ffmpegProc.stdin, picture);
 
       if ((f + 1) % (fps * 3) === 0 || f + 1 === totalFrames) {
         const elapsedSec = ((Date.now() - tStart) / 1000).toFixed(1);
@@ -128,15 +132,23 @@ async function main() {
 
     ffmpegProc.stdin.end();
     await ffmpegDone;
+    renameSync(partial, outMp4);
 
     const sizeMb = (statSync(outMp4).size / (1024 * 1024)).toFixed(2);
     console.log(`[done] Saved ${outMp4} (${sizeMb} MB, ${totalFrames} frames @ ${fps}fps)`);
   } finally {
-    if (ffmpegProc && !ffmpegProc.killed) {
+    if (ffmpegProc?.pid && ffmpegProc.exitCode === null && ffmpegProc.signalCode === null) {
+      const closed = new Promise((resolveExit) => ffmpegProc.once('close', resolveExit));
       ffmpegProc.kill('SIGKILL');
+      await closed;
     }
-    chromeProc.kill('SIGKILL');
-    rmSync(tmpDir, { recursive: true, force: true });
+    if (chromeProc.pid && chromeProc.exitCode === null && chromeProc.signalCode === null) {
+      const closed = new Promise((resolveExit) => chromeProc.once('exit', resolveExit));
+      chromeProc.kill('SIGKILL');
+      await closed;
+    }
+    rmSync(partial, { force: true });
+    rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5 });
   }
 }
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { GRAND_TOUR_WAYPOINTS, WORLD_ATLAS_BOUNDS } from '../config/regions.catalog';
+import { ALPS, ALPINE_ROUTE, WORLD_ATLAS_BOUNDS } from '../config/regions.catalog';
 import type { FlightTelemetry, SatelliteMapSource } from '../types';
 
 export const SCREEN_W = 1024;
@@ -150,7 +150,7 @@ export interface ActiveNavSolution {
 }
 
 export function computeActiveNavSolution(telemetry: FlightTelemetry): ActiveNavSolution {
-  let target = GRAND_TOUR_WAYPOINTS.find((wp) => wp.name === telemetry.activeWaypoint);
+  let target = ALPINE_ROUTE.find((wp) => wp.name === telemetry.activeWaypoint);
 
   if (!target) {
     const hdgRad = telemetry.headingDeg * DEG_TO_RAD;
@@ -158,8 +158,8 @@ export function computeActiveNavSolution(telemetry: FlightTelemetry): ActiveNavS
     const fz = -Math.cos(hdgRad);
 
     let bestScore = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < GRAND_TOUR_WAYPOINTS.length; i += 1) {
-      const wp = GRAND_TOUR_WAYPOINTS[i];
+    for (let i = 0; i < ALPINE_ROUTE.length; i += 1) {
+      const wp = ALPINE_ROUTE[i];
       if (!wp) continue;
       const dx = wp.x - telemetry.posX;
       const dz = wp.z - telemetry.posZ;
@@ -174,14 +174,14 @@ export function computeActiveNavSolution(telemetry: FlightTelemetry): ActiveNavS
     }
   }
 
-  const chosen = target ?? GRAND_TOUR_WAYPOINTS[0]!;
+  const chosen = target ?? ALPINE_ROUTE[0]!;
   const dx = chosen.x - telemetry.posX;
   const dz = chosen.z - telemetry.posZ;
   const distM = Math.hypot(dx, dz);
   const brg = ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;
   return {
     waypointName: chosen.name,
-    icao: chosen.icao,
+    icao: ALPS.icao,
     distanceNm: distM / NM_TO_METERS,
     bearingDeg: brg,
   };

@@ -1,6 +1,6 @@
 import { CRUISE_FLIGHT_LEVEL } from '../config/constants';
 import { getRadioStation } from '../config/radio.catalog';
-import { REGION_SPAWNS } from '../config/regions.catalog';
+import { ALPS } from '../config/regions.catalog';
 import type { FlightTelemetry } from '../types';
 import { DEG_TO_RAD, pad3, SCREEN_W, type ActiveNavSolution } from './canvas-primitives';
 
@@ -117,7 +117,7 @@ export function drawPfdHsi(
 }
 
 export function drawPfdCornerBoxes(ctx: CanvasRenderingContext2D, t: FlightTelemetry): void {
-  const regionMeta = REGION_SPAWNS[t.region];
+  const regionMeta = t.region === 'open-ocean' ? { icao: '----', shortLabel: 'Ocean' } : ALPS;
   const roundedOat = Math.round(t.oatC);
 
   ctx.fillStyle = 'rgba(7, 12, 20, 0.86)';
@@ -186,7 +186,7 @@ export function drawPfdTopBanner(
   nav: ActiveNavSolution,
   isFlightLevel: boolean,
 ): void {
-  const regionMeta = REGION_SPAWNS[t.region];
+  const regionMeta = t.region === 'open-ocean' ? { icao: '----', shortLabel: 'Ocean' } : ALPS;
   const roundedOat = Math.round(t.oatC);
 
   ctx.fillStyle = '#070c14';

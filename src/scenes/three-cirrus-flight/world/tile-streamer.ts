@@ -145,7 +145,7 @@ export class RealEarthTileLoader {
     return this.colorCache.peek(`${z}/${x}/${y}`);
   }
 
-  /** Flushes queued-not-yet-started requests so region warps immediately prioritize the active region. */
+  /** Flushes queued-not-yet-started requests to prioritize the new detail window on reset. */
   clearPendingQueue(): void {
     while (this.queue.length > 0) {
       const item = this.queue.shift();

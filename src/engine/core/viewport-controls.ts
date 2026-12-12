@@ -17,7 +17,14 @@ export interface SoundscapeLike {
   dispose?: () => void;
 }
 
+export interface RenderBudget {
+  readonly pixels: number;
+  readonly minDpr: number;
+  readonly maxDpr: number;
+}
+
 export interface ViewportControlState {
+  readonly renderBudget?: RenderBudget;
   readonly paused: boolean;
   readonly timeScale: number;
   readonly dprMode: DprMode;
@@ -80,6 +87,11 @@ export class ViewportControlStore {
       return nativeDpr;
     }
 
+    const budget = this.current.renderBudget;
+    if (budget) {
+      const target = Math.min(maxDpr, budget.maxDpr, Math.max(budget.minDpr, nativeDpr));
+      return Math.min(target, Math.sqrt(budget.pixels / (viewportWidth * viewportHeight)));
+    }
     const AUTO_MAX_PIXELS = 3_800_000;
     const cssPixels = viewportWidth * viewportHeight;
     if (cssPixels * nativeDpr * nativeDpr <= AUTO_MAX_PIXELS) {
@@ -88,6 +100,12 @@ export class ViewportControlStore {
 
     const budgeted = Math.sqrt(AUTO_MAX_PIXELS / cssPixels);
     return Math.max(1, Math.min(nativeDpr, Math.round(budgeted * 20) / 20));
+  }
+
+  setRenderBudget(renderBudget: RenderBudget | undefined): void {
+    if (this.current.renderBudget === renderBudget) return;
+    this.current = { ...this.current, renderBudget };
+    this.emit();
   }
 
   setPaused(paused: boolean): void {

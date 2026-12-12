@@ -1,12 +1,6 @@
 import { uniform } from 'three/tsl';
 import * as THREE from 'three/webgpu';
-import type {
-  AtmosphereCloudsHandle,
-  CameraMode,
-  RegionPreset,
-  WeatherPreset,
-  WeatherStyle,
-} from '../types';
+import type { AtmosphereCloudsHandle, CameraMode, WeatherPreset, WeatherStyle } from '../types';
 import type { WeatherMapData } from './cloud-noise';
 import type { SkyPalette } from './sky-shader';
 
@@ -242,5 +236,3 @@ export type SkyRadianceEvalFn = (
   includeSunDisc: THREE.Node<'float'>,
   includeCirrus: THREE.Node<'float'>,
 ) => THREE.Node<'vec3'>;
-
-export type RegionKey = RegionPreset;

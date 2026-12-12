@@ -1,21 +1,15 @@
+import { taperAltitude } from './dem-stitcher';
 import { cameraPosition, clamp, color, exp, float, length, mix, uniform } from 'three/tsl';
 import * as THREE from 'three/webgpu';
-import { REGION_SPAWNS, WORLD_ATLAS_BOUNDS } from '../config/regions.catalog';
+import { SPAWN, WORLD_ATLAS_BOUNDS } from '../config/regions.catalog';
 import type {
   AerialPerspectiveApplyFn,
   CloudShadowSampleFn,
-  RegionPreset,
   TerrainWorldHandle,
   TerrainWorldUpdateInput,
 } from '../types';
 import { createAtlasStreamer } from './atlas-streamer';
-import {
-  clampCPU,
-  evaluateArchipelagoMasks,
-  fallbackGeoElevation,
-  mixCPU,
-  REGION_TRANSFORMS,
-} from './geo-math';
+import { clampCPU, alpineMask, fallbackGeoElevation } from './geo-math';
 import { createOceanMaterial } from './ocean-shader';
 import { createTerrainDemSamplers, type TerrainShaderUniforms } from './terrain-dem-sampler';
 import { createClipmapGeometry, createPolarOceanGeometry } from './terrain-geometry';
@@ -25,7 +19,6 @@ import { CLIPMAP_FORWARD_BIAS_M, DETAIL_WINDOW_METERS, OPEN_OCEAN_BED_Y } from '
 export interface TerrainWorldOptions {
   applyAerialPerspective?: AerialPerspectiveApplyFn;
   sampleCloudShadow?: CloudShadowSampleFn;
-  initialRegion?: RegionPreset;
 }
 
 let activeElevationSampler: ((x: number, z: number) => number) | null = null;
@@ -34,35 +27,13 @@ export function sampleTerrainHeight(x: number, z: number): number {
   if (activeElevationSampler) {
     return activeElevationSampler(x, z);
   }
-  const m = evaluateArchipelagoMasks(x, z);
-  if (m.maskC > m.maskAB && m.maskC > 0.01) {
-    return mixCPU(
-      OPEN_OCEAN_BED_Y,
-      fallbackGeoElevation(REGION_TRANSFORMS['sf-bay'], x, z),
-      m.maskC,
-    );
-  }
-  if (m.maskAB > 0.01) {
-    const hA = fallbackGeoElevation(REGION_TRANSFORMS['swiss-alps'], x, z);
-    const hB = fallbackGeoElevation(REGION_TRANSFORMS['norwegian-fjords'], x, z);
-    return mixCPU(OPEN_OCEAN_BED_Y, mixCPU(hB, hA, m.tAB), m.maskAB);
-  }
-  return OPEN_OCEAN_BED_Y;
+  const mask = alpineMask(x, z);
+  return mask === 0 ? OPEN_OCEAN_BED_Y : taperAltitude(fallbackGeoElevation(x, z), mask);
 }
 
-function resolveSpawnHeadingNear(x: number, z: number): { fx: number; fz: number } | null {
-  let bestYaw: number | null = null;
-  let bestDist = 4_200;
-  for (const key of Object.keys(REGION_SPAWNS) as RegionPreset[]) {
-    const sp = REGION_SPAWNS[key];
-    const d = Math.hypot(x - sp.x, z - sp.z);
-    if (d < bestDist) {
-      bestDist = d;
-      bestYaw = sp.yaw;
-    }
-  }
-  if (bestYaw === null) return null;
-  return { fx: -Math.sin(bestYaw), fz: -Math.cos(bestYaw) };
+function resolveSpawnHeadingNear(x: number, z: number) {
+  if (Math.hypot(x - SPAWN.x, z - SPAWN.z) >= 4200) return null;
+  return { fx: -Math.sin(SPAWN.yaw), fz: -Math.cos(SPAWN.yaw) };
 }
 
 export function createTerrainWorld(options: TerrainWorldOptions = {}): TerrainWorldHandle {
@@ -75,13 +46,12 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): TerrainWo
     });
 
   const sampleCloudShadow: CloudShadowSampleFn = options.sampleCloudShadow ?? (() => float(1.0));
-  const initialRegion: RegionPreset = options.initialRegion ?? 'swiss-alps';
-  const initSpawn = REGION_SPAWNS[initialRegion];
+  const initSpawn = SPAWN;
 
   let acFwdX = -Math.sin(initSpawn.yaw);
   let acFwdZ = -Math.cos(initSpawn.yaw);
-  let lastAcX = initSpawn.x;
-  let lastAcZ = initSpawn.z;
+  let lastAcX: number = initSpawn.x;
+  let lastAcZ: number = initSpawn.z;
   let hasPrevAc = false;
   let disposed = false;
 
@@ -94,7 +64,7 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): TerrainWo
     ),
   );
 
-  const atlas = createAtlasStreamer(initialRegion, uDetailBounds);
+  const atlas = createAtlasStreamer(uDetailBounds);
   uDetailBounds.value.set(
     atlas.initialDetailCenterX - DETAIL_WINDOW_METERS * 0.5,
     atlas.initialDetailCenterZ - DETAIL_WINDOW_METERS * 0.5,
@@ -272,7 +242,7 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): TerrainWo
       oceanMesh.visible = visible;
     },
     sampleElevation: atlas.sampleElevation,
-    getTileStats: () => atlas.getTileStats(lastAcX, lastAcZ),
+    getTileStats: () => atlas.getTileStats(),
     getSatelliteMapSource: atlas.getSatelliteMapSource,
     update,
     dispose,

@@ -853,11 +853,15 @@ async function main() {
       for (const e of [...pageErrors, ...consoleErrors]) console.error(`  ! ${e}`);
     }
 
-    process.exit(passed ? 0 : 1);
+    process.exitCode = passed ? 0 : 1;
   } finally {
-    chrome.kill('SIGKILL');
+    if (chrome.pid && chrome.exitCode === null && chrome.signalCode === null) {
+      const exited = new Promise((onExit) => chrome.once('exit', onExit));
+      chrome.kill('SIGKILL');
+      await exited;
+    }
     try {
-      rmSync(userDataDir, { recursive: true, force: true });
+      rmSync(userDataDir, { recursive: true, force: true, maxRetries: 3 });
     } catch {
       // Ignore transient profile lock on exit
     }

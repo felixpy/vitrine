@@ -10,14 +10,12 @@ import type {
   CirrusSceneInternalHandle,
   FlightTelemetry,
   RadioStationId,
-  RegionPreset,
   WeatherPreset,
 } from '../types';
 import {
   CabinRadioSection,
   CameraShotsSection,
   FlightTelemetrySection,
-  RealEarthRegionSection,
   TimeOfDaySection,
   WeatherRegimeSection,
 } from './InspectorSections';
@@ -121,7 +119,7 @@ export const CIRRUS_INSPECTOR_SECTIONS: InspectorSectionSpec<keyof CirrusParams 
         type: 'toggle',
         key: 'autopilot',
         label: 'Grand Tour Autopilot (P)',
-        hint: 'A/D banks left & right at 12,000 m cruise; W/S adjusts airspeed',
+        hint: 'Tap A/D to trim a turn, hold to bank, release to level. Q/E applies rudder. W/S adjusts speed.',
       },
       {
         type: 'slider',
@@ -139,7 +137,6 @@ export function useCirrusInspectorExtensions(state: {
   activeWeather: WeatherPreset;
   activeSunElevation: number;
   activeSunAzimuth: number;
-  activeRegion: RegionPreset;
   activeCameraMode: CameraMode;
   activeRadioStation: RadioStationId;
   activeRadioVolume: number;
@@ -170,18 +167,6 @@ export function useCirrusInspectorExtensions(state: {
           sunElevation={state.activeSunElevation}
           sunAzimuth={state.activeSunAzimuth}
           onSelectTimeOfDay={(elev, azim) => handleRef.current?.setTimeOfDay(elev, azim)}
-        />
-      ),
-    },
-    {
-      id: 'real-earth-region',
-      title: 'Real-Earth Region',
-      placement: 'section',
-      defaultOpen: true,
-      render: () => (
-        <RealEarthRegionSection
-          activeRegion={state.activeRegion}
-          onSelectRegion={(region) => handleRef.current?.setRegion(region)}
         />
       ),
     },

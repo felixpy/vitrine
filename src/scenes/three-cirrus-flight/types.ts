@@ -48,9 +48,7 @@ export interface TimeOfDayPresetSpec {
 
 export type CameraMode = 'chase' | 'cockpit' | 'wing' | 'airToAir' | 'valley';
 
-export type RegionPreset = 'swiss-alps' | 'norwegian-fjords' | 'sf-bay' | 'open-ocean';
-
-export type RealEarthLandRegionId = 'swiss-alps' | 'norwegian-fjords' | 'sf-bay';
+export type FlightArea = 'swiss-alps' | 'open-ocean';
 
 export type RadioStationId =
   | 'off'
@@ -85,55 +83,13 @@ export interface CirrusParams extends ParamRecord {
   cloudCoverage: number;
   cameraMode: CameraMode;
   autopilot: boolean;
-  region: RegionPreset;
   flaps: number;
   radioStation: RadioStationId;
   radioVolume: number;
 }
 
-export interface RealEarthRegionSpec {
-  readonly id: RealEarthLandRegionId;
-  readonly label: string;
-  readonly icao: string;
-  readonly waypointName: string;
-  readonly worldCenter: { readonly x: number; readonly z: number };
-  readonly sizeMeters: number;
-  readonly geoCenter: { readonly lat: number; readonly lon: number };
-  readonly description: string;
-}
-
-export interface RegionSpawnSpec {
-  readonly id: RegionPreset;
-  readonly label: string;
-  readonly shortLabel: string;
-  readonly icao: string;
-  readonly waypointName: string;
-  readonly x: number;
-  readonly z: number;
-  /** Right-handed Y-up yaw in radians: 0 = North (-Z), +yaw = West (-X), -yaw = East (+X). */
-  readonly yaw: number;
-  readonly flaps: number;
-}
-
-export interface GrandTourWaypoint {
-  readonly name: string;
-  readonly icao: string;
-  readonly region: RegionPreset;
-  readonly x: number;
-  readonly z: number;
-}
-
-export interface IconicOceanIslandSpec {
-  readonly id: string;
-  readonly name: string;
-  readonly lat: number;
-  readonly lon: number;
-  readonly radiusMeters: number;
-  /** True for coral atolls / turquoise lagoons whose shallow water preserves real satellite reef imagery. */
-  readonly isAtoll: boolean;
-}
-
 export interface FlightTelemetry {
+  region: FlightArea;
   iasKt: number;
   tasKt: number;
   altFt: number;
@@ -154,7 +110,6 @@ export interface FlightTelemetry {
   posX: number;
   posY: number;
   posZ: number;
-  region: RegionPreset;
   oatC: number;
   baroInHg: number;
   activeWaypoint: string;
@@ -188,7 +143,6 @@ export interface AtmosphereUpdateInput {
   cloudCoverage: number;
   cloudsVisible: boolean;
   weatherFxVisible: boolean;
-  region: RegionPreset;
 }
 
 export interface AtmosphereCloudsHandle {
@@ -228,8 +182,7 @@ export interface TerrainTileStats {
   readonly detailTilesPending: number;
   readonly failedTiles: number;
   readonly fallbackActive: boolean;
-  readonly activeRegion: RegionPreset;
-  readonly nearestIslandName?: string;
+  readonly activeRegion: FlightArea;
 }
 
 export interface SatelliteMapSource {
@@ -275,7 +228,6 @@ export interface FlightDynamicsUpdateInput {
   autopilot: boolean;
   cameraMode: CameraMode;
   flaps: number;
-  region: RegionPreset;
 }
 
 export interface FlightDynamicsHandle {
@@ -283,7 +235,6 @@ export interface FlightDynamicsHandle {
   readonly aircraftVelocity: THREE.Vector3;
   readonly aircraftQuaternion: THREE.Quaternion;
   attachAircraft(root: THREE.Object3D): void;
-  setRegion(region: RegionPreset): void;
   setCameraMode(mode: CameraMode): void;
   setAutopilot(enabled: boolean): void;
   setFlaps(flaps: number): void;
@@ -328,7 +279,7 @@ export interface CirrusStageMetrics {
   readonly readyMs: number;
   readonly weather: WeatherPreset;
   readonly cameraMode: CameraMode;
-  readonly region: RegionPreset;
+  readonly region: FlightArea;
   readonly cruiseAltitudeMeters: number;
   readonly autopilot: boolean;
   readonly telemetry: FlightTelemetry;
@@ -339,7 +290,6 @@ export interface CirrusSceneHandle {
   applyParams(params: CirrusParams): void;
   setShot(shotId: number): void;
   setWeather(weather: WeatherPreset): void;
-  setRegion(region: RegionPreset): void;
   setTimeOfDay(sunElevation: number, sunAzimuth?: number): void;
   setCloudCoverage(coverage: number): void;
   setAutopilot(enabled: boolean): void;

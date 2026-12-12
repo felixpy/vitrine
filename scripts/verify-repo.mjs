@@ -107,6 +107,12 @@ for (const slug of sceneSlugs) {
     fail('scenes', `${slug}/meta.ts must include a concise implementation prompt.`);
   }
 
+  if (!fs.existsSync(path.join(ROOT, 'public', 'previews', slug + '-social.jpg'))) {
+    fail(
+      'scenes',
+      `Missing social card for ${slug}. Run node scripts/capture-previews.mjs ${slug} --social.`,
+    );
+  }
   for (const field of ['previewPoster', 'previewVideo']) {
     const m = metaSrc.match(new RegExp(`\\b${field}\\s*:\\s*['"]([^'"]+)['"]`));
     if (!m) {

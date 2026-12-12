@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import glsl from 'vite-plugin-glsl';
+import { sceneCards } from './scripts/scene-cards.ts';
 
 export default defineConfig(({ command }) => {
   const rawBase = process.env.VITE_BASE_PATH ?? (command === 'build' ? '/vitrine/' : '/');
@@ -12,6 +13,7 @@ export default defineConfig(({ command }) => {
     base,
     plugins: [
       react(),
+      sceneCards(base),
       tailwindcss(),
       glsl({
         include: ['**/*.glsl', '**/*.wgsl', '**/*.vert', '**/*.frag', '**/*.vs', '**/*.fs'],

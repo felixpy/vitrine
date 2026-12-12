@@ -1,36 +1,9 @@
-const BASE_PREFIX = '/vitrine';
-const HASHED_BUILD_ASSET_RE = /^\/assets\/[^/]+-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/;
-
-export const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
-export const REVALIDATED_ASSET_CACHE_CONTROL = 'public, max-age=300, stale-while-revalidate=86400';
-
-export function stripBasePrefix(pathname: string): string | null {
-  if (pathname === `${BASE_PREFIX}/`) {
-    return '/';
-  }
-  if (pathname.startsWith(`${BASE_PREFIX}/`)) {
-    return pathname.slice(BASE_PREFIX.length);
-  }
-  return null;
-}
-
-export function isHashedBuildAssetPath(strippedPath: string): boolean {
-  return HASHED_BUILD_ASSET_RE.test(strippedPath);
-}
-
-export function isCrossOriginAssetPath(strippedPath: string): boolean {
-  return strippedPath.startsWith('/assets/') || strippedPath.startsWith('/previews/');
-}
-
-export function resolveAssetCacheControl(strippedPath: string): string | null {
-  if (isHashedBuildAssetPath(strippedPath)) {
-    return IMMUTABLE_CACHE_CONTROL;
-  }
-  if (isCrossOriginAssetPath(strippedPath)) {
-    return REVALIDATED_ASSET_CACHE_CONTROL;
-  }
-  return null;
-}
+import {
+  BASE_PREFIX,
+  isCrossOriginAssetPath,
+  resolveAssetCacheControl,
+  stripBasePrefix,
+} from './asset-policy';
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -47,6 +20,16 @@ export default {
     const strippedPath = stripBasePrefix(url.pathname);
     if (strippedPath === null) {
       return new Response('Not Found', { status: 404 });
+    }
+
+    // The asset binding canonicalizes HTML paths relative to its own root,
+    // which would drop the public mount point when followed through the proxy.
+    const scene = /^\/scenes\/([a-z0-9-]+)(?:\/|\.html)$/.exec(strippedPath);
+    if (scene && (request.method === 'GET' || request.method === 'HEAD')) {
+      return new Response(null, {
+        status: 308,
+        headers: { Location: BASE_PREFIX + '/scenes/' + scene[1] + url.search },
+      });
     }
 
     if (request.method === 'OPTIONS' && isCrossOriginAssetPath(strippedPath)) {

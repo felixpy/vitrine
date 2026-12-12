@@ -1,16 +1,5 @@
-import {
-  ALPINE_FJORD_BLEND_X,
-  REAL_EARTH_REGIONS,
-  WORLD_ATLAS_BOUNDS,
-} from '../config/regions.catalog';
-import type { RealEarthLandRegionId, RegionPreset } from '../types';
-import {
-  ARCHIPELAGO_MASK_SIZE,
-  DEG2RAD,
-  EARTH_CIRCUMFERENCE_M,
-  LAND_REGION_IDS,
-  TILE_PX,
-} from './world-constants';
+import { ALPS, WORLD_ATLAS_BOUNDS } from '../config/regions.catalog';
+import { DEG2RAD, EARTH_CIRCUMFERENCE_M, TILE_PX } from './world-constants';
 
 export interface AtlasRect {
   readonly minX: number;
@@ -101,100 +90,54 @@ export function ridged3CPU(x: number, z: number): number {
   return sum / norm;
 }
 
-export interface ArchipelagoMasks {
-  readonly maskAB: number;
-  readonly maskC: number;
-  readonly tAB: number;
+// Sample a single angular coastline so every ray meets the ocean exactly once.
+// The full-height core includes both the start and the first leg of the circuit.
+export const ALPINE_EXTENT = 24_000;
+export function alpineMask(x: number, z: number): number {
+  const dx = x - ALPS.worldCenter.x,
+    dz = z - ALPS.worldCenter.z;
+  const radius = Math.hypot(dx, dz);
+  if (radius <= 15_200) return 1;
+  if (radius >= ALPINE_EXTENT) return 0;
+  const nx = dx / radius,
+    nz = dz / radius;
+  const headlands = (fbm3CPU(nx * 2.8 + 3.1, nz * 2.8 - 1.9) - 0.5) * 4100;
+  const coves = (fbm3CPU(nx * 12.4 - 5.4, nz * 12.4 + 4.2) - 0.5) * 1260;
+  const shore = 21_280 + headlands + coves;
+  return 1 - smoothstepCPU(15_200, shore, radius);
 }
 
-export function evaluateArchipelagoMasks(wx: number, wz: number): ArchipelagoMasks {
-  const warpMacro = (fbm3CPU(wx * 0.000_075 + 3.1, wz * 0.000_075 - 1.9) - 0.5) * 4_600.0;
-  const warpCove = (fbm3CPU(wx * 0.000_26 - 5.4, wz * 0.000_26 + 4.2) - 0.5) * 1_650.0;
-  const coastWarp = warpMacro + warpCove;
-
-  const regionA = REAL_EARTH_REGIONS['swiss-alps'];
-  const regionB = REAL_EARTH_REGIONS['norwegian-fjords'];
-  const regionC = REAL_EARTH_REGIONS['sf-bay'];
-
-  const qx = clampCPU(wx, regionB.worldCenter.x, regionA.worldCenter.x);
-  const qz = regionA.worldCenter.z;
-  const distAB = Math.hypot(wx - qx, wz - qz) + coastWarp;
-  const maskAB = 1.0 - smoothstepCPU(15_200.0, 22_800.0, distAB);
-
-  const borderWarp = (fbm3CPU(wx * 0.000_18 + 8.2, wz * 0.000_18 - 6.1) - 0.5) * 1_150.0;
-  const tAB = smoothstepCPU(ALPINE_FJORD_BLEND_X.min, ALPINE_FJORD_BLEND_X.max, wx + borderWarp);
-
-  const distC =
-    Math.hypot(wx - regionC.worldCenter.x, wz - regionC.worldCenter.z) + coastWarp * 0.85;
-  const maskC = 1.0 - smoothstepCPU(15_400.0, 22_400.0, distC);
-
-  return { maskAB, maskC, tAB };
-}
-
-export class ArchipelagoMaskLUT {
-  private readonly size = ARCHIPELAGO_MASK_SIZE;
-  private readonly data: Float32Array;
-
+export class AlpineMask {
+  private readonly size = 768;
+  private readonly data = new Float32Array(this.size * this.size);
   constructor() {
-    this.data = new Float32Array(this.size * this.size * 3);
     const { minX, minZ, sizeMeters } = WORLD_ATLAS_BOUNDS;
-    const inv = 1.0 / (this.size - 1);
-    for (let py = 0; py < this.size; py++) {
-      const wz = minZ + py * inv * sizeMeters;
-      for (let px = 0; px < this.size; px++) {
-        const wx = minX + px * inv * sizeMeters;
-        const m = evaluateArchipelagoMasks(wx, wz);
-        const idx = (py * this.size + px) * 3;
-        this.data[idx] = m.maskAB;
-        this.data[idx + 1] = m.maskC;
-        this.data[idx + 2] = m.tAB;
+    const step = sizeMeters / (this.size - 1);
+    for (let y = 0; y < this.size; y++)
+      for (let x = 0; x < this.size; x++) {
+        this.data[y * this.size + x] = alpineMask(minX + x * step, minZ + y * step);
       }
-    }
   }
-
-  sample(wx: number, wz: number): ArchipelagoMasks {
+  sample(x: number, z: number): number {
     const { minX, minZ, sizeMeters } = WORLD_ATLAS_BOUNDS;
-    const u = (wx - minX) / sizeMeters;
-    const v = (wz - minZ) / sizeMeters;
-    if (u <= 0.0 || u >= 1.0 || v <= 0.0 || v >= 1.0) {
-      return { maskAB: 0.0, maskC: 0.0, tAB: 1.0 };
-    }
-    const fx = u * (this.size - 1);
-    const fy = v * (this.size - 1);
-    const x0 = Math.floor(fx);
-    const y0 = Math.floor(fy);
-    const x1 = Math.min(x0 + 1, this.size - 1);
-    const y1 = Math.min(y0 + 1, this.size - 1);
-    const tx = fx - x0;
-    const ty = fy - y0;
-
-    const i00 = (y0 * this.size + x0) * 3;
-    const i10 = (y0 * this.size + x1) * 3;
-    const i01 = (y1 * this.size + x0) * 3;
-    const i11 = (y1 * this.size + x1) * 3;
-
-    const maskAB = mixCPU(
-      mixCPU(this.data[i00] ?? 0, this.data[i10] ?? 0, tx),
-      mixCPU(this.data[i01] ?? 0, this.data[i11] ?? 0, tx),
-      ty,
+    const u = (x - minX) / sizeMeters,
+      v = (z - minZ) / sizeMeters;
+    if (u <= 0 || u >= 1 || v <= 0 || v >= 1) return 0;
+    const fx = u * (this.size - 1),
+      fy = v * (this.size - 1);
+    const x0 = Math.floor(fx),
+      y0 = Math.floor(fy);
+    const i = y0 * this.size + x0,
+      j = i + this.size;
+    return mixCPU(
+      mixCPU(this.data[i]!, this.data[i + 1]!, fx - x0),
+      mixCPU(this.data[j]!, this.data[j + 1]!, fx - x0),
+      fy - y0,
     );
-    const maskC = mixCPU(
-      mixCPU(this.data[i00 + 1] ?? 0, this.data[i10 + 1] ?? 0, tx),
-      mixCPU(this.data[i01 + 1] ?? 0, this.data[i11 + 1] ?? 0, tx),
-      ty,
-    );
-    const tAB = mixCPU(
-      mixCPU(this.data[i00 + 2] ?? 1, this.data[i10 + 2] ?? 1, tx),
-      mixCPU(this.data[i01 + 2] ?? 1, this.data[i11 + 2] ?? 1, tx),
-      ty,
-    );
-    return { maskAB, maskC, tAB };
   }
 }
 
 export interface GeoTransform {
-  readonly id: string;
-  readonly fallbackKind: RealEarthLandRegionId | 'island' | 'atoll';
   readonly worldCenterX: number;
   readonly worldCenterZ: number;
   readonly latDeg: number;
@@ -206,8 +149,6 @@ export interface GeoTransform {
 }
 
 export function createGeoTransform(
-  id: string,
-  fallbackKind: GeoTransform['fallbackKind'],
   worldCenterX: number,
   worldCenterZ: number,
   latDeg: number,
@@ -219,8 +160,6 @@ export function createGeoTransform(
   const normY0 = (1.0 - Math.log(Math.tan(latRad) + 1.0 / cosLat) / Math.PI) * 0.5;
   const normPerMeter = 1.0 / (EARTH_CIRCUMFERENCE_M * cosLat);
   return {
-    id,
-    fallbackKind,
     worldCenterX,
     worldCenterZ,
     latDeg,
@@ -232,23 +171,12 @@ export function createGeoTransform(
   };
 }
 
-function buildRegionGeoTransforms(): Record<RealEarthLandRegionId, GeoTransform> {
-  const out = {} as Record<RealEarthLandRegionId, GeoTransform>;
-  for (const id of LAND_REGION_IDS) {
-    const spec = REAL_EARTH_REGIONS[id];
-    out[id] = createGeoTransform(
-      id,
-      id,
-      spec.worldCenter.x,
-      spec.worldCenter.z,
-      spec.geoCenter.lat,
-      spec.geoCenter.lon,
-    );
-  }
-  return out;
-}
-
-export const REGION_TRANSFORMS = buildRegionGeoTransforms();
+export const ALPINE_GEO = createGeoTransform(
+  ALPS.worldCenter.x,
+  ALPS.worldCenter.z,
+  ALPS.geoCenter.lat,
+  ALPS.geoCenter.lon,
+);
 
 export function localOffsetToTileFrac(
   geo: GeoTransform,
@@ -303,36 +231,10 @@ export function tileToWorldBounds(
   };
 }
 
-export function classifyActiveRegion(masks: ArchipelagoMasks): RegionPreset {
-  if (masks.maskC > 0.28) return 'sf-bay';
-  if (masks.maskAB > 0.28) {
-    return masks.tAB >= 0.5 ? 'swiss-alps' : 'norwegian-fjords';
-  }
-  return 'open-ocean';
-}
-
-export function fallbackGeoElevation(geo: GeoTransform, wx: number, wz: number): number {
+export function fallbackGeoElevation(wx: number, wz: number): number {
   const ridge = ridged3CPU(wx * 0.000_14 + 1.4, wz * 0.000_14 - 2.2);
   const hills = fbm3CPU(wx * 0.000_32 - 3.7, wz * 0.000_32 + 5.1);
-  if (geo.fallbackKind === 'swiss-alps') {
-    return 560.0 + ridge * 2_950.0 + hills * 480.0;
-  }
-  if (geo.fallbackKind === 'norwegian-fjords') {
-    const fjordCarve = smoothstepCPU(0.32, 0.62, fbm3CPU(wx * 0.000_19 + 4.1, wz * 0.000_19 - 3.2));
-    return mixCPU(-20.0, 260.0 + ridge * 1_450.0 + hills * 320.0, fjordCarve);
-  }
-  if (geo.fallbackKind === 'sf-bay') {
-    const bayCarve = smoothstepCPU(0.42, 0.68, fbm3CPU(wx * 0.000_16 - 2.1, wz * 0.000_16 + 1.8));
-    return mixCPU(-18.0, 40.0 + ridge * 580.0 + hills * 240.0, bayCarve);
-  }
-  if (geo.fallbackKind === 'atoll') {
-    const d = Math.hypot(wx - geo.worldCenterX, wz - geo.worldCenterZ);
-    const ring = Math.exp(-Math.pow((d - 1600) / 700, 2));
-    return ring * 12.0 + 0.4;
-  }
-  const d = Math.hypot(wx - geo.worldCenterX, wz - geo.worldCenterZ);
-  const cone = Math.max(0.0, 1.0 - d / 3_500.0);
-  return cone * cone * (420.0 + ridge * 380.0) - 8.0;
+  return 560 + ridge * 2950 + hills * 480;
 }
 
 export function createFallbackDemTile(
@@ -349,7 +251,7 @@ export function createFallbackDemTile(
     const wz = b.minZ + (py + 0.5) * stepZ;
     for (let px = 0; px < TILE_PX; px++) {
       const wx = b.minX + (px + 0.5) * stepX;
-      out[py * TILE_PX + px] = fallbackGeoElevation(geo, wx, wz);
+      out[py * TILE_PX + px] = fallbackGeoElevation(wx, wz);
     }
   }
   return out;
@@ -376,35 +278,19 @@ export function createFallbackColorTile(
     const wz = b.minZ + (py + 0.5) * stepZ;
     for (let px = 0; px < TILE_PX; px++) {
       const wx = b.minX + (px + 0.5) * stepX;
-      const h = fallbackGeoElevation(geo, wx, wz);
+      const h = fallbackGeoElevation(wx, wz);
       const n = fbm3CPU(wx * 0.000_8, wz * 0.000_8);
       let r = 64;
       let g = 86;
       let bl = 54;
-      if (geo.fallbackKind === 'atoll' && h < 2.5) {
-        r = 26 + n * 18;
-        g = 148 + n * 42;
-        bl = 166 + n * 34;
-      } else if (h <= 0.5) {
-        r = 16;
-        g = 48;
-        bl = 76;
-      } else if (geo.fallbackKind === 'swiss-alps' && h > 2150) {
+      if (h > 2150) {
         r = 224;
         g = 232;
         bl = 240;
-      } else if (geo.fallbackKind === 'norwegian-fjords' && h > 1150) {
-        r = 210;
-        g = 220;
-        bl = 232;
       } else if (h > 1300) {
         r = 104 + n * 30;
         g = 102 + n * 28;
         bl = 98 + n * 26;
-      } else if (geo.fallbackKind === 'sf-bay') {
-        r = 112 + n * 42;
-        g = 114 + n * 34;
-        bl = 84 + n * 26;
       } else {
         r = 46 + n * 38;
         g = 76 + n * 44;

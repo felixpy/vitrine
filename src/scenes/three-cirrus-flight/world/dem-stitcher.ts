@@ -2,21 +2,17 @@ import * as THREE from 'three/webgpu';
 import {
   clampCPU,
   fallbackGeoElevation,
-  localOffsetToTileFrac,
   mixCPU,
-  REGION_TRANSFORMS,
+  ALPINE_GEO,
   smoothstepCPU,
-  type ArchipelagoMaskLUT,
+  type AlpineMask,
   type GeoTransform,
 } from './geo-math';
-import { evaluateIslandEdgeMask, type PlacedOceanIsland } from './island-scatter';
 import type { RealEarthTileLoader } from './tile-streamer';
 import {
-  ISLAND_ZOOMS_BASE_FIRST,
-  ISLAND_ZOOMS_DETAIL_FIRST,
   OPEN_OCEAN_BED_Y,
-  REGION_BASE_ZOOMS,
-  REGION_DETAIL_ZOOMS,
+  BASE_ELEVATION_LEVELS,
+  DETAIL_ELEVATION_LEVELS,
   TILE_PX,
 } from './world-constants';
 
@@ -82,17 +78,13 @@ function sampleDemLocalFromCache(
     const h11 = tile[row1 + x1] ?? 0;
     return mixCPU(mixCPU(h00, h10, ux), mixCPU(h01, h11, ux), uy);
   }
-  return fallbackGeoElevation(geo, geo.worldCenterX + dx, geo.worldCenterZ + dz);
+  return fallbackGeoElevation(geo.worldCenterX + dx, geo.worldCenterZ + dz);
 }
 
-function shapeCoastalSeaBed(rawH: number): number {
-  if (rawH <= 0.45) {
-    return -24.0;
-  }
-  if (rawH < 1.85) {
-    return mixCPU(-2.1, rawH, smoothstepCPU(0.45, 1.85, rawH));
-  }
-  return rawH;
+export function taperAltitude(raw: number, mask: number): number {
+  const mountain = raw * smoothstepCPU(0.04, 0.89, mask);
+  const shelf = OPEN_OCEAN_BED_Y * (1 - smoothstepCPU(0, 0.27, mask));
+  return clampCPU(mountain + shelf, OPEN_OCEAN_BED_Y, 4850);
 }
 
 /**
@@ -106,7 +98,7 @@ export function smoothUnderwaterCoastalShelf(
 ): void {
   scratch.set(heights);
   // Single steep anti-staircase pass keeps shoreline edges clean without creating a wide
-  // artificial shallow-water halo around steep islands and fjord cliffs.
+  // artificial shallow-water halo around steep coastal slopes.
   const dropPerTexel = 13.5;
   for (let py = 0; py < size; py++) {
     const row = py * size;
@@ -168,136 +160,23 @@ export function smoothUnderwaterCoastalShelf(
   }
 }
 
-function islandHasCachedTiles(
+export function sampleAlpineElevation(
   loader: RealEarthTileLoader,
-  island: PlacedOceanIsland,
-  zooms: readonly number[],
-): boolean {
-  for (let i = 0; i < zooms.length; i++) {
-    const z = zooms[i]!;
-    const { tx, ty } = localOffsetToTileFrac(island.geo, 0, 0, z);
-    const ix = Math.floor(tx);
-    const iy = Math.floor(ty);
-    if (loader.peekDemCached(z, ix, iy) && loader.peekColorCached(z, ix, iy)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-export function sampleIslandElevation(
-  loader: RealEarthTileLoader,
-  island: PlacedOceanIsland,
-  wx: number,
-  wz: number,
-  useDetailZooms: boolean,
-): { height: number; mask: number } {
-  const { edgeMask, lx, lz, rNorm } = evaluateIslandEdgeMask(island, wx, wz);
-  if (edgeMask <= 0.001) {
-    return { height: OPEN_OCEAN_BED_Y, mask: 0.0 };
-  }
-  const zooms = useDetailZooms ? ISLAND_ZOOMS_DETAIL_FIRST : ISLAND_ZOOMS_BASE_FIRST;
-
-  if (!islandHasCachedTiles(loader, island, zooms)) {
-    return { height: OPEN_OCEAN_BED_Y, mask: 0.0 };
-  }
-
-  const rawH = sampleDemLocalFromCache(loader, island.geo, lx, lz, zooms);
-
-  if (island.spec.isAtoll) {
-    const lagoonPlate = Math.max(rawH, 1.85);
-    const innerReef = 1.0 - smoothstepCPU(0.72, 0.89, rNorm);
-    const outerShelf = 1.0 - smoothstepCPU(0.84, 1.0, rNorm);
-    const height = mixCPU(OPEN_OCEAN_BED_Y, mixCPU(-26.0, lagoonPlate, innerReef), outerShelf);
-    return { height, mask: innerReef };
-  }
-
-  const coastal = shapeCoastalSeaBed(rawH);
-  const height = mixCPU(OPEN_OCEAN_BED_Y, coastal, smoothstepCPU(0.0, 0.44, edgeMask));
-  return { height, mask: edgeMask };
-}
-
-export function sampleStitchedElevation(
-  loader: RealEarthTileLoader,
-  maskLut: ArchipelagoMaskLUT,
-  islands: readonly PlacedOceanIsland[],
-  wx: number,
-  wz: number,
-  useDetailZooms: boolean,
-): { height: number; landMask: number } {
-  const { maskAB, maskC, tAB } = maskLut.sample(wx, wz);
-  const continentMask = maskAB > maskC ? maskAB : maskC;
-
-  if (continentMask > 0.0005) {
-    let heightAB = OPEN_OCEAN_BED_Y;
-    if (maskAB > 0.0005) {
-      let hA = OPEN_OCEAN_BED_Y;
-      if (tAB > 0.001) {
-        const regA = REGION_TRANSFORMS['swiss-alps'];
-        const zoomsA = useDetailZooms
-          ? REGION_DETAIL_ZOOMS['swiss-alps']
-          : REGION_BASE_ZOOMS['swiss-alps'];
-        const rawA = sampleDemLocalFromCache(
-          loader,
-          regA,
-          wx - regA.worldCenterX,
-          wz - regA.worldCenterZ,
-          zoomsA,
-        );
-        const coreFactor = smoothstepCPU(0.12, 0.74, maskAB);
-        const valleyDrop = (1.0 - coreFactor) * 520.0;
-        const elevated = Math.max(rawA - valleyDrop, 0.0) * smoothstepCPU(0.02, 0.64, maskAB);
-        const shelfSink = (1.0 - smoothstepCPU(0.0, 0.34, maskAB)) * 42.0;
-        hA = elevated - shelfSink;
-      }
-
-      let hB = OPEN_OCEAN_BED_Y;
-      if (tAB < 0.999) {
-        const regB = REGION_TRANSFORMS['norwegian-fjords'];
-        const zoomsB = useDetailZooms
-          ? REGION_DETAIL_ZOOMS['norwegian-fjords']
-          : REGION_BASE_ZOOMS['norwegian-fjords'];
-        const rawB = sampleDemLocalFromCache(
-          loader,
-          regB,
-          wx - regB.worldCenterX,
-          wz - regB.worldCenterZ,
-          zoomsB,
-        );
-        const coastalB = shapeCoastalSeaBed(rawB);
-        hB = mixCPU(OPEN_OCEAN_BED_Y, coastalB, smoothstepCPU(0.0, 0.46, maskAB));
-      }
-
-      heightAB = mixCPU(hB, hA, tAB);
-    }
-
-    let heightC = OPEN_OCEAN_BED_Y;
-    if (maskC > 0.0005) {
-      const regC = REGION_TRANSFORMS['sf-bay'];
-      const zoomsC = useDetailZooms ? REGION_DETAIL_ZOOMS['sf-bay'] : REGION_BASE_ZOOMS['sf-bay'];
-      const rawC = sampleDemLocalFromCache(
-        loader,
-        regC,
-        wx - regC.worldCenterX,
-        wz - regC.worldCenterZ,
-        zoomsC,
-      );
-      const coastalC = shapeCoastalSeaBed(rawC);
-      heightC = mixCPU(OPEN_OCEAN_BED_Y, coastalC, smoothstepCPU(0.0, 0.44, maskC));
-    }
-
-    const height = maskC >= maskAB ? heightC : heightAB;
-    return { height: clampCPU(height, -65.0, 4_850.0), landMask: continentMask };
-  }
-
-  for (let i = 0; i < islands.length; i++) {
-    const res = sampleIslandElevation(loader, islands[i]!, wx, wz, useDetailZooms);
-    if (res.mask > 0.001) {
-      return { height: clampCPU(res.height, -65.0, 4_200.0), landMask: res.mask };
-    }
-  }
-
-  return { height: OPEN_OCEAN_BED_Y, landMask: 0.0 };
+  coast: AlpineMask,
+  x: number,
+  z: number,
+  detail: boolean,
+) {
+  const landMask = coast.sample(x, z);
+  if (!landMask) return { height: OPEN_OCEAN_BED_Y, landMask };
+  const raw = sampleDemLocalFromCache(
+    loader,
+    ALPINE_GEO,
+    x - ALPINE_GEO.worldCenterX,
+    z - ALPINE_GEO.worldCenterZ,
+    detail ? DETAIL_ELEVATION_LEVELS : BASE_ELEVATION_LEVELS,
+  );
+  return { height: taperAltitude(raw, landMask), landMask };
 }
 
 export function packDemGridToHalfFloat(

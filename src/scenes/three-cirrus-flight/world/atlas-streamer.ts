@@ -1,29 +1,15 @@
 import type * as THREE from 'three/webgpu';
-import { REGION_SPAWNS, WORLD_ATLAS_BOUNDS } from '../config/regions.catalog';
-import type {
-  RealEarthLandRegionId,
-  RegionPreset,
-  SatelliteMapSource,
-  TerrainTileStats,
-} from '../types';
+import { SPAWN, WORLD_ATLAS_BOUNDS } from '../config/regions.catalog';
+import type { FlightArea, SatelliteMapSource, TerrainTileStats } from '../types';
 import { createAtlasBackingBuffers, sampleElevationFromAtlases } from './atlas-buffers';
-import { compositeStitchedColorAtlas } from './atlas-compositor';
+import { compositeColorAtlas } from './atlas-compositor';
 import {
   packDemGridToHalfFloat,
-  sampleStitchedElevation,
+  sampleAlpineElevation,
   smoothUnderwaterCoastalShelf,
 } from './dem-stitcher';
-import { ArchipelagoMaskLUT, classifyActiveRegion, type AtlasRect } from './geo-math';
-import {
-  getNearestOceanIsland,
-  getOceanIslandsInRect,
-  type PlacedOceanIsland,
-} from './island-scatter';
-import {
-  collectBasePolishTileJobs,
-  collectBaseTileJobs,
-  collectDetailTileJobs,
-} from './tile-scheduler';
+import { AlpineMask, type AtlasRect } from './geo-math';
+import { collectBaseTileJobs, collectDetailTileJobs, intersectsAlps } from './tile-scheduler';
 import { RealEarthTileLoader } from './tile-streamer';
 import {
   BASE_DEM_SIZE,
@@ -35,7 +21,6 @@ import {
   DETAIL_RECENTER_THRESHOLD_M,
   DETAIL_SNAP_METERS,
   DETAIL_WINDOW_METERS,
-  LAND_REGION_IDS,
   READY_RACE_TIMEOUT_MS,
 } from './world-constants';
 
@@ -44,7 +29,6 @@ interface DetailStagingTask {
   readonly centerX: number;
   readonly centerZ: number;
   readonly rect: AtlasRect;
-  readonly islands: readonly PlacedOceanIsland[];
   nextRow: number;
   phase: 'sample' | 'shelf' | 'pack' | 'composite';
 }
@@ -65,16 +49,13 @@ export interface AtlasStreamerHandle {
     acFwdZ: number,
     warpedThisFrame: boolean,
   ): void;
-  getTileStats(lastAcX: number, lastAcZ: number): TerrainTileStats;
+  getTileStats(): TerrainTileStats;
   getSatelliteMapSource(): SatelliteMapSource | null;
   dispose(): void;
 }
 
-export function createAtlasStreamer(
-  initialRegion: RegionPreset,
-  uDetailBounds: THREE.UniformNode<'vec4'>,
-): AtlasStreamerHandle {
-  const maskLut = new ArchipelagoMaskLUT();
+export function createAtlasStreamer(uDetailBounds: THREE.UniformNode<'vec4'>): AtlasStreamerHandle {
+  const maskLut = new AlpineMask();
   const tileLoader = new RealEarthTileLoader();
   const buffers = createAtlasBackingBuffers();
 
@@ -84,9 +65,8 @@ export function createAtlasStreamer(
     minZ: WORLD_ATLAS_BOUNDS.minZ,
     maxZ: WORLD_ATLAS_BOUNDS.maxZ,
   };
-  const baseOceanIslands = getOceanIslandsInRect(baseAtlasRect);
 
-  const initSpawn = REGION_SPAWNS[initialRegion];
+  const initSpawn = SPAWN;
   const initFwdX = -Math.sin(initSpawn.yaw);
   const initFwdZ = -Math.cos(initSpawn.yaw);
   const initFocusX = initSpawn.x + initFwdX * DETAIL_FORWARD_BIAS_M;
@@ -109,19 +89,18 @@ export function createAtlasStreamer(
   let baseTilesLoaded = 0;
   let detailTilesLoaded = 0;
   let detailTilesPending = 0;
-  let activeRegion: RegionPreset = initialRegion;
+  let activeRegion: FlightArea = 'swiss-alps';
   let disposed = false;
 
   const refreshBaseColorAtlasOnly = (): void => {
     if (disposed) return;
-    compositeStitchedColorAtlas(
+    compositeColorAtlas(
       buffers.baseColorCanvas,
       buffers.sharedScratchCanvas,
       buffers.reusableMasks,
       baseAtlasRect,
       tileLoader,
       maskLut,
-      baseOceanIslands,
       buffers.baseDemHeights,
       BASE_DEM_SIZE,
       false,
@@ -141,7 +120,7 @@ export function createAtlasStreamer(
       const row = py * BASE_DEM_SIZE;
       for (let px = 0; px < BASE_DEM_SIZE; px++) {
         const wx = minX + px * inv * sizeMeters;
-        const s = sampleStitchedElevation(tileLoader, maskLut, baseOceanIslands, wx, wz, false);
+        const s = sampleAlpineElevation(tileLoader, maskLut, wx, wz, false);
         buffers.baseDemHeights[row + px] = s.height;
         buffers.baseLandMasks[row + px] = s.landMask;
       }
@@ -181,7 +160,6 @@ export function createAtlasStreamer(
       centerX: targetDetailCenterX,
       centerZ: targetDetailCenterZ,
       rect,
-      islands: getOceanIslandsInRect(rect),
       nextRow: 0,
       phase: 'sample',
     };
@@ -205,7 +183,7 @@ export function createAtlasStreamer(
         const row = py * DETAIL_DEM_SIZE;
         for (let px = 0; px < DETAIL_DEM_SIZE; px++) {
           const wx = task.rect.minX + px * inv * DETAIL_WINDOW_METERS;
-          const s = sampleStitchedElevation(tileLoader, maskLut, task.islands, wx, wz, true);
+          const s = sampleAlpineElevation(tileLoader, maskLut, wx, wz, true);
           buffers.stagingDemHeights[row + px] = s.height;
           buffers.stagingLandMasks[row + px] = s.landMask;
         }
@@ -237,14 +215,13 @@ export function createAtlasStreamer(
       return true;
     }
 
-    compositeStitchedColorAtlas(
+    compositeColorAtlas(
       buffers.detailColorCanvas,
       buffers.sharedScratchCanvas,
       buffers.reusableMasks,
       task.rect,
       tileLoader,
       maskLut,
-      task.islands,
       buffers.stagingDemHeights,
       DETAIL_DEM_SIZE,
       true,
@@ -267,14 +244,7 @@ export function createAtlasStreamer(
   const startBackgroundBasePolish = (): void => {
     if (disposed || basePolishStarted) return;
     basePolishStarted = true;
-    for (const job of collectBasePolishTileJobs(baseOceanIslands, tileLoader)) {
-      if (job.needDem) {
-        void tileLoader
-          .loadDemTile(job.geo, job.z, job.x, job.y, DETAIL_FETCH_TIMEOUT_MS)
-          .then((res) => {
-            if (!disposed && res !== null) basePolishDirty = true;
-          });
-      }
+    for (const job of collectBaseTileJobs(tileLoader, true)) {
       if (job.needColor) {
         void tileLoader
           .loadColorTile(job.geo, job.z, job.x, job.y, DETAIL_FETCH_TIMEOUT_MS)
@@ -305,19 +275,7 @@ export function createAtlasStreamer(
       detailStagingRequested = true;
     }
 
-    const half = DETAIL_WINDOW_METERS * 0.5;
-    const detailIslands = getOceanIslandsInRect({
-      minX: targetDetailCenterX - half,
-      maxX: targetDetailCenterX + half,
-      minZ: targetDetailCenterZ - half,
-      maxZ: targetDetailCenterZ + half,
-    });
-    const jobs = collectDetailTileJobs(
-      targetDetailCenterX,
-      targetDetailCenterZ,
-      detailIslands,
-      tileLoader,
-    );
+    const jobs = collectDetailTileJobs(targetDetailCenterX, targetDetailCenterZ, tileLoader);
     lastPumpCheckMs = performance.now();
     if (jobs.length === 0) return;
 
@@ -350,21 +308,8 @@ export function createAtlasStreamer(
   };
 
   const preloadBaseAndInitialDetail = async (): Promise<void> => {
-    const startRegionId: RealEarthLandRegionId =
-      initialRegion === 'norwegian-fjords' || initialRegion === 'sf-bay'
-        ? initialRegion
-        : 'swiss-alps';
-    const otherRegionIds = LAND_REGION_IDS.filter((id) => id !== startRegionId);
-
-    const priorityJobs = collectBaseTileJobs(baseOceanIslands, tileLoader, [startRegionId], false);
-    const backgroundBaseJobs = collectBaseTileJobs(
-      baseOceanIslands,
-      tileLoader,
-      otherRegionIds,
-      true,
-    );
-    baseTilesTotal = (priorityJobs.length + backgroundBaseJobs.length) * 2;
-
+    const priorityJobs = collectBaseTileJobs(tileLoader);
+    baseTilesTotal = priorityJobs.length * 2;
     const enqueueBaseJobs = (jobs: typeof priorityJobs) => {
       const promises: Promise<unknown>[] = [];
       for (const job of jobs) {
@@ -397,11 +342,11 @@ export function createAtlasStreamer(
     rebuildBaseAtlas();
     pumpDetailTilesAround(targetDetailCenterX, targetDetailCenterZ, false);
 
-    const backgroundPromises = enqueueBaseJobs(backgroundBaseJobs);
-    void Promise.allSettled([...priorityPromises, ...backgroundPromises]).then(() => {
-      if (disposed) return;
-      rebuildBaseAtlas();
-    });
+    if (baseTilesLoaded < baseTilesTotal) {
+      void Promise.allSettled(priorityPromises).then(() => {
+        if (!disposed) rebuildBaseAtlas();
+      });
+    }
   };
 
   const readyPromise = preloadBaseAndInitialDetail();
@@ -413,12 +358,24 @@ export function createAtlasStreamer(
     acFwdZ: number,
     warpedThisFrame: boolean,
   ): void => {
-    activeRegion = classifyActiveRegion(maskLut.sample(acX, acZ));
+    activeRegion =
+      sampleElevationFromAtlases(
+        buffers,
+        detailWindowReady,
+        activeDetailCenterX,
+        activeDetailCenterZ,
+        acX,
+        acZ,
+      ) > 0
+        ? 'swiss-alps'
+        : 'open-ocean';
 
     const focusX = acX + acFwdX * DETAIL_FORWARD_BIAS_M;
     const focusZ = acZ + acFwdZ * DETAIL_FORWARD_BIAS_M;
     const nowMs = performance.now();
 
+    // Preserve the last useful detail patch offshore, without allocating ocean-only atlases.
+    if (!intersectsAlps(focusX, focusZ, DETAIL_WINDOW_METERS / 2)) return;
     const distFromTarget = Math.hypot(focusX - targetDetailCenterX, focusZ - targetDetailCenterZ);
     if (warpedThisFrame || distFromTarget > DETAIL_RECENTER_THRESHOLD_M) {
       pumpDetailTilesAround(focusX, focusZ, true);
@@ -466,7 +423,6 @@ export function createAtlasStreamer(
     sampleElevation: (x, z) =>
       sampleElevationFromAtlases(
         buffers,
-        tileLoader,
         detailWindowReady,
         activeDetailCenterX,
         activeDetailCenterZ,
@@ -474,7 +430,7 @@ export function createAtlasStreamer(
         z,
       ),
     updateStreaming,
-    getTileStats: (lastAcX, lastAcZ): TerrainTileStats => ({
+    getTileStats: (): TerrainTileStats => ({
       baseTilesLoaded,
       baseTilesTotal,
       detailTilesLoaded,
@@ -482,7 +438,6 @@ export function createAtlasStreamer(
       failedTiles: tileLoader.failedTiles,
       fallbackActive: tileLoader.realTilesLoaded === 0 && tileLoader.failedTiles > 0,
       activeRegion,
-      nearestIslandName: getNearestOceanIsland(lastAcX, lastAcZ, 24_000)?.name,
     }),
     getSatelliteMapSource: (): SatelliteMapSource | null => ({
       image: buffers.baseColorCanvas,

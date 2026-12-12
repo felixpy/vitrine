@@ -1,19 +1,27 @@
 #!/usr/bin/env node
-import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  applyFrameDirector,
+  connectCDP,
+  launchChrome,
+  sleep,
+} from './record-showcase/browser-recorder.mjs';
+import { compilePlanTracks } from './record-showcase/profiles.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(__dirname, '..');
 const outDir = resolve(rootDir, 'public/previews');
-const tmpDir = '/tmp/vitrine-preview-capture';
+const tmpDir = mkdtempSync(resolve(tmpdir(), 'vitrine-preview-'));
 
-const CHROME_BIN = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const BASE_URL = process.env.PREVIEW_BASE_URL || 'http://localhost:5173';
 const CDP_PORT = 9238;
-const VIEWPORT_W = 960;
-const VIEWPORT_H = 600;
+const socialOnly = process.argv.includes('--social');
+const VIEWPORT_W = socialOnly ? 1200 : 960;
+const VIEWPORT_H = socialOnly ? 630 : 600;
 
 const SCENE_SCRIPTS = [
   {
@@ -62,100 +70,37 @@ const SCENE_SCRIPTS = [
   {
     id: 'three-cirrus-flight',
     durationMs: 8400,
-    posterDelayMs: 1200,
-    readyCheckJs: `(() => { const m = window.__STAGE__?.call?.('getMetrics'); return Boolean(m && m.tileStats && m.tileStats.baseTilesLoaded > 0 && m.tileStats.detailTilesPending === 0); })()`,
+    posterDelayMs: 100,
+    stepped: true,
+    moves: [
+      { at: 0, duration: 2.15, orbit: [115, -48], zoom: -74 },
+      { at: 2.2, duration: 1.92, orbit: [60, -17] },
+      { at: 4.2, duration: 2.03, orbit: [35, -19], zoom: -67 },
+      { at: 6.3, duration: 2.06, orbit: [122, -83], zoom: -123 },
+    ],
+    readyCheckJs: `!!window.__STAGE__.call('getMetrics')?.tileStats`,
     timeline: [
-      { atMs: 0, js: `window.__STAGE__?.call('setShot', 1)` },
-      { atMs: 2200, js: `window.__STAGE__?.call('setShot', 2)` },
-      { atMs: 4200, js: `window.__STAGE__?.call('setShot', 4)` },
       {
-        atMs: 5600,
-        js: `window.__STAGE__?.call('setShot', 1); window.__STAGE__?.call('setWeather', 'thunderstorm')`,
+        atMs: 0,
+        js: `(() => {
+        const s=window.__STAGE__;
+        s.setManualLoop(true);
+        s.call('setShot',1);
+        s.call('setWeather','clear-alpine');
+        s.call('setTimeOfDay',26,142);
+        s.call('setLayerVisible','clouds',false);
+        const drag=(type,x,y)=>s.getCanvas().dispatchEvent(new PointerEvent(type,{clientX:x,clientY:y,pointerId:91,buttons:1,bubbles:true}));
+        drag('pointerdown',420,160);
+        drag('pointermove',302,254);
+        drag('pointerup',302,254);
+      })()`,
       },
-      { atMs: 7300, js: `window.__STAGE__?.call('setWeather', 'golden-cumulus')` },
+      { atMs: 2200, js: "window.__STAGE__.call('setShot',2)" },
+      { atMs: 4200, js: "window.__STAGE__.call('setShot',3)" },
+      { atMs: 6300, js: "window.__STAGE__.call('setShot',4)" },
     ],
   },
 ];
-
-function sleep(ms) {
-  return new Promise((resolveFn) => setTimeout(resolveFn, ms));
-}
-
-class CDPClient {
-  constructor(ws) {
-    this.ws = ws;
-    this.nextId = 1;
-    this.pending = new Map();
-    this.listeners = new Map();
-    ws.addEventListener('message', (event) => {
-      const msg = JSON.parse(String(event.data));
-      if (msg.id && this.pending.has(msg.id)) {
-        const { resolve: res, reject: rej } = this.pending.get(msg.id);
-        this.pending.delete(msg.id);
-        if (msg.error) {
-          rej(new Error(`CDP ${msg.error.code}: ${msg.error.message}`));
-        } else {
-          res(msg.result);
-        }
-      } else if (msg.method) {
-        const handlers = this.listeners.get(msg.method);
-        if (handlers) {
-          for (const fn of handlers) fn(msg.params);
-        }
-      }
-    });
-  }
-
-  on(method, fn) {
-    if (!this.listeners.has(method)) this.listeners.set(method, new Set());
-    this.listeners.get(method).add(fn);
-    return () => this.listeners.get(method)?.delete(fn);
-  }
-
-  send(method, params = {}) {
-    const id = this.nextId++;
-    return new Promise((res, rej) => {
-      this.pending.set(id, { resolve: res, reject: rej });
-      this.ws.send(JSON.stringify({ id, method, params }));
-    });
-  }
-
-  async eval(expression, awaitPromise = true) {
-    const res = await this.send('Runtime.evaluate', {
-      expression,
-      awaitPromise,
-      returnByValue: true,
-    });
-    if (res.exceptionDetails) {
-      throw new Error(
-        `Runtime error: ${res.exceptionDetails.exception?.description || res.exceptionDetails.text}`,
-      );
-    }
-    return res.result?.value;
-  }
-}
-
-async function connectCDP(port) {
-  for (let i = 0; i < 40; i++) {
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}/json/list`);
-      const tabs = await res.json();
-      const page = tabs.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
-      if (page) {
-        const ws = new WebSocket(page.webSocketDebuggerUrl);
-        await new Promise((resOpen, rejOpen) => {
-          ws.addEventListener('open', resOpen, { once: true });
-          ws.addEventListener('error', rejOpen, { once: true });
-        });
-        return new CDPClient(ws);
-      }
-    } catch {
-      // Retry until Chrome CDP is ready
-    }
-    await sleep(250);
-  }
-  throw new Error('Timed out waiting for Chrome CDP');
-}
 
 function runFfmpeg(args) {
   const result = spawnSync('ffmpeg', ['-y', ...args], { encoding: 'utf8' });
@@ -184,6 +129,7 @@ async function captureScene(cdp, spec) {
       )
     `);
     if (ready) break;
+    if (i === 159) throw new Error(`Stage did not load for ${spec.id}`);
     await sleep(250);
   }
 
@@ -196,16 +142,122 @@ async function captureScene(cdp, spec) {
       await cdp.eval(ev.js);
     }
   }
+  if (spec.stepped) {
+    await settleMap(cdp);
+    await cdp.eval(
+      `(async()=>{for(let frame=0;frame<72;frame++)await window.__STAGE__.stepFrame(1/30)})()`,
+    );
+    await settleMap(cdp);
+  }
   await sleep(spec.posterDelayMs);
-
-  // Capture crisp poster WebP directly via Chrome's native encoder
-  const posterShot = await cdp.send('Page.captureScreenshot', { format: 'webp', quality: 90 });
-  const posterWebpPath = resolve(outDir, `${spec.id}.webp`);
-  writeFileSync(posterWebpPath, Buffer.from(posterShot.data, 'base64'));
-  console.log(
-    `[capture] Saved poster ${posterWebpPath} (${Math.round(statSync(posterWebpPath).size / 1024)} KB)`,
+  const format = socialOnly ? 'jpeg' : 'webp';
+  const quality = socialOnly ? 94 : 90;
+  const poster = Buffer.from(
+    (await cdp.send('Page.captureScreenshot', { format, quality })).data,
+    'base64',
   );
+  const path = resolve(outDir, spec.id + (socialOnly ? '-social.jpg' : '.webp'));
+  writeFileSync(path, poster);
+  console.log(`[capture] Saved ${path} (${Math.round(poster.length / 1024)} KB)`);
+  if (socialOnly) return;
+  const source = spec.stepped
+    ? await captureFlightSequence(cdp, spec, sceneTmp)
+    : await captureLiveSequence(cdp, spec, sceneTmp);
+  const finalWebmPath = resolve(outDir, `${spec.id}.webm`);
+  runFfmpeg([
+    ...source,
+    '-an',
+    '-vf',
+    `fps=30,scale=${VIEWPORT_W}:${VIEWPORT_H}:flags=lanczos`,
+    '-c:v',
+    'libvpx-vp9',
+    '-crf',
+    '34',
+    '-b:v',
+    '1400k',
+    '-maxrate',
+    '1900k',
+    '-bufsize',
+    '2800k',
+    '-deadline',
+    'good',
+    '-cpu-used',
+    '2',
+    '-row-mt',
+    '1',
+    '-pix_fmt',
+    'yuv420p',
+    finalWebmPath,
+  ]);
+  const finalKb = Math.round(statSync(finalWebmPath).size / 1024);
+  console.log(`[capture] Saved optimized ${finalWebmPath} (${finalKb} KB)`);
 
+  // Extract 3 inspection frames (start, mid, late) to tmpDir for visual QA
+  for (const [idx, sec] of ['0.4', '3.6', '6.6'].entries()) {
+    const inspectPath = resolve(tmpDir, `${spec.id}-check-${idx + 1}.png`);
+    runFfmpeg(['-ss', sec, '-i', finalWebmPath, '-frames:v', '1', inspectPath]);
+  }
+}
+
+async function settleMap(cdp) {
+  let stable = 0;
+  for (let i = 0; i < 300; i++) {
+    const ready = await cdp.eval(`(async () => {
+      const s=window.__STAGE__;
+      await s.stepFrame(0);
+      const t=s.call('getMetrics').tileStats;
+      return t.baseTilesTotal > 0 && t.baseTilesLoaded === t.baseTilesTotal &&
+        t.detailTilesLoaded > 0 && !t.detailTilesPending && !t.failedTiles;
+    })()`);
+    stable = ready ? stable + 1 : 0;
+    if (stable >= 6) return;
+    await sleep(140);
+  }
+  throw new Error('Timed out waiting for Alpine terrain');
+}
+
+async function captureFlightSequence(cdp, spec, sceneTmp) {
+  const fps = 30;
+  const motion = compilePlanTracks({ duration: spec.durationMs / 1000, cues: spec.moves }, fps);
+  const count = motion.totalFrames;
+  const cues = spec.timeline.slice(1);
+  for (let frame = 0; frame < count; frame++) {
+    while (cues.length && frame * 1000 >= cues[0].atMs * fps) {
+      const cue = cues.shift();
+      await cdp.eval(cue.js);
+    }
+    await applyFrameDirector(cdp, {
+      ...motion,
+      frame,
+      centerX: VIEWPORT_W / 2,
+      centerY: VIEWPORT_H / 2,
+    });
+    const ready = await cdp.eval(`(async () => {
+      const s=window.__STAGE__;
+      await s.stepFrame(${1 / fps});
+      const t=s.call('getMetrics').tileStats;
+      return !t.detailTilesPending && !t.failedTiles;
+    })()`);
+    if (!ready) await settleMap(cdp);
+    const data = Buffer.from(
+      (await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 96 })).data,
+      'base64',
+    );
+    const file = resolve(sceneTmp, `frame_${String(frame).padStart(4, '0')}.jpg`);
+    writeFileSync(file, data);
+  }
+  console.log(`[capture] Verified ${count} fixed-step frames`);
+  return [
+    '-framerate',
+    String(fps),
+    '-i',
+    resolve(sceneTmp, 'frame_%04d.jpg'),
+    '-frames:v',
+    String(count),
+  ];
+}
+
+async function captureLiveSequence(cdp, spec, sceneTmp) {
   // Capture live composited WebGPU frames using Page.startScreencast
   const frames = [];
   let recording = true;
@@ -271,71 +323,19 @@ async function captureScene(cdp, spec) {
   const manifestPath = resolve(sceneTmp, 'frames.txt');
   writeFileSync(manifestPath, `${lines.join('\n')}\n`, 'utf8');
 
-  const finalWebmPath = resolve(outDir, `${spec.id}.webm`);
-  runFfmpeg([
-    '-f',
-    'concat',
-    '-safe',
-    '0',
-    '-i',
-    manifestPath,
-    '-an',
-    '-vf',
-    `fps=30,scale=${VIEWPORT_W}:${VIEWPORT_H}:flags=lanczos`,
-    '-c:v',
-    'libvpx-vp9',
-    '-crf',
-    '34',
-    '-b:v',
-    '1400k',
-    '-maxrate',
-    '1900k',
-    '-bufsize',
-    '2800k',
-    '-deadline',
-    'good',
-    '-cpu-used',
-    '2',
-    '-row-mt',
-    '1',
-    '-pix_fmt',
-    'yuv420p',
-    finalWebmPath,
-  ]);
-  const finalKb = Math.round(statSync(finalWebmPath).size / 1024);
-  console.log(`[capture] Saved optimized ${finalWebmPath} (${finalKb} KB)`);
-
-  // Extract 3 inspection frames (start, mid, late) to tmpDir for visual QA
-  for (const [idx, sec] of ['0.4', '3.6', '6.6'].entries()) {
-    const inspectPath = resolve(tmpDir, `${spec.id}-check-${idx + 1}.png`);
-    runFfmpeg(['-ss', sec, '-i', finalWebmPath, '-frames:v', '1', inspectPath]);
-  }
+  return ['-f', 'concat', '-safe', '0', '-i', manifestPath];
 }
 
 async function main() {
   mkdirSync(outDir, { recursive: true });
-  rmSync(tmpDir, { recursive: true, force: true });
-  mkdirSync(tmpDir, { recursive: true });
 
   const profileDir = resolve(tmpDir, 'chrome-profile');
-  const chromeProc = spawn(
-    CHROME_BIN,
-    [
-      '--headless=new',
-      `--remote-debugging-port=${CDP_PORT}`,
-      `--user-data-dir=${profileDir}`,
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--enable-unsafe-webgpu',
-      '--use-gl=angle',
-      '--use-angle=metal',
-      '--ignore-gpu-blocklist',
-      '--force-device-scale-factor=1',
-      `--window-size=${VIEWPORT_W},${VIEWPORT_H}`,
-      'about:blank',
-    ],
-    { stdio: 'ignore' },
-  );
+  const chromeProc = launchChrome({
+    profileDir,
+    cdpPort: CDP_PORT,
+    width: VIEWPORT_W,
+    height: VIEWPORT_H,
+  });
 
   try {
     const cdp = await connectCDP(CDP_PORT);
@@ -348,15 +348,21 @@ async function main() {
       mobile: false,
     });
 
-    const filterId = process.argv[2];
+    const filterId = process.argv.slice(2).find((v) => v !== '--social');
     const targets = filterId ? SCENE_SCRIPTS.filter((s) => s.id === filterId) : SCENE_SCRIPTS;
 
+    if (!targets.length) throw new Error(`Unknown scene: ${filterId}`);
     for (const spec of targets) {
       await captureScene(cdp, spec);
     }
     console.log('\n[capture] All previews generated cleanly!');
   } finally {
-    chromeProc.kill('SIGKILL');
+    if (chromeProc.pid && chromeProc.exitCode === null && chromeProc.signalCode === null) {
+      const exit = new Promise((resolveExit) => chromeProc.once('exit', resolveExit));
+      chromeProc.kill('SIGKILL');
+      await exit;
+    }
+    rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5 });
   }
 }
 

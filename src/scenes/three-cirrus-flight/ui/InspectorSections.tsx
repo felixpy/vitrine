@@ -6,25 +6,16 @@ import {
   SliderThumb,
   SliderTrack,
 } from '@ui-sdk/react/slider';
-import { CAMERA_SHOTS, CRUISE_FLIGHT_LEVEL } from '../config/constants';
+import { CAMERA_SHOTS } from '../config/constants';
 import { getRadioStation, RADIO_STATIONS } from '../config/radio.catalog';
-import { REGION_SPAWNS } from '../config/regions.catalog';
 import { TIME_OF_DAY_PRESETS, WEATHER_OPTIONS } from '../config/weather.presets';
 import type {
   CameraMode,
   FlightTelemetry,
   RadioStationId,
-  RegionPreset,
   TimeOfDayPresetId,
   WeatherPreset,
 } from '../types';
-
-const REGION_LIST: readonly RegionPreset[] = [
-  'swiss-alps',
-  'norwegian-fjords',
-  'sf-bay',
-  'open-ocean',
-];
 
 export function resolveClosestTimePreset(
   sunElevation: number,
@@ -182,43 +173,6 @@ export function CabinRadioSection({
             </SliderTrack>
           </SliderControl>
         </Slider>
-      </div>
-    </div>
-  );
-}
-
-export function RealEarthRegionSection({
-  activeRegion,
-  onSelectRegion,
-}: {
-  activeRegion: RegionPreset;
-  onSelectRegion: (region: RegionPreset) => void;
-}) {
-  return (
-    <div className="space-y-2 pt-1">
-      <div className="flex items-center justify-between text-[11px] text-[#848e9f]">
-        <span>Cruise {CRUISE_FLIGHT_LEVEL} · 12,000 m</span>
-        <span className="font-mono text-[#dce2ec]">{REGION_SPAWNS[activeRegion].icao}</span>
-      </div>
-      <div className="grid grid-cols-2 gap-1.5">
-        {REGION_LIST.map((regionId) => {
-          const spec = REGION_SPAWNS[regionId];
-          const isActive = regionId === activeRegion;
-          return (
-            <Button
-              key={regionId}
-              onClick={() => onSelectRegion(regionId)}
-              className={
-                isActive
-                  ? 'flex cursor-pointer items-center justify-between rounded-lg border border-sky-400/45 bg-sky-500/18 px-2.5 py-1.5 text-[11px] font-medium text-sky-100 transition-colors hover:border-sky-400/65 hover:bg-sky-500/25'
-                  : 'flex cursor-pointer items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-[#cfd6e3] transition-colors hover:border-white/[0.18] hover:bg-white/[0.07] hover:text-white'
-              }
-            >
-              <span className="truncate">{spec.label}</span>
-              <span className="font-mono text-[9.5px] opacity-70">{spec.icao}</span>
-            </Button>
-          );
-        })}
       </div>
     </div>
   );

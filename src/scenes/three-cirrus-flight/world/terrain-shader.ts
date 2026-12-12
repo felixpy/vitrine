@@ -235,13 +235,7 @@ export function createTerrainMaterial(params: {
     const isAlpineLake = smoothstep(float(5.0), float(28.0), hC)
       .mul(smoothstep(float(-0.005), float(0.035), coolRatio))
       .mul(smoothstep(float(0.09), float(0.22), satLuma).oneMinus());
-    const isAtollLagoon = smoothstep(float(0.85), float(1.45), hC)
-      .mul(smoothstep(float(2.4), float(5.0), hC).oneMinus())
-      .mul(smoothstep(float(0.015), float(0.08), coolRatio));
-    const inlandWaterMask = flatWater
-      .mul(max(isAlpineLake, isAtollLagoon))
-      .mul(float(1.0).sub(snowMask))
-      .toVar();
+    const inlandWaterMask = flatWater.mul(isAlpineLake).mul(float(1.0).sub(snowMask)).toVar();
 
     const rockMask = smoothstep(float(0.6), float(0.86), slopeUp)
       .oneMinus()

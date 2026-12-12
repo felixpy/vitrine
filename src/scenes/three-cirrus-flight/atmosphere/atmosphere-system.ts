@@ -1,14 +1,13 @@
 import { DisposableBag } from '@engine/core/disposable';
 import * as THREE from 'three/webgpu';
 import { DEFAULT_CIRRUS_PARAMS } from '../config/constants';
-import { REGION_SPAWNS } from '../config/regions.catalog';
+import { SPAWN } from '../config/regions.catalog';
 import { WEATHER_STYLES } from '../config/weather.presets';
 import type {
   AtmosphereUpdateInput,
   CameraMode,
   CirrusParams,
   CloudShadowSampleFn,
-  RegionPreset,
   WeatherPreset,
   WeatherStyle,
 } from '../types';
@@ -58,9 +57,8 @@ export function createAtmosphereClouds(
   const initSunEl = initialParams.sunElevation ?? DEFAULT_CIRRUS_PARAMS.sunElevation;
   const initSunAz = initialParams.sunAzimuth ?? DEFAULT_CIRRUS_PARAMS.sunAzimuth;
   const initCoverage = initialParams.cloudCoverage ?? DEFAULT_CIRRUS_PARAMS.cloudCoverage;
-  const initRegion: RegionPreset = initialParams.region ?? DEFAULT_CIRRUS_PARAMS.region;
   const initCamMode: CameraMode = initialParams.cameraMode ?? DEFAULT_CIRRUS_PARAMS.cameraMode;
-  const initSpawn = REGION_SPAWNS[initRegion];
+  const initSpawn = SPAWN;
   const initAltMeters = DEFAULT_CRUISE_ALT_M;
 
   const noise3DTexture = disposables.track(createCloudNoise3DTexture());
@@ -142,7 +140,6 @@ export function createAtmosphereClouds(
   let temporalFrameIndex = 0;
   let hasPrevCamera = false;
   let lastCameraMode: CameraMode = initCamMode;
-  let lastRegion: RegionPreset = initRegion;
   let lastWeather: WeatherPreset = initWeather;
   let lastCloudsVisible = true;
   let localInCloudSmooth = initWeather === 'imc-storm' ? 0.96 : 0.0;
@@ -228,22 +225,13 @@ export function createAtmosphereClouds(
     uniforms.uImcNearStart.value = isCockpit ? 3.4 : 14.8;
 
     const weatherChangedJump = weatherKey !== lastWeather;
-    const regionChanged = input.region !== lastRegion;
-
-    if (regionChanged) {
-      const nextSpawn = REGION_SPAWNS[input.region];
-      heroClearAnchorXZ.set(nextSpawn.x, nextSpawn.z);
-    }
-
     const discreteJump =
       input.cameraMode !== lastCameraMode ||
-      regionChanged ||
       weatherChangedJump ||
       input.cloudsVisible !== lastCloudsVisible;
 
     if (discreteJump) {
       lastCameraMode = input.cameraMode;
-      lastRegion = input.region;
       lastWeather = weatherKey;
       lastCloudsVisible = input.cloudsVisible;
 

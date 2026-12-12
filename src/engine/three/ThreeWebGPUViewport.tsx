@@ -60,6 +60,8 @@ export interface ThreeWebGPUContext {
 }
 
 export interface ThreeWebGPUController {
+  /** Unscaled timing of visible live frames. Manual capture steps are excluded. */
+  observeFrameTime?(milliseconds: number): void;
   /** Called once per frame with scaled deltaSeconds and elapsedSeconds. */
   update?: (dt: number, elapsed: number) => void;
   /** Optional custom render/compute pass. Defaults to renderer.render(scene, camera). */
@@ -206,9 +208,14 @@ export function ThreeWebGPUViewport({
         disposables.add(() => resizeObserver.disconnect());
 
         let lastDprMode = viewportControls.state.dprMode;
+        let lastBudget = viewportControls.state.renderBudget;
         disposables.add(
           viewportControls.subscribe(() => {
-            if (viewportControls.state.dprMode !== lastDprMode) {
+            if (
+              viewportControls.state.dprMode !== lastDprMode ||
+              viewportControls.state.renderBudget !== lastBudget
+            ) {
+              lastBudget = viewportControls.state.renderBudget;
               lastDprMode = viewportControls.state.dprMode;
               applyResize(true);
             }
@@ -308,6 +315,7 @@ export function ThreeWebGPUViewport({
           if (hiddenPaused) return;
 
           const vp = viewportControls.state;
+          if (!vp.paused) controller?.observeFrameTime?.(rawDeltaMs);
           const dt = vp.paused ? 0 : Math.min(rawDeltaMs / 1000, 0.1) * vp.timeScale;
           renderStep(dt, rawDeltaMs);
         };

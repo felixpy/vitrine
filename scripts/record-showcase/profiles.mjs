@@ -44,7 +44,6 @@ export const SCENE_PRESETS = {
     initialShot: 1,
     duration: 15,
     cues: [
-      { at: 0.0, call: 'setRegion', args: ['swiss-alps'] },
       { at: 0.0, call: 'setWeather', args: ['golden-cumulus'] },
       { at: 2.8, shot: 2 },
       { at: 5.4, shot: 4 },
@@ -53,9 +52,9 @@ export const SCENE_PRESETS = {
       { at: 10.0, shot: 2 },
       { at: 10.0, call: 'setWeather', args: ['imc-storm'] },
       { at: 12.4, shot: 1 },
-      { at: 12.4, call: 'setRegion', args: ['sf-bay'] },
-      { at: 12.4, call: 'setWeather', args: ['golden-cumulus'] },
-      { at: 12.4, call: 'setTimeOfDay', args: [11, 248] },
+      { at: 12.4, call: 'setWeather', args: ['clear-alpine'] },
+      { at: 12.4, call: 'setCloudCoverage', args: [0.04] },
+      { at: 12.4, call: 'setTimeOfDay', args: [20, 120] },
     ],
   },
 };
@@ -126,7 +125,8 @@ export function compilePlanTracks(plan, fps) {
   const zoomTracks = [];
 
   for (const cue of plan.cues) {
-    const startFrame = Math.max(0, Math.min(totalFrames - 1, Math.round((cue.at ?? 0) * fps)));
+    const startFrame = Math.max(0, Math.round((cue.at ?? 0) * fps));
+    if (startFrame >= totalFrames) continue;
     if (cue.orbit) {
       const spanFrames = Math.max(2, Math.round((cue.duration ?? 2.5) * fps));
       orbitTracks.push({
@@ -146,6 +146,7 @@ export function compilePlanTracks(plan, fps) {
       });
     }
     if (
+      cue.spanMeters !== undefined ||
       cue.shot !== undefined ||
       cue.call !== undefined ||
       cue.timeScale !== undefined ||

@@ -6,13 +6,12 @@ import {
   CRUISE_MIN_TAS_KT,
   METERS_TO_FEET,
 } from '../config/constants';
-import { GRAND_TOUR_WAYPOINTS, REGION_SPAWNS, WORLD_ATLAS_BOUNDS } from '../config/regions.catalog';
+import { ALPINE_ROUTE, SPAWN } from '../config/regions.catalog';
 import type {
   CameraMode,
   FlightDynamicsHandle,
   FlightDynamicsUpdateInput,
   FlightTelemetry,
-  RegionPreset,
 } from '../types';
 import { createAircraftRig } from './aircraft-rig';
 import { createCameraRig } from './camera-rig';
@@ -22,9 +21,7 @@ import {
   createInitialTelemetry,
   damp,
   DEG_TO_RAD,
-  detectRegionAtPosition,
   getWeatherTurbulenceScale,
-  GRAVITY,
   headingDegFromYaw,
   KT_TO_MPS,
   MPS_TO_FPM,
@@ -34,25 +31,23 @@ import {
   sampleTurbulence,
   selectNearestTourWaypoint,
   STD_BARO_INHG,
-  waypointIndexForRegion,
   wrapAngleRad,
 } from './flight-atmosphere';
 import { bindFlightInputListeners } from './flight-input';
+import { LateralControl } from './lateral-control';
 
 export interface CreateFlightDynamicsOptions {
   domElement: HTMLElement;
+  isPaused: () => boolean;
   /** Real-DEM terrain height sampler in meters (y = 0 m sea level). */
   sampleElevation: (x: number, z: number) => number;
-  initialRegion?: RegionPreset;
   initialCameraMode?: CameraMode;
   initialAutopilot?: boolean;
   onCameraModeChange?: (mode: CameraMode) => void;
   onAutopilotChange?: (enabled: boolean) => void;
   onFlapsChange?: (flaps: number) => void;
-  onRegionChange?: (region: RegionPreset) => void;
 }
 
-const MAX_MANUAL_BANK_RAD = 38 * DEG_TO_RAD;
 const MAX_AUTOPILOT_BANK_RAD = 24 * DEG_TO_RAD;
 const TERRAIN_CLEARANCE_M = 220;
 const HARD_TERRAIN_FLOOR_M = 65;
@@ -61,13 +56,11 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
   const {
     domElement,
     sampleElevation,
-    initialRegion = 'swiss-alps',
     initialCameraMode = 'chase',
     initialAutopilot = true,
     onCameraModeChange,
     onAutopilotChange,
     onFlapsChange,
-    onRegionChange,
   } = options;
 
   const aircraftPosition = new THREE.Vector3();
@@ -80,11 +73,8 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
 
   let cameraMode: CameraMode = initialCameraMode;
   let autopilot = initialAutopilot;
-  let currentRegion: RegionPreset = initialRegion;
-  let lastSyncedRegionInput: RegionPreset = initialRegion;
 
-  let yawRad = 0;
-  let bankRightRad = 0;
+  const lateral = new LateralControl();
   let pitchRad = 0;
   let verticalSpeedMps = 0;
 
@@ -95,38 +85,31 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
   let flapsTarget = 0;
   let flapsActual = 0;
 
-  let aileronDeflection = 0;
-  let rudderDeflection = 0;
   let elevatorDeflection = 0;
   let gLoadSmoothed = 1.0;
 
   let activeWaypointIndex = 0;
   let disposed = false;
 
-  const telemetry = createInitialTelemetry(initialRegion, throttle);
+  const telemetry = createInitialTelemetry(throttle);
 
   function syncAircraftTransform(): void {
-    aircraftEuler.set(pitchRad, yawRad, -bankRightRad, 'YXZ');
+    aircraftEuler.set(pitchRad, lateral.yawRad, -lateral.bankRightRad, 'YXZ');
     aircraftQuaternion.setFromEuler(aircraftEuler);
 
-    const fx = -Math.sin(yawRad);
-    const fz = -Math.cos(yawRad);
+    const fx = -Math.sin(lateral.trackYawRad);
+    const fz = -Math.cos(lateral.trackYawRad);
     aircraftVelocity.set(fx * speedMps, verticalSpeedMps, fz * speedMps);
     aircraftRig.syncTransform(aircraftPosition, aircraftQuaternion);
   }
 
-  function setRegion(region: RegionPreset): void {
-    const spawn = REGION_SPAWNS[region] ?? REGION_SPAWNS['swiss-alps'];
-    const changed = currentRegion !== spawn.id;
-    currentRegion = spawn.id;
-    lastSyncedRegionInput = spawn.id;
-
+  function resetPosition(): void {
+    const spawn = SPAWN;
     const groundY = Math.max(0, sampleElevation(spawn.x, spawn.z));
     const safeY = Math.max(CRUISE_ALTITUDE_METERS, groundY + TERRAIN_CLEARANCE_M);
 
     aircraftPosition.set(spawn.x, safeY, spawn.z);
-    yawRad = spawn.yaw;
-    bankRightRad = 0;
+    lateral.reset(spawn.yaw);
     pitchRad = 0;
     verticalSpeedMps = 0;
 
@@ -137,17 +120,15 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
 
     flapsTarget = spawn.flaps;
     flapsActual = spawn.flaps;
-    aileronDeflection = 0;
-    rudderDeflection = 0;
+    inputBindings.clear();
     elevatorDeflection = 0;
     gLoadSmoothed = 1.0;
 
-    activeWaypointIndex = waypointIndexForRegion(spawn.id);
-    cameraRig.resetForRegion(yawRad);
+    activeWaypointIndex = 0;
+    cameraRig.resetForRegion(lateral.yawRad);
 
     syncAircraftTransform();
     onFlapsChange?.(flapsTarget);
-    if (changed) onRegionChange?.(spawn.id);
   }
 
   function setCameraMode(mode: CameraMode): void {
@@ -164,7 +145,7 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
       activeWaypointIndex = selectNearestTourWaypoint(
         aircraftPosition.x,
         aircraftPosition.z,
-        yawRad,
+        lateral.trackYawRad,
       );
     }
     onAutopilotChange?.(enabled);
@@ -188,6 +169,7 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
 
   const inputBindings = bindFlightInputListeners({
     domElement,
+    isPaused: options.isPaused,
     isDisposed: () => disposed,
     getCameraMode: () => cameraMode,
     onSelectCameraMode: setCameraMode,
@@ -201,15 +183,14 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
   });
 
   function update(input: FlightDynamicsUpdateInput): FlightTelemetry {
-    const dt = clamp(input.dt, 0, 0.08);
+    const dt = clamp(input.dt, 0, 0.2);
     const { elapsed, camera, weather, inCloud } = input;
 
     if (input.cameraMode !== cameraMode) setCameraMode(input.cameraMode);
     if (input.autopilot !== autopilot) setAutopilot(input.autopilot);
     if (Math.abs(input.flaps - flapsTarget) > 0.001) flapsTarget = clamp(input.flaps, 0, 1);
-    if (input.region !== lastSyncedRegionInput) setRegion(input.region);
 
-    const keysDown = inputBindings.keysDown;
+    const keysDown = inputBindings.sampleKeys(dt);
     const bankLeftInput = keysDown.has('KeyA') || keysDown.has('ArrowLeft');
     const bankRightInput = keysDown.has('KeyD') || keysDown.has('ArrowRight');
     const speedUpInput =
@@ -231,10 +212,7 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
     const manualThrottleAxis = (speedUpInput ? 1 : 0) - (speedDownInput ? 1 : 0);
     const manualRudderAxis = (rudderRightInput ? 1 : 0) - (rudderLeftInput ? 1 : 0);
 
-    if (manualRollAxis !== 0 && autopilot) {
-      autopilot = false;
-      onAutopilotChange?.(false);
-    }
+    if (dt > 0 && (manualRollAxis !== 0 || manualRudderAxis !== 0)) setAutopilot(false);
 
     flapsActual = damp(flapsActual, flapsTarget, 2.8, dt);
 
@@ -260,7 +238,7 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
       targetSpeedKt = clamp(targetSpeedKt, minSpeedKt, flapMaxSpeedKt);
     }
 
-    const bankCos = Math.max(0.55, Math.cos(bankRightRad));
+    const bankCos = Math.max(0.55, Math.cos(lateral.bankRightRad));
     const loadFactorBase = 1 / bankCos;
     const inducedPenaltyKt = (loadFactorBase - 1) * 10 + flapsActual * 12;
     const equilibriumSpeedMps =
@@ -278,47 +256,34 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
     const totalTurb = turbScale + inCloud * 0.58;
 
     let desiredBankRad = 0;
-    const activeWp = GRAND_TOUR_WAYPOINTS[activeWaypointIndex] ?? GRAND_TOUR_WAYPOINTS[0];
+    const activeWp = ALPINE_ROUTE[activeWaypointIndex] ?? ALPINE_ROUTE[0];
 
     if (autopilot && activeWp) {
       const dx = activeWp.x - aircraftPosition.x;
       const dz = activeWp.z - aircraftPosition.z;
       if (Math.hypot(dx, dz) < 2200) {
-        activeWaypointIndex = (activeWaypointIndex + 1) % GRAND_TOUR_WAYPOINTS.length;
+        activeWaypointIndex = (activeWaypointIndex + 1) % ALPINE_ROUTE.length;
       }
       const desiredYaw = Math.atan2(-dx, -dz);
-      const yawErr = wrapAngleRad(desiredYaw - yawRad);
+      const yawErr = wrapAngleRad(desiredYaw - lateral.trackYawRad);
       desiredBankRad = clamp(-yawErr * 0.85, -MAX_AUTOPILOT_BANK_RAD, MAX_AUTOPILOT_BANK_RAD);
-    } else {
-      desiredBankRad = manualRollAxis * MAX_MANUAL_BANK_RAD;
     }
 
-    const rollTurbRad = sampleTurbulence(elapsed * 0.85, 0.7) * 1.05 * DEG_TO_RAD * totalTurb;
-    const prevBankRad = bankRightRad;
-    const rollRateLambda = autopilot ? 2.1 : manualRollAxis !== 0 ? 4.4 : 3.4;
-    bankRightRad = clamp(
-      damp(bankRightRad, desiredBankRad + rollTurbRad, rollRateLambda, dt),
-      -42 * DEG_TO_RAD,
-      42 * DEG_TO_RAD,
-    );
+    const travelYaw = lateral.step({
+      dt,
+      speedMps,
+      rollAxis: manualRollAxis,
+      rudderAxis: manualRudderAxis,
+      autopilotBankRad: autopilot ? desiredBankRad : null,
+      gustRad: sampleTurbulence(elapsed * 0.85, 0.7) * 1.05 * DEG_TO_RAD * totalTurb,
+    });
+    aircraftPosition.x -= Math.sin(travelYaw) * speedMps * dt;
+    aircraftPosition.z -= Math.cos(travelYaw) * speedMps * dt;
 
-    const turnRateRadPerSec = (GRAVITY / Math.max(45, speedMps)) * Math.tan(bankRightRad);
-    yawRad = wrapAngleRad(yawRad - turnRateRadPerSec * dt - manualRudderAxis * 0.14 * dt);
-
-    const fwdX = -Math.sin(yawRad);
-    const fwdZ = -Math.cos(yawRad);
-    const rightX = Math.cos(yawRad);
-    const rightZ = -Math.sin(yawRad);
-    aircraftPosition.x += fwdX * speedMps * dt;
-    aircraftPosition.z += fwdZ * speedMps * dt;
-
-    const relX = aircraftPosition.x - WORLD_ATLAS_BOUNDS.centerX;
-    const relZ = aircraftPosition.z - WORLD_ATLAS_BOUNDS.centerZ;
-    if (Math.hypot(relX, relZ) > 185000 && !autopilot) {
-      const returnErr = wrapAngleRad(Math.atan2(relX, relZ) - yawRad);
-      yawRad = wrapAngleRad(yawRad + returnErr * 0.42 * dt);
-    }
-
+    const fwdX = -Math.sin(lateral.trackYawRad);
+    const fwdZ = -Math.cos(lateral.trackYawRad);
+    const rightX = -fwdZ;
+    const rightZ = fwdX;
     const hNow = Math.max(0, sampleElevation(aircraftPosition.x, aircraftPosition.z));
     const maxLookaheadTerrain = Math.max(
       hNow,
@@ -365,15 +330,6 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
       dt,
     );
 
-    const bankRateCmd = clamp((desiredBankRad - prevBankRad) * 2.8, -1, 1);
-    const rawAileron = manualRollAxis !== 0 ? manualRollAxis : bankRateCmd;
-    aileronDeflection = damp(aileronDeflection, clamp(rawAileron, -1, 1), 9.0, dt);
-    rudderDeflection = damp(
-      rudderDeflection,
-      clamp(rawAileron * 0.35 + bankRightRad * 0.25 + manualRudderAxis * 0.85, -1, 1),
-      8.0,
-      dt,
-    );
     elevatorDeflection = damp(
       elevatorDeflection,
       clamp(flightPathPitch * 2.6 + pitchTurbRad * 3.8 + (loadFactorBase - 1) * 0.45, -1, 1),
@@ -390,9 +346,9 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
       rpm,
       throttle,
       flapsActual,
-      aileronDeflection,
+      aileronDeflection: lateral.aileron,
       elevatorDeflection,
-      rudderDeflection,
+      rudderDeflection: lateral.rudder,
     });
     cameraRig.update({
       camera,
@@ -404,9 +360,9 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
       aircraftPosition,
       aircraftQuaternion,
       pilotEyeLocal: aircraftRig.pilotEyeLocal,
-      yawRad,
+      yawRad: lateral.yawRad,
       pitchRad,
-      bankRightRad,
+      bankRightRad: lateral.bankRightRad,
       gLoadSmoothed,
       throttle,
       sampleTurbulence,
@@ -416,23 +372,22 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
     const { sigma, oatC } = sampleIsaAtmosphere(aircraftPosition.y);
     const tasKt = speedMps * MPS_TO_KT;
     const iasKt = tasKt * Math.sqrt(sigma);
-    currentRegion = detectRegionAtPosition(aircraftPosition.x, aircraftPosition.z);
 
     const turbG = sampleTurbulence(elapsed * 2.3, 5.4) * 0.065 * totalTurb;
     gLoadSmoothed = damp(gLoadSmoothed, loadFactorBase + turbG, 6.0, dt);
 
     const speedRatio = clamp(120 / Math.max(70, iasKt), 0.72, 2.2);
     const aoaDeg = clamp(1.8 * speedRatio * loadFactorBase - flapsActual * 1.4, 0.5, 11.5);
-    const currentTargetWp = GRAND_TOUR_WAYPOINTS[activeWaypointIndex] ?? GRAND_TOUR_WAYPOINTS[0];
+    const currentTargetWp = ALPINE_ROUTE[activeWaypointIndex] ?? ALPINE_ROUTE[0];
 
     telemetry.iasKt = iasKt;
     telemetry.tasKt = tasKt;
     telemetry.altFt = aircraftPosition.y * METERS_TO_FEET;
     telemetry.aglFt = Math.max(0, (aircraftPosition.y - hNow) * METERS_TO_FEET);
     telemetry.vsiFpm = verticalSpeedMps * MPS_TO_FPM;
-    telemetry.headingDeg = headingDegFromYaw(yawRad);
+    telemetry.headingDeg = headingDegFromYaw(lateral.yawRad);
     telemetry.pitchDeg = pitchRad * RAD_TO_DEG;
-    telemetry.rollDeg = bankRightRad * RAD_TO_DEG;
+    telemetry.rollDeg = lateral.bankRightRad * RAD_TO_DEG;
     telemetry.throttle = throttle;
     telemetry.rpm = rpm;
     telemetry.aoaDeg = aoaDeg;
@@ -445,7 +400,7 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
     telemetry.posX = aircraftPosition.x;
     telemetry.posY = aircraftPosition.y;
     telemetry.posZ = aircraftPosition.z;
-    telemetry.region = currentRegion;
+    telemetry.region = hNow > 0 ? 'swiss-alps' : 'open-ocean';
     telemetry.oatC = oatC;
     telemetry.baroInHg = STD_BARO_INHG;
     telemetry.activeWaypoint = currentTargetWp?.name ?? 'JUNGFRAU';
@@ -453,14 +408,13 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
     return telemetry;
   }
 
-  setRegion(initialRegion);
+  resetPosition();
 
   return {
     aircraftPosition,
     aircraftVelocity,
     aircraftQuaternion,
     attachAircraft,
-    setRegion,
     setCameraMode,
     setAutopilot,
     setFlaps,
@@ -468,9 +422,13 @@ export function createFlightDynamics(options: CreateFlightDynamicsOptions): Flig
     getTelemetry: () => telemetry,
     update,
     reset: () => {
-      setRegion(initialRegion);
+      // Resuming AP selects the nearest leg. Reset must always start at Jungfrau.
       setAutopilot(initialAutopilot);
       setCameraMode(initialCameraMode);
+      resetPosition();
+      Object.assign(telemetry, createInitialTelemetry(throttle));
+      telemetry.aglFt =
+        (aircraftPosition.y - Math.max(0, sampleElevation(SPAWN.x, SPAWN.z))) * METERS_TO_FEET;
     },
     dispose: () => {
       if (disposed) return;

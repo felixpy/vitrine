@@ -1,10 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { WORLD_ATLAS_BOUNDS } from '../config/regions.catalog';
 import { createReusableMaskCanvases, type ReusableMaskCanvases } from './atlas-compositor';
-import { packDemGridToHalfFloat, sampleIslandElevation } from './dem-stitcher';
+import { packDemGridToHalfFloat } from './dem-stitcher';
 import { mixCPU } from './geo-math';
-import { getOceanIslandsInRect } from './island-scatter';
-import type { RealEarthTileLoader } from './tile-streamer';
 import {
   BASE_COLOR_SIZE,
   BASE_DEM_SIZE,
@@ -135,8 +133,6 @@ export function createAtlasBackingBuffers(): AtlasBackingBuffers {
     sharedScratchCanvas.height = 1;
     reusableMasks.mask256Canvas.width = 1;
     reusableMasks.mask256Canvas.height = 1;
-    reusableMasks.mask64Canvas.width = 1;
-    reusableMasks.mask64Canvas.height = 1;
   };
 
   return {
@@ -164,7 +160,6 @@ export function createAtlasBackingBuffers(): AtlasBackingBuffers {
 
 export function sampleElevationFromAtlases(
   buffers: AtlasBackingBuffers,
-  tileLoader: RealEarthTileLoader,
   detailWindowReady: boolean,
   activeDetailCenterX: number,
   activeDetailCenterZ: number,
@@ -211,15 +206,5 @@ export function sampleElevationFromAtlases(
     return mixCPU(mixCPU(h00, h10, tx), mixCPU(h01, h11, tx), ty);
   }
 
-  const nearby = getOceanIslandsInRect({
-    minX: x - 7_500,
-    maxX: x + 7_500,
-    minZ: z - 7_500,
-    maxZ: z + 7_500,
-  });
-  for (const isl of nearby) {
-    const res = sampleIslandElevation(tileLoader, isl, x, z, true);
-    if (res.mask > 0.001) return res.height;
-  }
   return OPEN_OCEAN_BED_Y;
 }

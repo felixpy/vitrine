@@ -1,8 +1,4 @@
-import {
-  GRAND_TOUR_WAYPOINTS,
-  REAL_EARTH_REGIONS,
-  WORLD_ATLAS_BOUNDS,
-} from '../config/regions.catalog';
+import { ALPINE_ROUTE, ALPS, WORLD_ATLAS_BOUNDS } from '../config/regions.catalog';
 import type { FlightTelemetry, SatelliteMapSource } from '../types';
 import {
   clamp,
@@ -53,7 +49,7 @@ export function renderMfd(
   ctx.fillStyle = '#eef5ff';
   ctx.textAlign = 'center';
   ctx.font = '800 17px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText(hasSatMap ? 'SAT MAP — REAL EARTH & NEXRAD' : 'TOPO MAP — GRAND TOUR', 636, 26);
+  ctx.fillText(hasSatMap ? 'SAT MAP — REAL EARTH & NEXRAD' : 'TOPO MAP — ALPINE LOOP', 636, 26);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#38bdf8';
   ctx.font = '700 16px ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -154,7 +150,7 @@ export function renderMfd(
   ctx.rect(mapX, mapY, mapW, mapH);
   ctx.clip();
 
-  ctx.fillStyle = '#071d3a';
+  ctx.fillStyle = '#09233c';
   ctx.fillRect(mapX, mapY, mapW, mapH);
 
   ctx.save();
@@ -265,8 +261,8 @@ export function renderMfd(
   ctx.strokeStyle = '#e879f9';
   ctx.lineWidth = 3.2;
   ctx.beginPath();
-  for (let i = 0; i < GRAND_TOUR_WAYPOINTS.length; i += 1) {
-    const wp = GRAND_TOUR_WAYPOINTS[i];
+  for (let i = 0; i < ALPINE_ROUTE.length; i += 1) {
+    const wp = ALPINE_ROUTE[i];
     if (!wp) continue;
     const mx = toMapX(wp.x);
     const my = toMapY(wp.z);
@@ -278,19 +274,9 @@ export function renderMfd(
 
   const icaoAnchors = [
     {
-      icao: REAL_EARTH_REGIONS['swiss-alps'].icao,
-      x: REAL_EARTH_REGIONS['swiss-alps'].worldCenter.x + 2800,
-      z: REAL_EARTH_REGIONS['swiss-alps'].worldCenter.z + 3200,
-    },
-    {
-      icao: REAL_EARTH_REGIONS['norwegian-fjords'].icao,
-      x: REAL_EARTH_REGIONS['norwegian-fjords'].worldCenter.x - 2400,
-      z: REAL_EARTH_REGIONS['norwegian-fjords'].worldCenter.z + 3000,
-    },
-    {
-      icao: REAL_EARTH_REGIONS['sf-bay'].icao,
-      x: REAL_EARTH_REGIONS['sf-bay'].worldCenter.x + 2600,
-      z: REAL_EARTH_REGIONS['sf-bay'].worldCenter.z + 3200,
+      icao: ALPS.icao,
+      x: ALPS.worldCenter.x + 2800,
+      z: ALPS.worldCenter.z + 3200,
     },
   ];
 
@@ -320,8 +306,8 @@ export function renderMfd(
     ctx.restore();
   }
 
-  for (let i = 0; i < GRAND_TOUR_WAYPOINTS.length; i += 1) {
-    const wp = GRAND_TOUR_WAYPOINTS[i];
+  for (let i = 0; i < ALPINE_ROUTE.length; i += 1) {
+    const wp = ALPINE_ROUTE[i];
     if (!wp) continue;
     const mx = toMapX(wp.x);
     const my = toMapY(wp.z);

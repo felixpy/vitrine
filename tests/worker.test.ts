@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import worker, {
+import worker from '../worker/index';
+import {
   IMMUTABLE_CACHE_CONTROL,
   REVALIDATED_ASSET_CACHE_CONTROL,
   isCrossOriginAssetPath,
   isHashedBuildAssetPath,
   resolveAssetCacheControl,
   stripBasePrefix,
-} from '../worker/index';
+} from '../worker/asset-policy';
 
 type WorkerEnv = Parameters<typeof worker.fetch>[1];
 
@@ -98,6 +99,25 @@ describe('Cloudflare Worker routing & asset headers', () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it.each(['/', '.html'])(
+    'keeps the portfolio prefix and query on scene redirects from %s',
+    async (suffix) => {
+      const { env, fetchMock } = createMockEnv();
+      for (const method of ['GET', 'HEAD']) {
+        const response = await worker.fetch(
+          new Request(
+            'https://vitrine.felixpy.com/vitrine/scenes/example' + suffix + '?shot=3&clean=1',
+            { method },
+          ),
+          env,
+        );
+        expect(response.status).toBe(308);
+        expect(response.headers.get('Location')).toBe('/vitrine/scenes/example?shot=3&clean=1');
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
 
   it('handles CORS preflight OPTIONS requests for static assets with 204', async () => {
     const { env, fetchMock } = createMockEnv();

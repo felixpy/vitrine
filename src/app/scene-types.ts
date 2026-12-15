@@ -8,6 +8,11 @@ export type SceneBackend = 'webgl2' | 'webgpu' | 'auto';
 
 export type SceneStatus = 'stable' | 'experimental' | 'benchmark';
 
+export type SceneTags =
+  | readonly [string]
+  | readonly [string, string]
+  | readonly [string, string, string];
+
 export interface SceneMeta {
   /** Unique URL slug, must match folder name under src/scenes/<id> */
   readonly id: string;
@@ -33,8 +38,8 @@ export interface SceneMeta {
   readonly backend: SceneBackend;
   /** Maturity / intent marker */
   readonly status: SceneStatus;
-  /** Broad, general classification tags used for gallery filtering & display */
-  readonly tags: readonly string[];
+  /** Broad, general classification tags used for gallery filtering & display (1–3 tags) */
+  readonly tags: SceneTags;
   /** Concise implementation prompt describing how to recreate the diorama */
   readonly prompt?: string;
   /** Creation date (YYYY-MM-DD) */

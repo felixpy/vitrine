@@ -15,7 +15,7 @@ export const meta: SceneMeta = {
   status: 'stable',
   createdAt: '2026-12-10',
   inspectorDefaultOpen: false,
-  tags: ['WebGPU', 'TSL', 'Flight Sim', 'Real Earth', 'Volumetric Clouds', 'Cockpit'],
+  tags: ['Flight Sim', 'Real Earth', 'Weather'],
   prompt:
     'Build a WebGPU flight demo with a Cirrus SR22T G7 cruising at 12,000 m over a Swiss Alps landscape surrounded by open water. Stream satellite imagery and elevation around Jungfrau, fly a local sightseeing circuit, and allow manual departure in any direction over continuous ocean. Render volumetric clouds, changing weather, five cameras, and working cockpit displays.',
   controlsHint: 'A/D bank · W/S speed · 1–5 views · Drag look',

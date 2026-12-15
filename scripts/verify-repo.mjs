@@ -3,7 +3,7 @@
  * Deterministic repository invariant verifier for Vitrine.
  * Replaces prose rules in AGENTS.md / docs/architecture.md with fast mechanical checks:
  *  1. Scene folder structure, kebab-case slug, meta.ts contract (id, subtitle <= 75 chars,
- *     non-empty tags & prompt, existing previewPoster & previewVideo files).
+ *     1..3 tags & non-empty prompt, existing previewPoster & previewVideo files).
  *  2. Module boundary isolation (scenes cannot cross-import scenes or pages; engine cannot
  *     import scenes or pages; intra-scene non-ui/non-index files cannot import ./ui/*).
  *  3. Interactive UI primitive enforcement (no raw <button>/<input>/<select> in src/scenes or src/pages).
@@ -53,6 +53,7 @@ const KEBAB_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const KEBAB_TS_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*\.ts$/;
 const PASCAL_TSX_RE = /^[A-Z][A-Za-z0-9]*\.tsx$/;
 const MAX_NON_BLANK_LINES = 500;
+const MAX_SCENE_TAGS = 3;
 
 const LEGACY_IMPORT_MAP = new Map([
   ['@engine/three/assetLoader', '@engine/three/asset-loader'],
@@ -99,8 +100,12 @@ for (const slug of sceneSlugs) {
   }
 
   const tagsMatch = metaSrc.match(/\btags\s*:\s*\[([^\]]*)\]/);
-  if (!tagsMatch || !/['"][^'"]+['"]/.test(tagsMatch[1])) {
-    fail('scenes', `${slug}/meta.ts must declare at least one tag.`);
+  const tagItems = tagsMatch ? [...tagsMatch[1].matchAll(/(['"])(?:\\.|(?!\1)[^\\])+\1/g)] : [];
+  if (tagItems.length === 0 || tagItems.length > MAX_SCENE_TAGS) {
+    fail(
+      'scenes',
+      `${slug}/meta.ts declares ${tagItems.length} tag(s) (must be 1..${MAX_SCENE_TAGS}).`,
+    );
   }
 
   if (!/\bprompt\s*:\s*(?:['"`])/.test(metaSrc)) {

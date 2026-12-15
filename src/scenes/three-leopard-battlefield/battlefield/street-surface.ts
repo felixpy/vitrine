@@ -69,7 +69,7 @@ export function buildStreetAndCutaway(
 
     const tarmacMed = mx_fractal_noise_float(
       vec3(wp.x.mul(6.8), wp.z.mul(6.8), float(0.9)),
-      3,
+      2,
       2.2,
       0.54,
     )
@@ -77,7 +77,7 @@ export function buildStreetAndCutaway(
       .add(0.5);
     const tarmacFine = mx_fractal_noise_float(
       vec3(wp.x.mul(22.0), wp.z.mul(22.0), float(4.3)),
-      3,
+      2,
       2.15,
       0.56,
     )
@@ -85,14 +85,14 @@ export function buildStreetAndCutaway(
       .add(0.5);
     const patchNoise = mx_fractal_noise_float(
       vec3(wp.x.mul(0.62), wp.z.mul(0.62), float(2.1)),
-      3,
+      2,
       2.05,
       0.52,
     )
       .mul(0.5)
       .add(0.5);
     const roadCrackField = abs(
-      mx_fractal_noise_float(vec3(wp.x.mul(1.85), wp.z.mul(1.85), float(7.4)), 4, 2.15, 0.52),
+      mx_fractal_noise_float(vec3(wp.x.mul(1.85), wp.z.mul(1.85), float(7.4)), 3, 2.15, 0.52),
     );
     const roadCrack = smoothstep(float(0.008), float(0.055), roadCrackField)
       .oneMinus()
@@ -264,14 +264,14 @@ export function buildStreetAndCutaway(
 
     const warp = mx_fractal_noise_float(
       vec3(wp.x.mul(0.5), wp.y.mul(0.4), wp.z.mul(0.5)),
-      3,
+      2,
       2.1,
       0.5,
     ).mul(0.065);
     const depthUndul = smoothstep(float(-0.62), float(-0.24), wp.y).oneMinus();
     const yEff = wp.y.add(warp.mul(depthUndul));
-    const grain = mx_fractal_noise_float(wp.mul(7.2), 3, 2.2, 0.52).mul(0.5).add(0.5);
-    const aggGrain = mx_fractal_noise_float(wp.mul(18.0), 3, 2.2, 0.55).mul(0.5).add(0.5);
+    const grain = mx_fractal_noise_float(wp.mul(7.2), 2, 2.2, 0.52).mul(0.5).add(0.5);
+    const aggGrain = mx_fractal_noise_float(wp.mul(18.0), 2, 2.2, 0.55).mul(0.5).add(0.5);
 
     const roadbedCol = mix(
       vec3(0.085, 0.095, 0.115),

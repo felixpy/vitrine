@@ -11,7 +11,7 @@ export const DEFAULT_LEOPARD_PARAMS: LeopardBattlefieldParams = {
   autoOrbit: false,
 };
 
-export const EMBER_PARTICLE_COUNT = 16_384;
+export const EMBER_PARTICLE_COUNT = 1_024;
 
 export const SLAB_HALF_X = 6.3;
 export const SLAB_HALF_Z = 6.1;

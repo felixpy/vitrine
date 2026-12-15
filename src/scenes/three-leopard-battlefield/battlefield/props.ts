@@ -53,11 +53,11 @@ export function buildBattlefieldProps(
     const cY = texture(concretePBR.map, vec2(wp.x, wp.z).mul(0.9)).rgb;
     const cZ = texture(concretePBR.map, vec2(wp.x, wp.y).mul(0.9)).rgb;
     const cTri = cX.mul(wx).add(cY.mul(wy)).add(cZ.mul(wz));
-    const grit = mx_fractal_noise_float(wp.mul(16.0), 3, 2.2, 0.55).mul(0.5).add(0.5);
+    const grit = mx_fractal_noise_float(wp.mul(16.0), 2, 2.2, 0.55).mul(0.5).add(0.5);
     const finePit = mx_fractal_noise_float(wp.mul(36.0), 2, 2.1, 0.54).mul(0.5).add(0.5);
     const rainStreak = mx_fractal_noise_float(
       vec3(wp.x.mul(7.5), wp.y.mul(1.2), wp.z.mul(7.5)),
-      3,
+      2,
       2.0,
       0.5,
     )

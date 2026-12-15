@@ -1,6 +1,7 @@
 import type { DisposableBag } from '@engine/core/disposable';
 import {
   atan,
+  attribute,
   clamp,
   exp,
   float,
@@ -10,7 +11,6 @@ import {
   mx_fractal_noise_float,
   sin,
   smoothstep,
-  uniform,
   uv,
   vec2,
   vec3,
@@ -20,16 +20,14 @@ import { randomRange } from '../config/math-utils';
 
 const SCORCH_POOL = 12;
 
-interface ArmorScorch {
+interface ArmorScorchSlot {
   active: boolean;
+  onTurret: boolean;
   age: number;
   maxLife: number;
   coolDuration: number;
   heavy: boolean;
-  mesh: THREE.Mesh;
-  uHeat: THREE.UniformNode<'float'>;
-  uScarAlpha: THREE.UniformNode<'float'>;
-  uSeed: THREE.UniformNode<'float'>;
+  seed: number;
 }
 
 export interface ArmorScorchHandle {
@@ -50,30 +48,44 @@ export function createArmorScorchSystem(
   hullSuspGroup: THREE.Group,
   disposables: DisposableBag,
 ): ArmorScorchHandle {
-  const scorchGeo = disposables.track(new THREE.PlaneGeometry(0.28, 0.28));
-  const scorches: ArmorScorch[] = [];
+  const zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
 
-  for (let i = 0; i < SCORCH_POOL; i++) {
-    const uHeat = uniform(0.0);
-    const uScarAlpha = uniform(0.0);
-    const uSeed = uniform(i * 3.17 + 0.7);
-    const mat = disposables.track(
-      new THREE.MeshBasicNodeMaterial({
-        transparent: true,
-        blending: THREE.NormalBlending,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -4,
-        polygonOffsetUnits: -4,
-        side: THREE.FrontSide,
-      }),
-    );
+  const createScorchGeometry = () => {
+    const geo = disposables.track(new THREE.PlaneGeometry(0.28, 0.28));
+    const paramsArr = new Float32Array(SCORCH_POOL * 4);
+    const paramsAttr = new THREE.InstancedBufferAttribute(paramsArr, 4);
+    paramsAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aScorchParams', paramsAttr);
+    return { geo, paramsArr, paramsAttr };
+  };
+
+  const turretGeoSet = createScorchGeometry();
+  const hullGeoSet = createScorchGeometry();
+
+  // Single shared NodeMaterial across both turret and hull instanced pools (1 WGSL pipeline instead of 12).
+  const scorchMat = disposables.track(
+    new THREE.MeshBasicNodeMaterial({
+      transparent: true,
+      blending: THREE.NormalBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+      side: THREE.FrontSide,
+    }),
+  );
+  {
+    const params = attribute('aScorchParams', 'vec4');
+    const uHeat = params.x;
+    const uScarAlpha = params.y;
+    const uSeed = params.z;
+
     const sp = uv().sub(0.5).mul(2.0);
     const r = length(sp);
     const ang = atan(sp.y, sp.x);
     const nEdge = mx_fractal_noise_float(
       vec3(sp.x.mul(4.6).add(uSeed), sp.y.mul(4.6).sub(uSeed), uSeed),
-      3,
+      2,
       2.15,
       0.54,
     )
@@ -102,40 +114,71 @@ export function createArmorScorchSystem(
     const scrapedSteel = vec3(0.115, 0.125, 0.14);
     const coolScarCol = mix(charCol, scrapedSteel, steelRim.mul(0.48));
 
-    mat.colorNode = coolScarCol.add(moltenCol);
+    scorchMat.colorNode = coolScarCol.add(moltenCol);
     const scarMask = clamp(
       sootHalo.mul(0.74).add(craterPit.mul(0.94)).add(steelRim.mul(0.24)),
       float(0.0),
       float(0.94),
     );
     const heatMask = clamp(moltenCore.mul(uHeat).mul(0.9), float(0.0), float(0.95));
-    mat.opacityNode = clamp(max(scarMask.mul(uScarAlpha), heatMask), float(0.0), float(0.95));
+    scorchMat.opacityNode = clamp(max(scarMask.mul(uScarAlpha), heatMask), float(0.0), float(0.95));
+  }
 
-    const mesh = new THREE.Mesh(scorchGeo, mat);
-    mesh.visible = false;
-    mesh.renderOrder = 6;
-    turretPivot.add(mesh);
+  const turretMesh = new THREE.InstancedMesh(turretGeoSet.geo, scorchMat, SCORCH_POOL);
+  turretMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  turretMesh.frustumCulled = false;
+  turretMesh.renderOrder = 6;
+  turretPivot.add(turretMesh);
+
+  const hullMesh = new THREE.InstancedMesh(hullGeoSet.geo, scorchMat, SCORCH_POOL);
+  hullMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  hullMesh.frustumCulled = false;
+  hullMesh.renderOrder = 6;
+  hullSuspGroup.add(hullMesh);
+
+  const scorches: ArmorScorchSlot[] = [];
+  for (let i = 0; i < SCORCH_POOL; i++) {
+    turretMesh.setMatrixAt(i, zeroMatrix);
+    hullMesh.setMatrixAt(i, zeroMatrix);
     scorches.push({
       active: false,
+      onTurret: true,
       age: 0,
       maxLife: 8.5,
       coolDuration: 1.6,
       heavy: false,
-      mesh,
-      uHeat,
-      uScarAlpha,
-      uSeed,
+      seed: i * 3.17 + 0.7,
     });
   }
+  turretMesh.instanceMatrix.needsUpdate = true;
+  hullMesh.instanceMatrix.needsUpdate = true;
 
   let scorchCursor = 0;
   const scorchTmpNorm = new THREE.Vector3();
+  const scorchTmpPos = new THREE.Vector3();
   const scorchTmpQuat = new THREE.Quaternion();
   const scorchTmpRoll = new THREE.Quaternion();
   const scorchTmpTan = new THREE.Vector3();
   const scorchTmpLocalX = new THREE.Vector3();
   const scorchTmpLocalY = new THREE.Vector3();
+  const scorchTmpScale = new THREE.Vector3();
+  const scorchTmpMat = new THREE.Matrix4();
   const scorchZAxis = new THREE.Vector3(0, 0, 1);
+
+  const writeParams = (
+    onTurret: boolean,
+    idx: number,
+    heat: number,
+    alpha: number,
+    seed: number,
+  ) => {
+    const set = onTurret ? turretGeoSet : hullGeoSet;
+    const o = idx * 4;
+    set.paramsArr[o] = heat;
+    set.paramsArr[o + 1] = alpha;
+    set.paramsArr[o + 2] = seed;
+    set.paramsAttr.needsUpdate = true;
+  };
 
   const spawnArmorScorch = (
     onTurret: boolean,
@@ -145,26 +188,28 @@ export function createArmorScorchSystem(
     visible: boolean,
     localIncomingDir?: THREE.Vector3,
   ) => {
-    const sc = scorches[scorchCursor % SCORCH_POOL];
+    const idx = scorchCursor % SCORCH_POOL;
+    const sc = scorches[idx];
     if (!sc) return;
     scorchCursor += 1;
-    const parentObj = onTurret ? turretPivot : hullSuspGroup;
-    if (sc.mesh.parent !== parentObj) {
-      parentObj.add(sc.mesh);
+
+    if (sc.active && sc.onTurret !== onTurret) {
+      const prevMesh = sc.onTurret ? turretMesh : hullMesh;
+      prevMesh.setMatrixAt(idx, zeroMatrix);
+      prevMesh.instanceMatrix.needsUpdate = true;
+      writeParams(sc.onTurret, idx, 0, 0, sc.seed);
     }
+
     sc.active = true;
+    sc.onTurret = onTurret;
     sc.heavy = heavy;
     sc.age = 0;
     sc.coolDuration = heavy ? 2.3 : 1.55;
     sc.maxLife = heavy ? 10.2 : 8.4;
-    sc.uHeat.value = heavy ? 1.2 : 0.92;
-    sc.uScarAlpha.value = 1.0;
-    sc.uSeed.value = Math.random() * 24.0 + 0.5;
-    sc.mesh.visible = visible;
+    sc.seed = Math.random() * 24.0 + 0.5;
 
     scorchTmpNorm.copy(localNormal).normalize();
-    sc.mesh.position.copy(localPos).addScaledVector(scorchTmpNorm, 0.008);
-    // Align decal plane flush with exact parent-local armor normal.
+    scorchTmpPos.copy(localPos).addScaledVector(scorchTmpNorm, 0.008);
     scorchTmpQuat.setFromUnitVectors(scorchZAxis, scorchTmpNorm);
     let rollAngle = Math.random() * Math.PI * 2;
     if (localIncomingDir) {
@@ -182,34 +227,56 @@ export function createArmorScorchSystem(
       }
     }
     scorchTmpRoll.setFromAxisAngle(scorchZAxis, rollAngle);
-    sc.mesh.quaternion.copy(scorchTmpQuat).multiply(scorchTmpRoll);
+    scorchTmpQuat.multiply(scorchTmpRoll);
     const sz = heavy ? randomRange(1.28, 1.52) : randomRange(0.72, 0.94);
-    sc.mesh.scale.set(sz * 1.15, sz * 0.88, 1);
+    scorchTmpScale.set(sz * 1.15, sz * 0.88, 1);
+    scorchTmpMat.compose(scorchTmpPos, scorchTmpQuat, scorchTmpScale);
+
+    const mesh = onTurret ? turretMesh : hullMesh;
+    mesh.setMatrixAt(idx, scorchTmpMat);
+    mesh.instanceMatrix.needsUpdate = true;
+    turretMesh.visible = visible;
+    hullMesh.visible = visible;
+    writeParams(onTurret, idx, heavy ? 1.2 : 0.92, 1.0, sc.seed);
   };
 
   const hideAll = () => {
-    for (const sc of scorches) sc.mesh.visible = false;
+    turretMesh.visible = false;
+    hullMesh.visible = false;
   };
 
   const update = (dt: number, showTracers: boolean) => {
-    for (const sc of scorches) {
-      if (!sc.active) continue;
+    turretMesh.visible = showTracers;
+    hullMesh.visible = showTracers;
+    let turretMatDirty = false;
+    let hullMatDirty = false;
+
+    for (let i = 0; i < SCORCH_POOL; i++) {
+      const sc = scorches[i];
+      if (!sc?.active) continue;
       sc.age += dt;
       if (sc.age >= sc.maxLife) {
         sc.active = false;
-        sc.mesh.visible = false;
-        sc.uHeat.value = 0;
-        sc.uScarAlpha.value = 0;
+        if (sc.onTurret) {
+          turretMesh.setMatrixAt(i, zeroMatrix);
+          turretMatDirty = true;
+        } else {
+          hullMesh.setMatrixAt(i, zeroMatrix);
+          hullMatDirty = true;
+        }
+        writeParams(sc.onTurret, i, 0, 0, sc.seed);
         continue;
       }
       const heatT = Math.max(0, 1 - sc.age / sc.coolDuration);
-      sc.uHeat.value = (sc.heavy ? 1.25 : 0.92) * heatT * heatT;
+      const heat = (sc.heavy ? 1.25 : 0.92) * heatT * heatT;
       const fadeStart = sc.maxLife * 0.68;
       const scarAlpha =
         sc.age < fadeStart ? 1.0 : Math.max(0, 1 - (sc.age - fadeStart) / (sc.maxLife - fadeStart));
-      sc.uScarAlpha.value = scarAlpha * scarAlpha * (3 - 2 * scarAlpha);
-      sc.mesh.visible = showTracers;
+      const smoothAlpha = scarAlpha * scarAlpha * (3 - 2 * scarAlpha);
+      writeParams(sc.onTurret, i, heat, smoothAlpha, sc.seed);
     }
+    if (turretMatDirty) turretMesh.instanceMatrix.needsUpdate = true;
+    if (hullMatDirty) hullMesh.instanceMatrix.needsUpdate = true;
   };
 
   return { spawnArmorScorch, hideAll, update };

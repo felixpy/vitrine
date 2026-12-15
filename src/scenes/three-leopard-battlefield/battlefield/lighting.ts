@@ -126,11 +126,9 @@ export function createBattlefieldLighting(scene: THREE.Scene): BattlefieldLighti
   scene.add(explosionLight);
 
   const impactLights: ImpactLightSlot[] = [];
-  for (let i = 0; i < 3; i++) {
-    const l = new THREE.PointLight('#ffae42', 0, 8.5, 1.75);
-    scene.add(l);
-    impactLights.push({ light: l, life: 0, maxLife: 0.16, peakIntensity: 18 });
-  }
+  const impactLight = new THREE.PointLight('#ffae42', 0, 8.5, 1.75);
+  scene.add(impactLight);
+  impactLights.push({ light: impactLight, life: 0, maxLife: 0.16, peakIntensity: 18 });
   let impactLightCursor = 0;
 
   const triggerImpactLight = (

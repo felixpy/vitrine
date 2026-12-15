@@ -135,6 +135,10 @@ export function attachHullDetails(
   const hingeGeo = disposables.track(new THREE.BoxGeometry(0.032, 0.052, 0.082));
   const seamGeo = disposables.track(new THREE.BoxGeometry(0.018, 0.44, 0.016));
 
+  const hingeMatrices: THREE.Matrix4[] = [];
+  const seamMatrices: THREE.Matrix4[] = [];
+  const dummy = new THREE.Object3D();
+
   for (const side of [-1, 1]) {
     for (let zi = 0; zi < 16; zi++) {
       const z = -2.12 + zi * 0.285;
@@ -149,12 +153,15 @@ export function attachHullDetails(
       const pz = -1.92 + pi * 0.66;
       const isFront = pz > 0.65;
       const sx = side * (isFront ? 1.356 : 1.298);
-      const hinge = new THREE.Mesh(hingeGeo, gunmetalMat);
-      hinge.position.set(sx, 0.955, pz);
-      hullSuspGroup.add(hinge);
-      const seam = new THREE.Mesh(seamGeo, rubberMat);
-      seam.position.set(sx, 0.71, pz + 0.33);
-      hullSuspGroup.add(seam);
+      dummy.position.set(sx, 0.955, pz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      hingeMatrices.push(dummy.matrix.clone());
+
+      dummy.position.set(sx, 0.71, pz + 0.33);
+      dummy.updateMatrix();
+      seamMatrices.push(dummy.matrix.clone());
     }
 
     const cageGrp = new THREE.Group();
@@ -181,8 +188,17 @@ export function attachHullDetails(
     hullSuspGroup.add(rearLamp);
   }
 
+  const hullHinges = new THREE.InstancedMesh(hingeGeo, gunmetalMat, hingeMatrices.length);
+  hingeMatrices.forEach((m, idx) => hullHinges.setMatrixAt(idx, m));
+  hullHinges.instanceMatrix.needsUpdate = true;
+  hullSuspGroup.add(hullHinges);
+
+  const hullSeams = new THREE.InstancedMesh(seamGeo, rubberMat, seamMatrices.length);
+  seamMatrices.forEach((m, idx) => hullSeams.setMatrixAt(idx, m));
+  hullSeams.instanceMatrix.needsUpdate = true;
+  hullSuspGroup.add(hullSeams);
+
   const hullBolts = new THREE.InstancedMesh(boltGeo, brushedSteelMat, boltPositions.length);
-  const dummy = new THREE.Object3D();
   boltPositions.forEach(([x, y, z, rz], idx) => {
     dummy.position.set(x, y, z);
     dummy.rotation.set(0, 0, rz);
@@ -219,6 +235,7 @@ export function attachHullDetails(
   fanRingGeo.rotateX(Math.PI / 2);
   const fanMeshGeo = disposables.track(new THREE.CylinderGeometry(0.3, 0.3, 0.018, 24));
   const fanLouverGeo = disposables.track(new THREE.BoxGeometry(0.52, 0.014, 0.02));
+  const louverMatrices: THREE.Matrix4[] = [];
   for (const fx of [-0.52, 0.52]) {
     const ring = new THREE.Mesh(fanRingGeo, gunmetalMat);
     ring.position.set(fx, 1.136, -1.68);
@@ -227,20 +244,29 @@ export function attachHullDetails(
     cavity.position.set(fx, 1.129, -1.68);
     hullSuspGroup.add(cavity);
     for (let li = -4; li <= 4; li++) {
-      const louver = new THREE.Mesh(fanLouverGeo, gunmetalMat);
-      louver.position.set(fx, 1.14, -1.68 + li * 0.06);
-      louver.rotation.x = 0.35;
-      hullSuspGroup.add(louver);
+      dummy.position.set(fx, 1.14, -1.68 + li * 0.06);
+      dummy.rotation.set(0.35, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      louverMatrices.push(dummy.matrix.clone());
     }
   }
+  const fanLouvers = new THREE.InstancedMesh(fanLouverGeo, gunmetalMat, louverMatrices.length);
+  louverMatrices.forEach((m, idx) => fanLouvers.setMatrixAt(idx, m));
+  fanLouvers.instanceMatrix.needsUpdate = true;
+  hullSuspGroup.add(fanLouvers);
 
   const exhSlatGeo = disposables.track(new THREE.BoxGeometry(1.58, 0.018, 0.042));
+  const exhSlats = new THREE.InstancedMesh(exhSlatGeo, gunmetalMat, 6);
   for (let ei = 0; ei < 6; ei++) {
-    const slat = new THREE.Mesh(exhSlatGeo, gunmetalMat);
-    slat.position.set(0, 1.08, -2.12 - ei * 0.068);
-    slat.rotation.x = -0.35;
-    hullSuspGroup.add(slat);
+    dummy.position.set(0, 1.08, -2.12 - ei * 0.068);
+    dummy.rotation.set(-0.35, 0, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    exhSlats.setMatrixAt(ei, dummy.matrix);
   }
+  exhSlats.instanceMatrix.needsUpdate = true;
+  hullSuspGroup.add(exhSlats);
 
   const shovelHandle = new THREE.Mesh(
     disposables.track(new THREE.CylinderGeometry(0.015, 0.015, 0.9, 10)),
@@ -259,23 +285,32 @@ export function attachHullDetails(
   hubCapGeo.rotateZ(Math.PI / 2);
   const hubBoltGeo = disposables.track(new THREE.CylinderGeometry(0.01, 0.01, 0.022, 6));
   hubBoltGeo.rotateZ(Math.PI / 2);
+  const hubCaps = new THREE.InstancedMesh(hubCapGeo, gunmetalMat, 14);
+  const hubBolts = new THREE.InstancedMesh(hubBoltGeo, brushedSteelMat, 84);
+  let capIdx = 0;
+  let boltIdx = 0;
   for (const side of [-1, 1]) {
     for (let wi = 0; wi < 7; wi++) {
       const wz = -1.78 + wi * 0.595;
       const hx = side * 1.168;
-      const cap = new THREE.Mesh(hubCapGeo, gunmetalMat);
-      cap.position.set(hx, 0.305, wz);
-      tankRoot.add(cap);
+      dummy.position.set(hx, 0.305, wz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      hubCaps.setMatrixAt(capIdx++, dummy.matrix);
       for (let bi = 0; bi < 6; bi++) {
         const ang = (bi / 6) * Math.PI * 2;
-        const hb = new THREE.Mesh(hubBoltGeo, brushedSteelMat);
-        hb.position.set(
+        dummy.position.set(
           hx + side * 0.018,
           0.305 + Math.sin(ang) * 0.062,
           wz + Math.cos(ang) * 0.062,
         );
-        tankRoot.add(hb);
+        dummy.updateMatrix();
+        hubBolts.setMatrixAt(boltIdx++, dummy.matrix);
       }
     }
   }
+  hubCaps.instanceMatrix.needsUpdate = true;
+  hubBolts.instanceMatrix.needsUpdate = true;
+  tankRoot.add(hubCaps, hubBolts);
 }

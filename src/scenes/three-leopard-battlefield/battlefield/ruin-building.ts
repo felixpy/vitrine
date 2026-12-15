@@ -70,14 +70,14 @@ export function buildRuinBuilding(
     const concZ = texture(concretePBR.map, vec2(wp.x, wp.y).mul(0.72)).rgb;
     const concTri = concX.mul(wx).add(masY.mul(wy)).add(concZ.mul(wz));
 
-    const fineGrit = mx_fractal_noise_float(wp.mul(14.5), 3, 2.2, 0.56).mul(0.5).add(0.5);
-    const medGrit = mx_fractal_noise_float(wp.mul(4.8), 3, 2.1, 0.52).mul(0.5).add(0.5);
-    const macroPatch = mx_fractal_noise_float(wp.mul(0.72).add(vec3(1.3, 0.5, -2.1)), 3, 2.05, 0.5)
+    const fineGrit = mx_fractal_noise_float(wp.mul(14.5), 2, 2.2, 0.56).mul(0.5).add(0.5);
+    const medGrit = mx_fractal_noise_float(wp.mul(4.8), 2, 2.1, 0.52).mul(0.5).add(0.5);
+    const macroPatch = mx_fractal_noise_float(wp.mul(0.72).add(vec3(1.3, 0.5, -2.1)), 2, 2.05, 0.5)
       .mul(0.5)
       .add(0.5);
     const rainStreaks = mx_fractal_noise_float(
       vec3(wp.x.mul(5.2), wp.y.mul(0.65), wp.z.mul(5.2)),
-      3,
+      2,
       2.05,
       0.52,
     )
@@ -188,7 +188,7 @@ export function buildRuinBuilding(
   {
     const wp = positionWorld;
     const crackField = abs(
-      mx_fractal_noise_float(vec3(wp.x.mul(9.5), wp.y.mul(8.0), wp.z.mul(9.5)), 3, 2.2, 0.55),
+      mx_fractal_noise_float(vec3(wp.x.mul(9.5), wp.y.mul(8.0), wp.z.mul(9.5)), 2, 2.2, 0.55),
     );
     const emberCrevice = smoothstep(float(0.02), float(0.14), crackField).oneMinus();
     const pulse = sin(uTime.mul(4.8).add(wp.x.mul(7.0)))

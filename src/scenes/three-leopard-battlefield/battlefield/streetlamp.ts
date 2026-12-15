@@ -188,7 +188,7 @@ export function buildBentStreetlamp(
         wp.y.mul(0.95).sub(uTime.mul(0.16)),
         wp.z.mul(1.25),
       ),
-      3,
+      2,
       2.05,
       0.52,
     )

@@ -147,8 +147,7 @@ export function createEmberComputeSystem(
     );
     const camNearFade = smoothstep(float(1.6), float(4.2), length(cameraPosition.sub(p)));
 
-    const visThresh = isEmber.select(float(0.942), float(0.948));
-    const vis = smoothstep(visThresh, float(0.992), hash(instanceIndex.add(7321)));
+    const vis = mix(float(0.48), float(1.0), hash(instanceIndex.add(7321)));
 
     const heightCool = smoothstep(float(0.85), float(3.8), p.y);
     const flicker = sin(uTime.mul(8.5).add(s.x.mul(5.0)))

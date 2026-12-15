@@ -53,7 +53,7 @@ export function createMuzzleBlastSystem(
     );
     const turb = mx_fractal_noise_float(
       vec3(vUv.x.mul(5.5), vUv.y.mul(4.5).sub(uTime.mul(18.0)), float(isCore ? 1.1 : 3.7)),
-      3,
+      2,
       2.1,
       0.5,
     )

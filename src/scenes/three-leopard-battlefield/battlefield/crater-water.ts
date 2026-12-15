@@ -45,23 +45,24 @@ export function createCraterWaterSystem(
       }
       return bedY;
     },
-    shallowColor: '#070e14',
-    deepColor: '#020508',
-    absorptionDepth: 0.16,
+    shallowColor: '#0f1f2e',
+    deepColor: '#03080e',
+    absorptionDepth: 0.18,
     foamColor: '#0c141c',
     foamIntensity: 0.0,
     waveAmplitude: 0.0016,
     waveFrequency: 4.6,
     waveSpeed: 0.52,
-    enableReflection: true,
+    // Disable full-scene planar reflection pass for small shell-crater puddles to halve draw/shader cost.
+    enableReflection: false,
     reflectionResolutionScale: 0.5,
     reflectionGain: 0.62,
     reflectionDistortion: 0.005,
     shallowOpacity: 0.62,
     deepOpacity: 0.92,
     keyLightDir: [0.52, 0.78, 0.38],
-    keySpecularColor: '#6d8eb5',
-    keySpecularIntensity: 0.14,
+    keySpecularColor: '#8eb4de',
+    keySpecularIntensity: 0.28,
     rippleSlots: 4,
   });
   craterWater.mesh.name = 'RainwaterCraterMirror';

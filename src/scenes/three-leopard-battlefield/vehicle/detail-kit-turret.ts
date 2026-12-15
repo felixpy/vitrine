@@ -107,6 +107,7 @@ export function attachTurretAndGunDetails(
     turretPivot.add(num);
   }
 
+  const dummy = new THREE.Object3D();
   const cupLensGeo = disposables.track(new THREE.PlaneGeometry(0.056, 0.026));
   const cupPeriscopeCoords: readonly [number, number, number][] = [
     [-0.67, -0.1, -Math.PI / 2],
@@ -116,12 +117,20 @@ export function attachTurretAndGunDetails(
     [-0.36, -0.44, Math.PI],
     [-0.62, -0.36, -Math.PI / 2],
   ];
-  for (const [px, pz, pyaw] of cupPeriscopeCoords) {
-    const pLens = new THREE.Mesh(cupLensGeo, periscopeGlassMat);
-    pLens.position.set(px + Math.sin(pyaw) * 0.032, 0.742, pz + Math.cos(pyaw) * 0.032);
-    pLens.rotation.y = pyaw;
-    turretPivot.add(pLens);
-  }
+  const cupLenses = new THREE.InstancedMesh(
+    cupLensGeo,
+    periscopeGlassMat,
+    cupPeriscopeCoords.length,
+  );
+  cupPeriscopeCoords.forEach(([px, pz, pyaw], idx) => {
+    dummy.position.set(px + Math.sin(pyaw) * 0.032, 0.742, pz + Math.cos(pyaw) * 0.032);
+    dummy.rotation.set(0, pyaw, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    cupLenses.setMatrixAt(idx, dummy.matrix);
+  });
+  cupLenses.instanceMatrix.needsUpdate = true;
+  turretPivot.add(cupLenses);
 
   const periCollar = new THREE.Mesh(
     disposables.track(new THREE.CylinderGeometry(0.118, 0.132, 0.042, 22)),
@@ -145,11 +154,16 @@ export function attachTurretAndGunDetails(
   turretPivot.add(mgFlashHider);
   const cartGeo = disposables.track(new THREE.CylinderGeometry(0.005, 0.005, 0.055, 6));
   cartGeo.rotateZ(Math.PI / 2);
+  const cartInst = new THREE.InstancedMesh(cartGeo, brassMat, 6);
   for (let bi = 0; bi < 6; bi++) {
-    const cart = new THREE.Mesh(cartGeo, brassMat);
-    cart.position.set(0.595, 0.955 - bi * 0.011, 0.24 + (bi % 2) * 0.008);
-    turretPivot.add(cart);
+    dummy.position.set(0.595, 0.955 - bi * 0.011, 0.24 + (bi % 2) * 0.008);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    cartInst.setMatrixAt(bi, dummy.matrix);
   }
+  cartInst.instanceMatrix.needsUpdate = true;
+  turretPivot.add(cartInst);
 
   const bustleGrp = new THREE.Group();
   bustleGrp.position.set(0.08, 0.46, -1.78);
@@ -163,11 +177,17 @@ export function attachTurretAndGunDetails(
   bustleGrp.add(tarpRoll);
   const strapGeo = disposables.track(new THREE.TorusGeometry(0.118, 0.011, 8, 22));
   strapGeo.rotateY(Math.PI / 2);
-  for (const sx of [-0.42, 0.04, 0.5]) {
-    const strap = new THREE.Mesh(strapGeo, rubberMat);
-    strap.position.set(sx, 0.24, -0.02);
-    bustleGrp.add(strap);
-  }
+  const strapCoords = [-0.42, 0.04, 0.5] as const;
+  const strapInst = new THREE.InstancedMesh(strapGeo, rubberMat, strapCoords.length);
+  strapCoords.forEach((sx, idx) => {
+    dummy.position.set(sx, 0.24, -0.02);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    strapInst.setMatrixAt(idx, dummy.matrix);
+  });
+  strapInst.instanceMatrix.needsUpdate = true;
+  bustleGrp.add(strapInst);
   const jerry2 = new THREE.Mesh(
     disposables.track(new THREE.BoxGeometry(0.16, 0.32, 0.24)),
     jerrycanMat,
@@ -264,19 +284,25 @@ export function attachTurretAndGunDetails(
 
   const mantletBoltGeo = disposables.track(new THREE.CylinderGeometry(0.011, 0.011, 0.022, 6));
   mantletBoltGeo.rotateX(Math.PI / 2);
+  const mantletBolts = new THREE.InstancedMesh(mantletBoltGeo, brushedSteelMat, 12);
+  let mbIdx = 0;
   for (let bi = 0; bi < 8; bi++) {
     const a = (bi / 8) * Math.PI * 2 + Math.PI / 8;
-    const mb = new THREE.Mesh(mantletBoltGeo, brushedSteelMat);
-    mb.position.set(Math.cos(a) * 0.135, Math.sin(a) * 0.135, 0.335);
-    mantletGrp.add(mb);
+    dummy.position.set(Math.cos(a) * 0.135, Math.sin(a) * 0.135, 0.335);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    mantletBolts.setMatrixAt(mbIdx++, dummy.matrix);
   }
   for (const bx of [-0.21, 0.21]) {
     for (const by of [-0.13, 0.14]) {
-      const cb = new THREE.Mesh(mantletBoltGeo, brushedSteelMat);
-      cb.position.set(bx, by, 0.275);
-      mantletGrp.add(cb);
+      dummy.position.set(bx, by, 0.275);
+      dummy.updateMatrix();
+      mantletBolts.setMatrixAt(mbIdx++, dummy.matrix);
     }
   }
+  mantletBolts.instanceMatrix.needsUpdate = true;
+  mantletGrp.add(mantletBolts);
 
   const coaxHousing = new THREE.Mesh(
     disposables.track(new THREE.CylinderGeometry(0.036, 0.042, 0.075, 16)),

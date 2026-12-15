@@ -1,4 +1,5 @@
 import type { DisposableBag } from '@engine/core/disposable';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as THREE from 'three/webgpu';
 import { SLAB_HALF_X, SLAB_HALF_Z } from '../config/constants';
 import { sampleSidewalkMask, sampleStreetHeight } from './terrain-geometry';
@@ -115,13 +116,21 @@ export function buildCutawayUndergroundDetails(
     [SLAB_HALF_X + 0.01, -0.36, -3.45, Math.PI / 2 + 0.05],
     [SLAB_HALF_X + 0.01, -0.58, 3.65, Math.PI / 2 - 0.04],
   ];
-  for (const [bx, by, bz, bry] of embeddedSpots) {
-    const stone = new THREE.Mesh(brickGeo, mats.concrete);
-    stone.position.set(bx, by, bz);
-    stone.rotation.y = bry;
-    stone.scale.set(0.75 + Math.abs(Math.sin(bx)) * 0.5, 0.8 + Math.abs(Math.cos(bz)) * 0.4, 1);
-    group.add(stone);
-  }
+  const stoneInst = new THREE.InstancedMesh(brickGeo, mats.concrete, embeddedSpots.length);
+  const stoneDummy = new THREE.Object3D();
+  embeddedSpots.forEach(([bx, by, bz, bry], idx) => {
+    stoneDummy.position.set(bx, by, bz);
+    stoneDummy.rotation.set(0, bry, 0);
+    stoneDummy.scale.set(
+      0.75 + Math.abs(Math.sin(bx)) * 0.5,
+      0.8 + Math.abs(Math.cos(bz)) * 0.4,
+      1,
+    );
+    stoneDummy.updateMatrix();
+    stoneInst.setMatrixAt(idx, stoneDummy.matrix);
+  });
+  stoneInst.instanceMatrix.needsUpdate = true;
+  group.add(stoneInst);
 
   return group;
 }
@@ -171,10 +180,11 @@ export function buildRoadMarkings(disposables: DisposableBag): THREE.Group {
     }),
   );
 
+  const stripeGeos: THREE.BufferGeometry[] = [];
   const addStripe = (cx: number, cz: number, w: number, l: number, rotY = 0) => {
     const y = sampleStreetHeight(cx, cz);
     if (y < -0.025 || sampleSidewalkMask(cx, cz) > 0.25) return;
-    const geo = disposables.track(new THREE.PlaneGeometry(w, l, 4, 8));
+    const geo = new THREE.PlaneGeometry(w, l, 4, 8);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const ca = Math.cos(rotY);
@@ -187,9 +197,7 @@ export function buildRoadMarkings(disposables: DisposableBag): THREE.Group {
       pos.setXYZ(i, wx, sampleStreetHeight(wx, wz) + 0.009, wz);
     }
     geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, paintMat);
-    m.receiveShadow = true;
-    group.add(m);
+    stripeGeos.push(geo);
   };
 
   for (let x = -4.6; x <= 4.8; x += 2.2) {
@@ -200,6 +208,16 @@ export function buildRoadMarkings(disposables: DisposableBag): THREE.Group {
   }
   for (let i = 0; i < 5; i++) {
     addStripe(-2.15, -0.35 + i * 0.64, 1.25, 0.34, 0);
+  }
+
+  if (stripeGeos.length > 0) {
+    const merged = mergeGeometries(stripeGeos, false);
+    for (const g of stripeGeos) g.dispose();
+    if (merged) {
+      const m = new THREE.Mesh(disposables.track(merged), paintMat);
+      m.receiveShadow = true;
+      group.add(m);
+    }
   }
 
   return group;

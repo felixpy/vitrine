@@ -50,10 +50,10 @@ export function createLeopardArmorNodeMaterial(
     2.0,
     0.5,
   );
-  const rhaGrain = mx_fractal_noise_float(lp.mul(18.5), 3, 2.18, 0.54).mul(0.5).add(0.5);
+  const rhaGrain = mx_fractal_noise_float(lp.mul(18.5), 2, 2.18, 0.54).mul(0.5).add(0.5);
   const scratchNoise = mx_fractal_noise_float(
     vec3(lp.x.mul(36.0), lp.y.mul(14.0), lp.z.mul(36.0)),
-    3,
+    2,
     2.2,
     0.55,
   )
@@ -82,8 +82,8 @@ export function createLeopardArmorNodeMaterial(
   armorCol = mix(armorCol, bareSteel, edgeWear);
 
   const aoDark = mix(float(0.28), float(1.08), ao);
-  const dustNoise = mx_fractal_noise_float(wp.mul(3.4), 3, 2.1, 0.5).mul(0.5).add(0.5);
-  const splatterNoise = mx_fractal_noise_float(wp.mul(11.5), 3, 2.2, 0.54).mul(0.5).add(0.5);
+  const dustNoise = mx_fractal_noise_float(wp.mul(3.4), 2, 2.1, 0.5).mul(0.5).add(0.5);
+  const splatterNoise = mx_fractal_noise_float(wp.mul(11.5), 2, 2.2, 0.54).mul(0.5).add(0.5);
   const mudSplatter = isBarrel
     ? float(0.0)
     : smoothstep(float(0.12), float(0.76), wp.y)
@@ -91,7 +91,7 @@ export function createLeopardArmorNodeMaterial(
         .mul(mix(float(0.24), float(0.72), dustNoise.mul(0.55).add(splatterNoise.mul(0.45))));
   const oilStreakNoise = mx_fractal_noise_float(
     vec3(lp.x.mul(14.0), lp.y.mul(4.5), lp.z.mul(3.2)),
-    3,
+    2,
     2.1,
     0.52,
   )

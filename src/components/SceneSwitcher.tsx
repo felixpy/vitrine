@@ -117,7 +117,7 @@ export function SceneSwitcher({
   const triggerInner = (
     <>
       <span
-        className="h-1.5 w-1.5 shrink-0 rounded-full"
+        className="h-1.5 w-1.5 shrink-0 rounded-full @max-[150px]:hidden"
         style={{ backgroundColor: accentColor }}
       />
       <span className="truncate">{currentMeta.title}</span>
@@ -279,7 +279,7 @@ export function SceneSwitcher({
         snapPoints={isLongList ? ['76%'] : ['content']}
         defaultSnapPoint={isLongList ? '76%' : 'content'}
       >
-        <DrawerTrigger className="flex min-w-0 cursor-pointer items-center gap-2 rounded-full px-2 py-1.5 text-[12.5px] font-semibold tracking-[-0.015em] text-[#f4f7fc] transition-colors hover:bg-white/[0.1] focus-visible:outline-1 focus-visible:outline-white/30 data-open:bg-white/[0.12]">
+        <DrawerTrigger className="flex min-w-0 cursor-pointer items-center gap-2 rounded-full px-2 py-1.5 text-[12.5px] font-semibold tracking-[-0.015em] text-[#f4f7fc] transition-colors hover:bg-white/[0.1] focus-visible:outline-1 focus-visible:outline-white/30 data-open:bg-white/[0.12] @max-[150px]:gap-1 @max-[150px]:px-0">
           {triggerInner}
         </DrawerTrigger>
 

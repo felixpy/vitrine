@@ -380,7 +380,7 @@ def print_table(checks: list[dict[str, Any]]) -> None:
     widths = [max([len(k)] + [len(c[k]) for c in checks]) for k in keys]
     header = {"status": "STATUS", "check": "CHECK", "expected": "EXPECTED", "actual": "ACTUAL"}
     for c in [header] + checks:
-        cells = [c[k].ljust(w) for k, w in zip(keys, widths, strict=True)]
+        cells = [c[k].ljust(widths[i]) for i, k in enumerate(keys)]
         print(f"{c['status']:<6s}  {'  '.join(cells)}".rstrip())
 
 

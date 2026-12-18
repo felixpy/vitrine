@@ -46,6 +46,7 @@ export interface SceneMeta {
   readonly createdAt: string;
   /** Short interaction guidance shown briefly on canvas entry */
   readonly controlsHint?: string;
+  readonly compactControlsHint?: string;
   /** Optional technical notes displayed in the info popover */
   readonly notes?: string;
   /** Whether the Studio Inspector starts expanded (default false for cinema-first presentation) */

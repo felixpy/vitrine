@@ -5,7 +5,7 @@ import { Button } from '@ui-sdk/react/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover';
 import { Toolbar, ToolbarButton } from '@ui-sdk/react/toolbar';
 import { ArrowLeft, Check, Copy, Info, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type Ref, useCallback, useEffect, useRef, useState } from 'react';
 import { SceneSwitcher } from '../SceneSwitcher';
 
 interface SceneTopBarProps {
@@ -19,6 +19,7 @@ interface SceneTopBarProps {
   onSelectScene: (id: string) => void;
   onGoHome: () => void;
   onToggleControls: () => void;
+  onHudMount: Ref<HTMLDivElement>;
 }
 
 export function SceneTopBar({
@@ -32,6 +33,7 @@ export function SceneTopBar({
   onSelectScene,
   onGoHome,
   onToggleControls,
+  onHudMount,
 }: SceneTopBarProps) {
   const [promptCopied, setPromptCopied] = useState(false);
   const promptCopyTimerRef = useRef<number | null>(null);
@@ -58,14 +60,19 @@ export function SceneTopBar({
     };
   }, []);
 
+  const sceneActions = hudVisible && onHudMount && (
+    <div ref={onHudMount} className="pointer-events-auto shrink-0 empty:hidden" />
+  );
+
   return (
     <header
-      className={`pointer-events-none fixed top-[max(0.75rem,env(safe-area-inset-top))] right-3 left-3 z-20 flex items-center transition-opacity duration-200 md:right-auto ${
+      inert={!hudVisible}
+      className={`flex min-w-0 flex-1 items-center justify-between gap-3 transition-opacity duration-200 ${
         hudVisible ? 'opacity-100' : 'opacity-0'
       }`}
     >
-      <div className="pointer-events-auto flex h-11 w-full items-center justify-between gap-1 rounded-full border border-white/[0.12] bg-[#0b0e14]/76 px-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.28)] backdrop-blur-sm md:h-10 md:w-auto md:justify-start md:gap-0.5 md:bg-[#0b0e14]/74">
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 md:flex-initial">
+      <div className="pointer-events-auto flex h-11 w-full min-w-0 items-center justify-between gap-1 rounded-full border border-white/[0.12] bg-[#0b0e14]/76 px-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.28)] backdrop-blur-sm md:h-10 md:w-auto md:justify-start md:gap-0.5 md:bg-[#0b0e14]/74">
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 max-md:@container md:flex-initial">
           <Button
             onClick={onGoHome}
             aria-label="Back to Vitrine gallery"
@@ -75,7 +82,7 @@ export function SceneTopBar({
             <span className="hidden md:inline">Vitrine</span>
           </Button>
 
-          <span className="select-none text-xs text-white/25">/</span>
+          <span className="select-none text-xs text-white/25 @max-[150px]:hidden">/</span>
 
           <SceneSwitcher
             currentMeta={meta}
@@ -87,6 +94,7 @@ export function SceneTopBar({
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5">
+          {isCompact && sceneActions}
           {(meta.notes || meta.prompt) && (
             <Popover>
               <PopoverTrigger
@@ -196,6 +204,7 @@ export function SceneTopBar({
           )}
         </div>
       </div>
+      {!isCompact && sceneActions}
     </header>
   );
 }

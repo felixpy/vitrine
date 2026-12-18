@@ -91,12 +91,6 @@ export async function createCirrusFlightScene(
   disposables.add(() => audio.dispose());
   disposables.add(viewportControls.registerSoundscape(audio));
 
-  const tryUnlockAudio = () => {
-    if (!audio.muted && !audio.isUnlocked) audio.unlock();
-  };
-  disposables.listen(canvas, 'pointerdown', tryUnlockAudio, { passive: true });
-  disposables.listen(window, 'keydown', tryUnlockAudio, { passive: true });
-
   const [coreAssets] = await Promise.all([coreAssetsPromise, terrainReadyPromise]);
   if (disposables.isDisposed) throw new Error('Scene disposed during asset & real-Earth tile load');
   viewportControls.setLoadingProgress(0.8);

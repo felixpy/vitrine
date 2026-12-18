@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { DisposableBag } from './disposable';
 
 export type DprMode = 'auto' | '1' | '1.5' | '2';
 
@@ -11,6 +12,8 @@ export interface LayerToggleSpec {
 
 export interface SoundscapeLike {
   readonly muted: boolean;
+  readonly ready: boolean;
+  unlock: () => Promise<boolean> | void;
   toggleMute: () => Promise<boolean> | boolean;
   setMuted: (muted: boolean) => Promise<void> | void;
   subscribe: (listener: () => void) => () => void;
@@ -44,7 +47,7 @@ const DEFAULT_STATE: ViewportControlState = {
   dprMode: 'auto',
   layerToggles: EMPTY_LAYERS,
   hasSoundscape: false,
-  soundMuted: true,
+  soundMuted: false,
   loadingProgress: null,
 };
 
@@ -181,12 +184,30 @@ export class ViewportControlStore {
   registerSoundscape(controller: SoundscapeLike): () => void {
     this.soundscapeUnsub?.();
     this.soundscape = controller;
-    this.soundscapeUnsub = controller.subscribe(() => {
-      if (this.soundscape !== controller) return;
-      if (this.current.soundMuted === controller.muted) return;
-      this.current = { ...this.current, soundMuted: controller.muted };
-      this.emit();
-    });
+    const binding = new DisposableBag();
+    this.soundscapeUnsub = () => binding.dispose();
+    binding.add(
+      controller.subscribe(() => {
+        if (this.soundscape !== controller) return;
+        if (this.current.soundMuted === controller.muted) return;
+        this.current = { ...this.current, soundMuted: controller.muted };
+        this.emit();
+      }),
+    );
+
+    const startSound = () => {
+      if (!controller.muted && !controller.ready) void controller.unlock();
+    };
+    if (typeof window !== 'undefined') {
+      // Start on a drag, but let HUD clicks (especially Mute) take effect first.
+      const onCanvas = (event: Event) => {
+        if (event.target === this.getCanvas()) startSound();
+      };
+      binding.listen(window, 'pointerdown', onCanvas, { passive: true });
+      binding.listen(window, 'touchend', onCanvas, { passive: true });
+      binding.listen(window, 'click', startSound);
+      binding.listen(window, 'keydown', startSound);
+    }
 
     this.current = {
       ...this.current,
@@ -194,6 +215,7 @@ export class ViewportControlStore {
       soundMuted: controller.muted,
     };
     this.emit();
+    startSound();
 
     return () => {
       if (this.soundscape !== controller) return;
@@ -203,7 +225,7 @@ export class ViewportControlStore {
       this.current = {
         ...this.current,
         hasSoundscape: false,
-        soundMuted: true,
+        soundMuted: DEFAULT_STATE.soundMuted,
       };
       this.emit();
     };
@@ -214,13 +236,7 @@ export class ViewportControlStore {
   }
 
   async toggleSoundMuted(): Promise<boolean> {
-    if (!this.soundscape) return true;
-    const nextMuted = await this.soundscape.toggleMute();
-    if (this.current.soundMuted !== nextMuted) {
-      this.current = { ...this.current, soundMuted: nextMuted };
-      this.emit();
-    }
-    return nextMuted;
+    return this.soundscape?.toggleMute() ?? true;
   }
 
   /**

@@ -254,10 +254,10 @@ export interface G1000AvionicsHandle {
 }
 
 export interface FlightAudioHandle {
-  readonly isUnlocked: boolean;
+  readonly ready: boolean;
   readonly muted: boolean;
   setMuted(muted: boolean): void;
-  unlock(): void;
+  unlock(): Promise<boolean>;
   triggerThunder(distanceMeters?: number): void;
   setRadioStation?(id: RadioStationId): void;
   setRadioVolume?(volume: number): void;

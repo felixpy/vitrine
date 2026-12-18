@@ -1,10 +1,10 @@
 import { buildProceduralAmbientLayer } from './ambient-beds';
+import { createAudioContext, startAudioContext } from './audio-context';
 import { triggerFoleyEffect } from './foley-synths';
 import {
   createOutdoorReverbIR,
   createSeamlessNoiseBuffer,
   createSoftClipCurve,
-  getAudioContextConstructor,
 } from './noise-buffers';
 import type {
   ActiveLayerHandle,
@@ -38,14 +38,14 @@ export class SoundscapeController {
   private readonly listeners = new Set<() => void>();
   private readonly pendingTimeouts = new Set<number>();
 
-  private _muted = true;
+  private _muted = false;
   private _ready = false;
   private _volume = 0.72;
   private disposed = false;
   private snapshot: SoundscapeSnapshot = {
-    muted: true,
-    ready: false,
-    volume: 0.72,
+    muted: this._muted,
+    ready: this._ready,
+    volume: this._volume,
   };
 
   get muted(): boolean {
@@ -53,7 +53,7 @@ export class SoundscapeController {
   }
 
   get ready(): boolean {
-    return this._ready;
+    return this._ready && this.ctx?.state === 'running';
   }
 
   get volume(): number {
@@ -136,47 +136,35 @@ export class SoundscapeController {
     this.emit();
   }
 
-  async setMuted(muted: boolean): Promise<void> {
-    if (this.disposed) return;
-    if (this._muted === muted) return;
-
-    if (!muted) {
-      const unlocked = await this.unlock();
-      if (!unlocked) return;
-    }
-
+  setMuted(muted: boolean): void {
+    if (this.disposed || this._muted === muted) return;
     this._muted = muted;
-
-    if (this.ctx && this.masterGain) {
+    if (!muted) {
+      void this.unlock();
+    } else if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
-      if (muted) {
-        this.masterGain.gain.setTargetAtTime(0.0001, now, 0.08);
-      } else {
-        this.masterGain.gain.setTargetAtTime(this._volume, now, 0.16);
-      }
+      this.masterGain.gain.setTargetAtTime(0, now, 0.08);
     }
-
     this.emit();
   }
 
-  async toggleMute(): Promise<boolean> {
-    await this.setMuted(!this._muted);
+  toggleMute(): boolean {
+    this.setMuted(!this._muted);
     return this._muted;
   }
 
-  /** Lazily initializes and resumes the Web Audio context after a user gesture. */
+  /** Start on scene entry or resume when a browser requires a user gesture. */
   async unlock(): Promise<boolean> {
-    if (this.disposed) return false;
-    const AudioCtor = getAudioContextConstructor();
-    if (!AudioCtor) return false;
-
+    if (this.disposed || this._muted) return false;
     try {
-      if (!this.ctx) {
-        this.ctx = new AudioCtor();
-
+      this.ctx ??= createAudioContext();
+      if (!this.ctx || !(await startAudioContext(this.ctx)) || this.disposed || this._muted) {
+        return false;
+      }
+      if (!this.masterGain) {
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+        this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
 
         this.compressor = this.ctx.createDynamicsCompressor();
         this.compressor.threshold.value = -14;
@@ -201,9 +189,7 @@ export class SoundscapeController {
         this.softClipCurve = createSoftClipCurve(2.6);
       }
 
-      if (this.ctx.state === 'suspended') {
-        await this.ctx.resume();
-      }
+      this.masterGain.gain.setTargetAtTime(this._volume, this.ctx.currentTime, 0.16);
 
       if (!this._ready) {
         this._ready = true;

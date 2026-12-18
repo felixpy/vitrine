@@ -1,14 +1,5 @@
 import type { NoiseColor } from './types';
 
-export function getAudioContextConstructor(): typeof AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  const win = window as unknown as {
-    AudioContext?: typeof AudioContext;
-    webkitAudioContext?: typeof AudioContext;
-  };
-  return win.AudioContext ?? win.webkitAudioContext ?? null;
-}
-
 /** Generates a seamlessly crossfaded stereo noise buffer with zero loop click. */
 export function createSeamlessNoiseBuffer(
   ctx: AudioContext,

@@ -1,3 +1,4 @@
+import { createAudioContext, startAudioContext } from '@engine/core/soundscape/audio-context';
 import type { SoundscapeLike } from '@engine/core/viewport-controls';
 import type {
   CameraMode,
@@ -25,7 +26,7 @@ export interface FlightAudioController extends FlightAudioHandle {
   setRadioStation(id: RadioStationId): void;
   setRadioVolume(volume: number): void;
   getRadioState(): RadioStatus;
-  toggleMute(): Promise<boolean>;
+  toggleMute(): boolean;
   subscribe(listener: () => void): () => void;
 }
 
@@ -34,9 +35,9 @@ function clamp(v: number, min: number, max: number): number {
 }
 
 export function createFlightAudio(): FlightAudioController {
+  let ctx: AudioContext | null = null;
   let graph: AudioGraph | null = null;
-  let _muted = true;
-  let _unlocked = false;
+  let _muted = false;
   let disposed = false;
   let paramAccum = 0;
   let stallPhase = 0;
@@ -62,34 +63,18 @@ export function createFlightAudio(): FlightAudioController {
     pendingTimeouts.add(id);
   }
 
-  function ensureGraph(): AudioGraph | null {
-    if (disposed) return null;
-    if (graph) return graph;
-    graph = createAudioGraph();
-    return graph;
-  }
-
-  async function unlockInternal(): Promise<boolean> {
-    if (disposed) return false;
-    const g = ensureGraph();
-    if (!g) return false;
+  async function unlock(): Promise<boolean> {
+    if (disposed || _muted) return false;
     try {
-      if (g.ctx.state === 'suspended') {
-        await g.ctx.resume();
-      }
-      const wasUnlocked = _unlocked;
-      _unlocked = g.ctx.state === 'running';
-      if (_unlocked && !wasUnlocked) {
-        emit();
-      }
-      return _unlocked;
+      ctx ??= createAudioContext();
+      if (!ctx || !(await startAudioContext(ctx)) || disposed || _muted) return false;
+      graph ??= createAudioGraph(ctx);
+      if (!graph) return false;
+      graph.masterGain.gain.setTargetAtTime(MASTER_VOLUME, ctx.currentTime, 0.14);
+      return true;
     } catch {
       return false;
     }
-  }
-
-  function unlock(): void {
-    void unlockInternal();
   }
 
   function setMuted(muted: boolean): void {
@@ -97,41 +82,19 @@ export function createFlightAudio(): FlightAudioController {
     _muted = muted;
 
     if (!muted) {
-      void unlockInternal().then((ok) => {
-        if (!ok || disposed || _muted || !graph) return;
-        const now = graph.ctx.currentTime;
-        graph.masterGain.gain.cancelScheduledValues(now);
-        graph.masterGain.gain.setTargetAtTime(MASTER_VOLUME, now, 0.14);
-      });
+      void unlock();
     } else if (graph) {
       const now = graph.ctx.currentTime;
       graph.masterGain.gain.cancelScheduledValues(now);
-      graph.masterGain.gain.setTargetAtTime(0.0001, now, 0.08);
+      graph.masterGain.gain.setTargetAtTime(0, now, 0.08);
     }
 
     radio.syncMuteAndPlayback(_muted);
     emit();
   }
 
-  async function toggleMute(): Promise<boolean> {
-    if (disposed) return true;
-    const nextMuted = !_muted;
-    if (!nextMuted) {
-      const ok = await unlockInternal();
-      if (!ok) return _muted;
-    }
-    _muted = nextMuted;
-    if (graph) {
-      const now = graph.ctx.currentTime;
-      graph.masterGain.gain.cancelScheduledValues(now);
-      graph.masterGain.gain.setTargetAtTime(
-        nextMuted ? 0.0001 : MASTER_VOLUME,
-        now,
-        nextMuted ? 0.08 : 0.14,
-      );
-    }
-    radio.syncMuteAndPlayback(_muted);
-    emit();
+  function toggleMute(): boolean {
+    setMuted(!_muted);
     return _muted;
   }
 
@@ -194,12 +157,15 @@ export function createFlightAudio(): FlightAudioController {
       disposeAudioGraph(graph);
       graph = null;
     }
-    _unlocked = false;
+    if (ctx) {
+      void ctx.close().catch(() => {});
+      ctx = null;
+    }
   }
 
   const controller: FlightAudioController & SoundscapeLike = {
-    get isUnlocked() {
-      return _unlocked;
+    get ready() {
+      return graph?.ctx.state === 'running';
     },
     get muted() {
       return _muted;

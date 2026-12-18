@@ -8,15 +8,6 @@ function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
 }
 
-function getAudioContextCtor(): typeof AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  const win = window as unknown as {
-    AudioContext?: typeof AudioContext;
-    webkitAudioContext?: typeof AudioContext;
-  };
-  return win.AudioContext ?? win.webkitAudioContext ?? null;
-}
-
 function createSeamlessNoiseBuffer(
   ctx: AudioContext,
   durationSeconds: number,
@@ -118,12 +109,8 @@ export interface AudioGraph {
   readonly sources: AudioScheduledSourceNode[];
 }
 
-export function createAudioGraph(): AudioGraph | null {
-  const AudioCtor = getAudioContextCtor();
-  if (!AudioCtor) return null;
-
+export function createAudioGraph(ctx: AudioContext): AudioGraph | null {
   try {
-    const ctx = new AudioCtor();
     const now = ctx.currentTime;
 
     const softClipCurve = createSoftClipCurve(2.2);
@@ -144,7 +131,7 @@ export function createAudioGraph(): AudioGraph | null {
     airShelf.gain.value = -4.2;
 
     const masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(0.0001, now);
+    masterGain.gain.setValueAtTime(0, now);
 
     compressor.connect(airShelf).connect(masterGain).connect(ctx.destination);
 
@@ -504,5 +491,4 @@ export function disposeAudioGraph(g: AudioGraph): void {
   } catch {
     // Ignore disconnect errors
   }
-  void g.ctx.close().catch(() => {});
 }

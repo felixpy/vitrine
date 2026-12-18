@@ -25,6 +25,38 @@ const VIEWPORT_H = socialOnly ? 630 : 600;
 
 const SCENE_SCRIPTS = [
   {
+    id: 'three-stormglass',
+    bitrate: '1280k',
+    durationMs: 7200,
+    posterDelayMs: 180,
+    readyCheckJs: "window.__STAGE__.actions().includes('setBearing')",
+    timeline: [
+      {
+        atMs: 0,
+        js: `(async()=>{
+        const s=window.__STAGE__;
+        s.setManualLoop(true);
+        s.reset();
+        await s.stepFrame(0);
+      })()`,
+      },
+      { atMs: 3600, js: `window.__STAGE__.call('setShot',10)` },
+    ],
+    frameJs: (t, dt) => `(async()=>{
+      const s=window.__STAGE__;
+      const part=${t}<.5?0:1;
+      const k=${t}*2-part;
+      const u=.5-.5*Math.cos(k*Math.PI);
+      if(!part) {
+        const side=Math.sin(k*Math.PI);
+        s.call('setCamera',[-.394+.35*side,1.74,3.383-.63*u],[.763-.54*u+.083*side,1.624+.26*u,.082+.59*u],69.1-15*u);
+      } else {
+        s.call('setCamera',[-26.2+9.1*u,12.5-2.8*u,45.1-5.4*u],[49.2-5.8*u,-11.9-1.42*u,-28.3-4.2*u],46.5+1.65*u);
+      }
+      await s.stepFrame(${dt});
+    })()`,
+  },
+  {
     id: 'three-snowy-river',
     durationMs: 7200,
     posterDelayMs: 600,
@@ -160,9 +192,10 @@ async function captureScene(cdp, spec) {
   writeFileSync(path, poster);
   console.log(`[capture] Saved ${path} (${Math.round(poster.length / 1024)} KB)`);
   if (socialOnly) return;
-  const source = spec.stepped
-    ? await captureFlightSequence(cdp, spec, sceneTmp)
-    : await captureLiveSequence(cdp, spec, sceneTmp);
+  const source =
+    spec.stepped || spec.frameJs
+      ? await captureSteppedSequence(cdp, spec, sceneTmp)
+      : await captureLiveSequence(cdp, spec, sceneTmp);
   const finalWebmPath = resolve(outDir, `${spec.id}.webm`);
   runFfmpeg([
     ...source,
@@ -174,7 +207,7 @@ async function captureScene(cdp, spec) {
     '-crf',
     '34',
     '-b:v',
-    '1400k',
+    spec.bitrate ?? '1400k',
     '-maxrate',
     '1900k',
     '-bufsize',
@@ -216,29 +249,34 @@ async function settleMap(cdp) {
   throw new Error('Timed out waiting for Alpine terrain');
 }
 
-async function captureFlightSequence(cdp, spec, sceneTmp) {
+async function captureSteppedSequence(cdp, spec, sceneTmp) {
   const fps = 30;
-  const motion = compilePlanTracks({ duration: spec.durationMs / 1000, cues: spec.moves }, fps);
-  const count = motion.totalFrames;
+  const motion =
+    spec.moves && compilePlanTracks({ duration: spec.durationMs / 1000, cues: spec.moves }, fps);
+  const count = motion?.totalFrames ?? Math.round((spec.durationMs * fps) / 1000);
   const cues = spec.timeline.slice(1);
   for (let frame = 0; frame < count; frame++) {
     while (cues.length && frame * 1000 >= cues[0].atMs * fps) {
       const cue = cues.shift();
       await cdp.eval(cue.js);
     }
-    await applyFrameDirector(cdp, {
-      ...motion,
-      frame,
-      centerX: VIEWPORT_W / 2,
-      centerY: VIEWPORT_H / 2,
-    });
-    const ready = await cdp.eval(`(async () => {
+    if (spec.frameJs) {
+      await cdp.eval(spec.frameJs(frame / count, 1 / fps));
+    } else {
+      await applyFrameDirector(cdp, {
+        ...motion,
+        frame,
+        centerX: VIEWPORT_W / 2,
+        centerY: VIEWPORT_H / 2,
+      });
+      const ready = await cdp.eval(`(async () => {
       const s=window.__STAGE__;
       await s.stepFrame(${1 / fps});
       const t=s.call('getMetrics').tileStats;
       return !t.detailTilesPending && !t.failedTiles;
     })()`);
-    if (!ready) await settleMap(cdp);
+      if (!ready) await settleMap(cdp);
+    }
     const data = Buffer.from(
       (await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 96 })).data,
       'base64',

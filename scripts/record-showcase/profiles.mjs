@@ -1,6 +1,32 @@
 import { readFileSync } from 'node:fs';
 
 export const SCENE_PRESETS = {
+  'three-stormglass': {
+    initialShot: 1,
+    duration: 36,
+    cues: [
+      { at: 0, call: 'setPreset', args: ['sun'] },
+      { at: 0, call: 'setBearing', args: [-0.221] },
+      { at: 0.05, duration: 4.38, zoom: -97 },
+      { at: 4.5, shot: 3 },
+      { at: 4.56, duration: 3.6, orbit: [-44, 14] },
+      { at: 8.25, shot: 2 },
+      { at: 8.33, duration: 3.54, orbit: [52, -22] },
+      { at: 12, shot: 4 },
+      { at: 12.02, duration: 3.83, zoom: -115 },
+      { at: 16, shot: 6 },
+      { at: 16.1, duration: 2.31, orbit: [33, -8] },
+      { at: 18.5, shot: 11 },
+      { at: 18.55, duration: 3.8, orbit: [35, 19] },
+      { at: 22.5, shot: 10 },
+      { at: 22.6, duration: 4.7, orbit: [-21, 10] },
+      { at: 27.5, shot: 5, call: 'setPreset', args: ['squall'] },
+      { at: 27.56, duration: 3.6, orbit: [56, 0] },
+      { at: 31.25, shot: 1, call: 'setPreset', args: ['watch'] },
+      { at: 31.25, call: 'setBearing', args: [-0.342] },
+      { at: 31.28, duration: 4.57, zoom: -92 },
+    ],
+  },
   'three-snowy-river': {
     initialShot: 1,
     duration: 15,

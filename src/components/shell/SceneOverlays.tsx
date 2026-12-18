@@ -1,5 +1,6 @@
 import { withBaseUrl } from '@app/paths';
 import type { SceneMeta } from '@app/scene-types';
+import { useMediaQuery } from '@app/use-media-query';
 import type { TelemetryStore } from '@engine/core/telemetry';
 import { Button } from '@ui-sdk/react/button';
 import { Eye } from 'lucide-react';
@@ -32,6 +33,10 @@ export function SceneOverlays({
   controlsOpen,
   onRestoreHud,
 }: SceneOverlaysProps) {
+  const touch = useMediaQuery('(pointer: coarse)');
+  const defaultHint = isCompact
+    ? '1 finger orbit · Pinch zoom'
+    : (meta.controlsHint ?? 'Drag to orbit · Scroll to zoom');
   return (
     <>
       {!cleanCaptureMode && (
@@ -80,23 +85,24 @@ export function SceneOverlays({
         </Button>
       )}
 
-      <div
-        className={`pointer-events-none fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 z-20 transition-opacity duration-200 ${
-          hudVisible && !(isCompact && controlsOpen) ? 'opacity-100' : 'opacity-0'
-        }`}
-      >
-        <TelemetryStrip store={telemetry} accentColor={accentColor} />
-      </div>
+      <div className="pointer-events-none fixed right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 z-20 flex flex-wrap-reverse items-end gap-x-3 gap-y-2">
+        <div
+          inert={!hudVisible || (isCompact && controlsOpen)}
+          className={`transition-opacity duration-200 ${
+            hudVisible && !(isCompact && controlsOpen) ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          <TelemetryStrip store={telemetry} accentColor={accentColor} />
+        </div>
 
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none fixed right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 max-w-[56vw] truncate rounded-full border border-white/[0.1] bg-[#0b0e14]/74 px-3 py-1.5 font-mono text-[10px] tracking-wide text-[#c8d0de] shadow-[0_8px_24px_rgba(0,0,0,0.24)] backdrop-blur-sm transition-opacity duration-700 md:max-w-[52vw] md:text-[10.5px] ${
-          hintVisible && hudVisible && !(isCompact && controlsOpen) ? 'opacity-100' : 'opacity-0'
-        }`}
-      >
-        {isCompact
-          ? '1 finger orbit · Pinch zoom'
-          : (meta.controlsHint ?? 'Drag to orbit · Scroll to zoom')}
+        <div
+          aria-hidden="true"
+          className={`ml-auto max-w-full truncate rounded-full border border-white/[0.1] bg-[#0b0e14]/74 px-3 py-1.5 font-mono text-[10px] tracking-wide text-[#c8d0de] shadow-[0_8px_24px_rgba(0,0,0,0.24)] backdrop-blur-sm transition-opacity duration-700 md:text-[10.5px] ${
+            hintVisible && hudVisible && !controlsOpen ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          {(touch || isCompact ? meta.compactControlsHint : undefined) ?? defaultHint}
+        </div>
       </div>
     </>
   );

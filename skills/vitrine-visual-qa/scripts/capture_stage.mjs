@@ -10,10 +10,12 @@
  */
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { connectCdp } from './cdp.mjs';
+import { captureComparison, comparisonPlan, stageSurface } from './comparison.mjs';
 
 const HELP = `Usage: node skills/vitrine-visual-qa/scripts/capture_stage.mjs --url <scene-url> [options]
 
@@ -36,8 +38,11 @@ Options:
   --format <fmt>          Screenshot format: png | webp | jpeg (default: png)
   --settle-ms <ms>        Real-time settle wait after mount (default: 1400)
   --warmup <n>            Deterministic warm-up stepFrame() calls (default: 6)
+  --compare <plan.json>   Capture A, B and a repeat of A into <out>/comparison/ (always PNG)
+                          Optional events apply stage actions before numbered steps
+                          Skips standard shots unless --shots is also supplied
   --temporal <n>          Also capture <n> consecutive stepped frames into <out>/temporal/
-  --hide-particles        Call stage.setParticlesVisible(false) during --temporal capture
+  --hide-particles        Hide particles during --temporal when supported
   --perf                  Measure 120-frame CPU/rAF + WebGPU GPU timestamp p95 & draw stats
   --perf-frames <n>       Frame count for --perf sampling (default: 120)
   --allow-webgl           Allow WebGL2 fallback without failing --perf WebGPU gate
@@ -45,7 +50,7 @@ Options:
   --remount-cycles <n>    Cycles for --remount probe (default: 3)
   --remount-route <path>  In-SPA path to navigate away to during --remount (default: /)
   --chrome <path>         Path to Chrome/Chromium binary (or CHROME_BIN env)
-  --port <num>            CDP remote debugging port (default: 9249 or CDP_PORT env)
+  --port <num>            Use WebSocket via this port or CDP_PORT (default: local CDP pipe)
   --headed                Launch visible Chrome instead of --headless=new
   --json                  Print full JSON report to stdout
   -h, --help              Show this help and exit
@@ -116,112 +121,39 @@ function percentile(values, p) {
   return Number(sorted[idx].toFixed(3));
 }
 
-async function connectCdp(port, onEvent) {
-  for (let attempt = 0; attempt < 60; attempt++) {
-    try {
-      const resp = await fetch(`http://127.0.0.1:${port}/json/list`);
-      const tabs = await resp.json();
-      const page = tabs.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
-      if (page) {
-        const ws = new WebSocket(page.webSocketDebuggerUrl);
-        await new Promise((res, rej) => {
-          ws.addEventListener('open', res, { once: true });
-          ws.addEventListener('error', () => rej(new Error('WebSocket connection error')), {
-            once: true,
-          });
-        });
-        let nextId = 1;
-        const pending = new Map();
-        ws.addEventListener('message', (evt) => {
-          const msg = JSON.parse(String(evt.data));
-          if (msg.id && pending.has(msg.id)) {
-            const { res, rej } = pending.get(msg.id);
-            pending.delete(msg.id);
-            if (msg.error) rej(new Error(`${msg.error.message} (code ${msg.error.code})`));
-            else res(msg.result);
-          } else if (msg.method && onEvent) {
-            onEvent(msg.method, msg.params);
-          }
-        });
-        ws.addEventListener('close', () => {
-          for (const { rej } of pending.values()) {
-            rej(
-              new Error(
-                'CDP WebSocket closed unexpectedly (if capturing huge 4K PNGs trips WebSocket payload limits, retry with --format webp or smaller --viewport)',
-              ),
-            );
-          }
-          pending.clear();
-        });
-        const send = (method, params = {}) =>
-          new Promise((res, rej) => {
-            const id = nextId++;
-            pending.set(id, { res, rej });
-            ws.send(JSON.stringify({ id, method, params }));
-          });
-        const evalJs = async (expression) => {
-          const res = await send('Runtime.evaluate', {
-            expression,
-            awaitPromise: true,
-            returnByValue: true,
-          });
-          if (res.exceptionDetails) {
-            const detail =
-              res.exceptionDetails.exception?.description ?? res.exceptionDetails.text ?? 'Error';
-            throw new Error(`Page eval failed: ${detail}`);
-          }
-          return res.result?.value;
-        };
-        return { send, evalJs, close: () => ws.close() };
-      }
-    } catch {
-      // Chrome still booting
-    }
-    await sleep(250);
-  }
-  throw new Error(`Timed out connecting to Chrome CDP on port ${port}`);
-}
+const readSurface = (cdp, stageKey, minWidth = 0) =>
+  cdp.evalJs(
+    `(${stageSurface})(window[${JSON.stringify(stageKey)}], ${minWidth}, document.querySelector('canvas'))`,
+  );
 
 async function waitForSceneReady(cdp, stageKey, minWidth, timeoutMs = 25000, stageGraceMs = 8000) {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = Date.now() + Math.max(timeoutMs, stageGraceMs);
   const minW = Math.floor(minWidth * 0.9);
   let canvasFirstSeenAt = null;
 
   while (Date.now() < deadline) {
     let state = null;
     try {
-      state = await cdp.evalJs(`(() => {
-        const stage = window[${JSON.stringify(stageKey)}];
-        if (stage) {
-          const c = stage.getCanvas?.() ?? document.querySelector('canvas');
-          if (c && c.width >= ${minW}) {
-            return { ready: true, hasStage: true, sceneId: stage.sceneId ?? null, w: c.width, h: c.height };
-          }
-          return { ready: false, hasStage: true, canvasReady: false };
-        }
-        const c = document.querySelector('canvas');
-        if (c && c.width >= ${minW}) {
-          return { ready: false, hasStage: false, canvasReady: true, w: c.width, h: c.height };
-        }
-        return { ready: false, hasStage: false, canvasReady: false };
-      })()`);
+      state = await readSurface(cdp, stageKey, minW);
     } catch {
       // Transient execution context tear-down during navigation; retry until deadline.
       await sleep(200);
       continue;
     }
 
-    if (state?.ready && state.hasStage) return state;
+    if (state?.canvasReady && state.hasStage) return state;
 
     if (state?.canvasReady && !state.hasStage) {
       if (canvasFirstSeenAt === null) canvasFirstSeenAt = Date.now();
       if (Date.now() - canvasFirstSeenAt >= stageGraceMs) {
-        return { ready: true, hasStage: false, sceneId: null, w: state.w, h: state.h };
+        return state;
       }
-    }
+    } else canvasFirstSeenAt = null;
     await sleep(200);
   }
-  throw new Error(`Timed out waiting for canvas (width >= ${minWidth}) on stage "${stageKey}"`);
+  throw new Error(
+    `Timed out waiting for a visible canvas (display width >= ${minW}) on stage "${stageKey}"`,
+  );
 }
 
 async function setViewport(cdp, { width, height }) {
@@ -267,14 +199,20 @@ async function measurePerf(cdp, stageKey, frames) {
     const isWebGPU = Boolean(r?.backend?.isWebGPUBackend);
     const trackTimestamp = Boolean(r?.backend?.trackTimestamp);
     const frameTimes = [];
+    const animationIntervals = [];
     const gpuTimes = [];
 
     // Pure rAF frame-time sampling (no GPU timestamp await inside the timing loop)
-    let prev = performance.now();
+    let prev = 0, lastTimestamp = 0;
     for (let i = 0; i < ${frames}; i++) {
-      await new Promise((res) => requestAnimationFrame(res));
+      const timestamp = await new Promise((res) => requestAnimationFrame(res));
       const now = performance.now();
-      if (i > 0) frameTimes.push(now - prev);
+      // rAF timestamps share the animation timeline. Callback arrivals include JS scheduling.
+      if (i > 0) {
+        frameTimes.push(now - prev);
+        animationIntervals.push(timestamp - lastTimestamp);
+      }
+      lastTimestamp = timestamp;
       prev = now;
     }
 
@@ -295,6 +233,7 @@ async function measurePerf(cdp, stageKey, frames) {
       trackTimestamp,
       rendererDetected: Boolean(r),
       frameTimes,
+      animationIntervals,
       gpuTimes,
       drawCalls: r?.info?.render?.drawCalls ?? r?.info?.render?.calls ?? null,
       triangles: r?.info?.render?.triangles ?? null,
@@ -318,7 +257,8 @@ async function main() {
       options: {
         url: { type: 'string' },
         out: { type: 'string', default: './qa-capture' },
-        shots: { type: 'string', default: 'hud,wide-hud,1,2,3' },
+        shots: { type: 'string' },
+        compare: { type: 'string' },
         viewport: { type: 'string', default: '1920x1080' },
         'wide-viewport': { type: 'string', default: '1440x700' },
         'stage-global': { type: 'string', default: '__STAGE__' },
@@ -336,7 +276,7 @@ async function main() {
         'remount-cycles': { type: 'string', default: '3' },
         'remount-route': { type: 'string', default: '/' },
         chrome: { type: 'string' },
-        port: { type: 'string', default: String(process.env.CDP_PORT ?? 9249) },
+        port: { type: 'string', default: process.env.CDP_PORT },
         headed: { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
@@ -376,11 +316,14 @@ async function main() {
   let settleMs;
   let warmup;
   let stageTimeoutMs;
+  let comparison;
   let temporalFrames;
   let perfFrames;
   let remountCycles;
   let port;
   try {
+    if (args.compare !== undefined)
+      comparison = comparisonPlan(JSON.parse(readFileSync(args.compare, 'utf8')));
     viewport = parseViewport(args.viewport, '--viewport');
     wideViewport = parseViewport(args['wide-viewport'], '--wide-viewport');
     settleMs = parseIntFlag(args['settle-ms'], '--settle-ms', { min: 0 });
@@ -390,7 +333,7 @@ async function main() {
       args.temporal !== undefined ? parseIntFlag(args.temporal, '--temporal', { min: 1 }) : 0;
     perfFrames = parseIntFlag(args['perf-frames'], '--perf-frames', { min: 10 });
     remountCycles = parseIntFlag(args['remount-cycles'], '--remount-cycles', { min: 2 });
-    port = parseIntFlag(args.port, '--port', { min: 1, max: 65535 });
+    if (args.port !== undefined) port = parseIntFlag(args.port, '--port', { min: 1, max: 65535 });
   } catch (err) {
     console.error(`Error: ${err.message}`);
     process.exit(2);
@@ -398,7 +341,7 @@ async function main() {
 
   const stageKey = args['stage-global'];
   const outDir = resolve(args.out);
-  const shots = args.shots
+  const shots = (args.shots ?? (comparison ? '' : 'hud,wide-hud,1,2,3'))
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
@@ -409,7 +352,7 @@ async function main() {
 
   const chromeArgs = [
     ...(args.headed ? [] : ['--headless=new']),
-    `--remote-debugging-port=${port}`,
+    port ? `--remote-debugging-port=${port}` : '--remote-debugging-pipe',
     `--user-data-dir=${userDataDir}`,
     '--no-first-run',
     '--no-default-browser-check',
@@ -422,7 +365,9 @@ async function main() {
     'about:blank',
   ];
 
-  const chrome = spawn(chromeBin, chromeArgs, { stdio: 'ignore' });
+  const chrome = spawn(chromeBin, chromeArgs, {
+    stdio: port ? 'ignore' : ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'],
+  });
   const consoleErrors = [];
   const consoleWarnings = [];
   const pageErrors = [];
@@ -445,7 +390,7 @@ async function main() {
     });
 
   try {
-    const cdp = await connectCdp(port, (method, params) => {
+    const cdp = await connectCdp(chrome, port, (method, params) => {
       if (method === 'Page.loadEventFired') {
         while (loadWaiters.length) {
           const fn = loadWaiters.shift();
@@ -498,17 +443,18 @@ async function main() {
       let ready = await waitForSceneReady(cdp, stageKey, vp.width, 25000, stageTimeoutMs);
       await sleep(settleMs);
       if (!ready.hasStage) {
-        const postSettle = await cdp.evalJs(`(() => {
-          const s = window[${JSON.stringify(stageKey)}];
-          if (!s) return null;
-          const c = s.getCanvas?.() ?? document.querySelector('canvas');
-          return { ready: true, hasStage: true, sceneId: s.sceneId ?? null, w: c?.width ?? 0, h: c?.height ?? 0 };
-        })()`);
-        if (postSettle?.hasStage) ready = postSettle;
+        if (await cdp.evalJs(`!!window[${JSON.stringify(stageKey)}]`))
+          ready = await waitForSceneReady(cdp, stageKey, vp.width, 25000, stageTimeoutMs);
       }
       return ready;
     };
 
+    const particles = (visible) =>
+      cdp.evalJs(`(async () => {
+      const s = window[${JSON.stringify(stageKey)}];
+      if (s.actions?.().includes('setParticlesVisible')) await s.call('setParticlesVisible', ${visible});
+      else await s.setParticlesVisible?.(${visible});
+    })()`);
     const stepWarmup = async (hasStage) => {
       if (!hasStage) {
         await sleep(300);
@@ -525,6 +471,17 @@ async function main() {
     };
 
     let sceneInfo = null;
+    const still = async (shot, file, vp) => {
+      const { drawingBuffer, displaySize } = await readSurface(cdp, stageKey);
+      await captureToFile(cdp, file, format);
+      captured.push({
+        shot,
+        file,
+        viewport: `${vp.width}x${vp.height}`,
+        drawingBuffer,
+        displaySize,
+      });
+    };
 
     // 1. HUD shots (default URL without ?clean=1)
     const hudShots = shots.filter((s) => s === 'hud' || s === 'wide-hud');
@@ -543,13 +500,19 @@ async function main() {
         })()`);
       }
       const file = join(outDir, `${shot}_${vp.width}x${vp.height}.${format}`);
-      await captureToFile(cdp, file, format);
-      captured.push({ shot, file, viewport: `${vp.width}x${vp.height}` });
+      await still(shot, file, vp);
     }
 
     // 2. Clean shots + perf + temporal
     const cleanUrl = withQuery(args.url, args['clean-query']);
-    if (cleanShots.length > 0 || args.perf || temporalFrames > 0 || args.remount || !sceneInfo) {
+    if (
+      cleanShots.length > 0 ||
+      args.perf ||
+      temporalFrames > 0 ||
+      comparison ||
+      args.remount ||
+      !sceneInfo
+    ) {
       sceneInfo = await navigateAndWait(cleanUrl, viewport);
     }
 
@@ -569,6 +532,7 @@ async function main() {
         framesSampled: rawPerf.frameTimes.length,
         frameTimeP50Ms: p50,
         frameTimeP95Ms: percentile(rawPerf.frameTimes, 0.95),
+        animationIntervalP95Ms: percentile(rawPerf.animationIntervals, 0.95),
         fpsP50: p50 && p50 > 0 ? Number((1000 / p50).toFixed(1)) : null,
         gpuRenderP95Ms: percentile(rawPerf.gpuTimes, 0.95),
         drawCalls: rawPerf.drawCalls,
@@ -600,8 +564,7 @@ async function main() {
         }
         const safeName = shot.replace(/[^a-z0-9_-]/gi, '_');
         const file = join(outDir, `shot_${safeName}.${format}`);
-        await captureToFile(cdp, file, format);
-        captured.push({ shot, file, viewport: `${viewport.width}x${viewport.height}` });
+        await still(shot, file, viewport);
       }
     }
 
@@ -612,7 +575,7 @@ async function main() {
       mkdirSync(temporalDir, { recursive: true });
       await stepWarmup(sceneInfo.hasStage);
       if (sceneInfo.hasStage && args['hide-particles']) {
-        await cdp.evalJs(`window[${JSON.stringify(stageKey)}].setParticlesVisible?.(false)`);
+        await particles(false);
       }
       for (let i = 0; i < temporalFrames; i++) {
         if (sceneInfo.hasStage) {
@@ -624,9 +587,21 @@ async function main() {
         await captureToFile(cdp, frameFile, format);
       }
       if (sceneInfo.hasStage && args['hide-particles']) {
-        await cdp.evalJs(`window[${JSON.stringify(stageKey)}].setParticlesVisible?.(true)`);
+        await particles(true);
       }
     }
+
+    const comparisonReport = comparison
+      ? await captureComparison({
+          cdp,
+          stageKey,
+          sceneId: sceneInfo.sceneId,
+          plan: comparison,
+          outDir,
+          warmup,
+          captureToFile,
+        })
+      : undefined;
 
     // 4. Optional in-SPA route mount/unmount memory probe
     let remountReport = null;
@@ -805,6 +780,7 @@ async function main() {
       sceneId: sceneInfo?.sceneId ?? null,
       hasStageProtocol: Boolean(sceneInfo?.hasStage),
       captured,
+      comparison: comparisonReport,
       temporalDir,
       temporalFrames,
       consoleErrors,
@@ -822,16 +798,19 @@ async function main() {
       process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     } else {
       console.log(
-        `[${passed ? 'PASS' : 'FAIL'}] Captured ${captured.length} shot(s) to ${outDir}` +
+        `[${passed ? 'PASS' : 'FAIL'}] Captured ${captured.length + (comparisonReport?.images ?? 0)} image(s) to ${outDir}` +
           (temporalFrames ? ` (+ ${temporalFrames} temporal frames)` : ''),
       );
       console.log(
         `  Errors: console=${consoleErrors.length}, page=${pageErrors.length}, gpu=${gpuErrors.length} (warnings=${consoleWarnings.length})`,
       );
+      if (comparisonReport)
+        console.log(`  Comparison (${comparisonReport.images} images)  ${comparisonReport.file}`);
       if (perfReport) {
+        const ms = (value) => (value == null ? 'n/a' : value + 'ms');
         console.log(
-          `  Perf: webgpu=${perfReport.isWebGPU}, frameP95=${perfReport.frameTimeP95Ms ?? 'n/a'}ms, ` +
-            `gpuP95=${perfReport.gpuRenderP95Ms ?? 'n/a'}ms, draws=${perfReport.drawCalls ?? 'n/a'}, tris=${perfReport.triangles ?? 'n/a'}`,
+          `  Perf: webgpu=${perfReport.isWebGPU}, frameP95=${ms(perfReport.frameTimeP95Ms)}, animationP95=${ms(perfReport.animationIntervalP95Ms)}, ` +
+            `gpuP95=${ms(perfReport.gpuRenderP95Ms)}, draws=${perfReport.drawCalls ?? 'n/a'}, tris=${perfReport.triangles ?? 'n/a'}`,
         );
         if (webgpuGateFailed) {
           console.error(

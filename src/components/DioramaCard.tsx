@@ -1,5 +1,6 @@
 import { copyTextToClipboard } from '@app/clipboard';
 import { withBaseUrl } from '@app/paths';
+import { prefetchSceneModel } from '@app/scene-model-prefetch';
 import { preloadSceneChunk } from '@app/scene-registry';
 import type { RegisteredScene } from '@app/scene-types';
 import { Button } from '@ui-sdk/react/button';
@@ -14,26 +15,10 @@ interface DioramaCardProps {
   readonly onToggleTag?: (tag: string) => void;
 }
 
-const prefetchedAssetUrls = new Set<string>();
-
-function lowPriorityPrefetch(url: string): void {
-  if (typeof window === 'undefined' || prefetchedAssetUrls.has(url)) return;
-  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  if (conn?.saveData) return;
-  prefetchedAssetUrls.add(url);
-  void fetch(url, {
-    mode: 'cors',
-    credentials: 'omit',
-    priority: 'low',
-  } as RequestInit).catch(() => {
-    prefetchedAssetUrls.delete(url);
-  });
-}
-
 function warmSceneResources(sceneId: string, engine: RegisteredScene['meta']['engine']): void {
   preloadSceneChunk(sceneId);
   if (engine === 'three') {
-    lowPriorityPrefetch(withBaseUrl(`/assets/${sceneId}/scene.glb`));
+    prefetchSceneModel(sceneId);
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     if (!conn?.saveData) {
       void import('@engine/three/asset-loader')

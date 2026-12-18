@@ -1,4 +1,5 @@
 import { withBaseUrl } from '@app/paths';
+import { prefetchSceneModel } from '@app/scene-model-prefetch';
 import type { DisposableBag } from '@engine/core/disposable';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { DRACO_GLTF_CONFIG, DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
@@ -57,7 +58,6 @@ export interface PBRTextureSet {
 }
 
 let sharedDracoLoader: DRACOLoader | null = null;
-const prefetchedUrls = new Set<string>();
 
 /**
  * Returns a persistent module-level `DRACOLoader` worker pool so Draco WASM and decoder
@@ -94,16 +94,7 @@ export function preloadDracoDecoder(): void {
 export function prefetchSceneAssets(sceneId: string): void {
   if (typeof window === 'undefined' || !sceneId) return;
   preloadDracoDecoder();
-  const glbUrl = withBaseUrl(`/assets/${sceneId}/scene.glb`);
-  if (prefetchedUrls.has(glbUrl)) return;
-  prefetchedUrls.add(glbUrl);
-  void fetch(glbUrl, {
-    mode: 'cors',
-    credentials: 'omit',
-    priority: 'low',
-  } as RequestInit).catch(() => {
-    prefetchedUrls.delete(glbUrl);
-  });
+  prefetchSceneModel(sceneId);
 }
 
 /**

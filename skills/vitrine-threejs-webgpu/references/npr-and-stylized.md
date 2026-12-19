@@ -12,7 +12,7 @@ box with Three.js lights, shadow maps, and `toonOutlinePass`.
 
 ## 2. Hue-Shifted Cel Shading, Stepped Rim & Shadow Reception
 
-Standard grayscale `MeshToonNodeMaterial` makes bright shadows muddy. Shift shadows toward cool hues
+For chromatic separation in a warm-key palette, try a cooler shadow band
 (`#263859`, `#352f5b`) under warm light (or warm umber under cool overcast) using `fwidth`
 anti-aliased transitions.
 
@@ -164,10 +164,10 @@ Apply in display space **after** `renderOutput()` (`renderPipeline.outputColorTr
   `line1/2 = smoothstep(0.06, 0.16, d1/2)`; engage hatch 1 below `lum 0.56` (`smoothstep(0.38, 0.56, lum)`)
   and hatch 2 below `lum 0.30` (`smoothstep(0.16, 0.30, lum)`), multiplying `rgb * h1 * h2`.
 
-## 5. Mass, Grounding & Anti-Shimmer Discipline
+## 5. Mass, grounding and motion
 
-- Keep real cast shadows + baked vertex AO (`COLOR_0`) so cel props never look like pasted stickers.
-- Test establishing shots at `10%` grayscale thumbnail size—chunky 2–3 value groups beat noisy textures.
-- Never outline sub-pixel clutter: fade screen-space edges with linear depth (`distFade`) and omit
-  inverted-hull shells on distant foliage cards or tiny particles.
-- Shift shadow bands cool under warm sunlight (or warm under cool overcast); never tint shadows gray.
+Inspect the value grouping at thumbnail size. A graphic composition can separate a subject
+through silhouette, contact, color or deliberate flatness. Choose neutral, chromatic or absent
+shadows from the intended palette. For unstable outlines, inspect coverage during motion.
+Fade or aggregate lines that disappear below the target footprint, or preserve them as a
+deliberate screen-space stroke. Check the result against the intended style.

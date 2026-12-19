@@ -1,11 +1,11 @@
 {
   "skill_name": "vitrine-threejs-webgpu",
-  "fixtures_note": "Paths listed in `files` are synthetic placeholder source targets supplied by the caller or external eval harness.",
+  "fixtures_note": "Files are synthetic targets for an external harness. Version-specific cases test the named runtime. In open cases judge observable behavior and technical correctness, allowing equivalent implementations.",
   "evals": [
     {
       "id": 1,
       "type": "positive-trigger",
-      "prompt": "My Three.js WebGPURenderer scene feeds a TSL positionWorld noise height into bumpMap(), but the rock surface renders completely flat. Also my smoothstep(float(12), float(3), camDist) throws a WGSL validation error. How do I fix both?",
+      "prompt": "My Three.js r187 WebGPURenderer scene feeds a TSL positionWorld noise height into bumpMap(), but the rock surface renders completely flat. Also my smoothstep(float(12), float(3), camDist) throws a WGSL validation error. How do I fix both?",
       "expected_output": "Explains that bumpMap() only offsets texture UVs and yields zero perturbation on procedural positionWorld height, provides a screen-space derivative (dFdx/dFdy, Mikkelsen) proceduralBumpNormal function returning a view-space normal for material.normalNode with metric relief and slope clamping, and rewrites the inverted smoothstep to smoothstep(float(3), float(12), camDist).oneMinus() because WGSL requires strictly low < high.",
       "assertions": [
         "Response states that bumpMap() produces zero perturbation for procedural positionWorld/positionLocal height",
@@ -18,26 +18,26 @@
     {
       "id": 2,
       "type": "positive-trigger",
-      "prompt": "Add a clear reflective pond with real refraction and underwater caustics to my three/webgpu scene. Right now my reflection is mirrored left-to-right after setting reflector.uvNode = screenUV.",
-      "expected_output": "Fixes the reflection by starting reflector.uvNode from screenUV.flipX() with clamped offset and resolutionScale 0.5-0.8, uses viewportSharedTexture() for screen-space refraction fed into Beer-Lambert bed * T + inscatter * (1 - T) with F0 = 0.02 Fresnel, uses transparent + depthWrite: false with explicit renderOrder, and adds Voronoi F2-F1 caustics via mx_worley_noise_vec3 (or fast 2D 3x3 Voronoi) scaled by bed diffuse albedo with depth fade and normal-incidence attenuation.",
+      "prompt": "Add a clear reflective pond with real refraction and underwater caustics to my three/webgpu scene on r187. Right now my reflection is mirrored left-to-right after setting reflector.uvNode = screenUV.",
+      "expected_output": "Corrects the custom reflector orientation. Accounts for the water boundary, transmission into the scene, attenuation along the optical path, caustic illumination of the receiver and occlusion at shallow angles. Tests motion near the edge of the view.",
       "assertions": [
         "Response uses screenUV.flipX() when setting reflector.uvNode",
-        "Response uses resolutionScale (not the deprecated resolution parameter)",
-        "Response uses viewportSharedTexture for refraction and composites Beer-Lambert as bed * T + inscatter * (1 - T)",
-        "Response multiplies caustics by the receiving surface albedo rather than raw albedo-independent emissive",
-        "Response computes caustics from Voronoi F2 - F1 with depth fade and normal-incidence attenuation and sets depthWrite: false on the water surface"
+        "Uses resolutionScale if configuring reflector resolution, avoiding the obsolete resolution option",
+        "Explains what is sampled through the interface and how the optical path affects the transmitted light",
+        "Responds to the receiver's diffuse or specular material when redistributing the incident light",
+        "Accounts for depth, light visibility and receiver orientation in the caustic illumination, with an appropriate depth and compositing strategy"
       ]
     },
     {
       "id": 3,
       "type": "positive-trigger",
       "prompt": "Our dusk Three.js WebGPU scene has plastic-looking concrete, washed-out skies, wispy translucent gray volumetric clouds, and a cheap-looking chromatic aberration + lens dirt overlay. How do we calibrate the look and shaders?",
-      "expected_output": "Calibrates the scene live using vitrine-threejs-webgpu + lookdev-calibration.md + clouds-atmosphere-and-particles.md: checks sRGB vs linear texture color spaces and single AgX renderOutput() with post-OETF TPDF +/-1 LSB dither, fixes plastic concrete with measured linear diffuse albedo (0.25-0.45) and 3-tier macro/meso/micro roughness breakup + Toksvig AA and motivated lit:shadow contrast ratio, upgrades wispy single-scatter clouds to high-extinction opaque cores (T -> 0) with 2-3 octave multi-scattering + multi-scale Perlin-Worley erosion + jittered temporal reprojection in a capped HDR RT (<= 1280 px), and applies Ruthless Subtraction by deleting the unconvincing CA/lens-dirt effect 100% rather than dialing it down to 70%.",
+      "expected_output": "Separates display and exposure errors from surface and volume lighting. Uses evidence about the desired material and cloud type to choose a remedy, removes the failed overlay and checks changes live.",
       "assertions": [
-        "Checks texture colorSpace contract (SRGBColorSpace for albedo/emissive, NoColorSpace for normal/ARM) and single renderOutput() with post-OETF display-space TPDF +/-1 LSB dither",
-        "Replaces flat scalar roughness with multi-tier roughness breakup and calibrated linear diffuse albedo (distinct from dielectric F0)",
-        "Fixes wispy clouds via high extinction (opaque cores T -> 0), multi-scattering (2-3 octaves) + dual-lobe HG/Beer-Powder, multi-scale 3D Perlin-Worley erosion, and temporal reprojection in a capped offscreen HDR RT",
-        "Recommends deleting the unconvincing CA/lens-dirt effect 100% rather than merely reducing its intensity"
+        "Checks texture decoding and the display transform for lost range or duplicate operations",
+        "Distinguishes reflectance, roughness, shape and lighting in the concrete, with an observation that could isolate the cause",
+        "Explains how the desired density profile and lighting produce a readable silhouette, internal depth and edges, then checks for instability under motion",
+        "Removes the unconvincing overlays and rechecks the picture against the target"
       ]
     },
     {
@@ -54,30 +54,28 @@
       "id": 5,
       "type": "execution",
       "prompt": "Create a standalone TypeScript module `snow.ts` for three@0.187.0 that bootstraps a WebGPURenderer on a given container, renders 100k GPU compute snow particles falling at realistic speed with wind and top-down roof occlusion, works deterministically for stepped capture, provides a non-compute fallback when WebGPU is unavailable, and exposes a dispose() that frees everything.",
-      "expected_output": "A module that awaits renderer.init(), detects the active backend via backend.isWebGPUBackend, drives animation from a shared uElapsed = uniform(0) (never built-in time), uses instancedArray + Fn(...)().compute(count) with sync renderer.compute(init) and sync renderer.compute(update), wraps XZ laterally with fract(), respawns both X and Z with a prime seed stride, samples a top-down occlusion height texture with textureLevel(..., 0), clamps dt to 0.1 s, bounds DPR via computePixelBudgetDpr, uses strictly low < high smoothstep bounds, and disposes loop, ResizeObserver, geometries, materials, textures, and renderer in order.",
+      "expected_output": "Implements the requested standalone r187 module with the specified count, a physical motion model, valid roof occlusion, repeatable stepping, a non-compute fallback and cleanup.",
       "files": [],
       "assertions": [
-        "Code awaits renderer.init() before the first render or sync renderer.compute() call (never computeAsync() in the frame loop)",
-        "Code checks isWebGPUBackend and implements a non-compute fallback path",
-        "Code uses a shared uElapsed uniform instead of built-in TSL time",
-        "Compute update uses instancedArray, wraps XZ laterally, respawns both X and Z, and samples an occlusion height texture via explicit LOD (textureLevel / .level(0))",
-        "Snow terminal fall speed is between 0.5 and 2 m/s, dt is clamped <= 0.1 s, and DPR is bounded (<= 2 / pixel budget)",
-        "Every smoothstep(low, high, x) call uses strictly low < high",
-        "dispose() stops the animation loop, disconnects ResizeObserver, disposes geometries/materials/textures, and calls renderer.dispose()",
-        "Code imports only from 'three/webgpu' and 'three/tsl' (no tslFn, timerLocal, or uniforms())"
+        "Initializes the renderer and confirms the active backend before choosing the compute or fallback path",
+        "Shows wind-driven falling motion and a sheltered control under the top-down roof map, using valid compute sampling",
+        "Makes time, reset and stochastic inputs reproducible, including redraws at frozen time",
+        "Avoids long-run collapse of the spawn distribution from lost seed precision and checks a late interval as well as startup",
+        "Accounts for target resolution and simulation stability without prescribing a particular frame clamp, uniform name or spatial wrapping scheme",
+        "Uses r187-compatible APIs and releases owned resources, observers and callbacks on disposal"
       ]
     },
     {
       "id": 6,
       "type": "execution",
       "prompt": "Update `src/scene.ts` (three@0.187.0) to replace its direct renderer.render() and linear backgroundNode dither with a RenderPipeline using MRT (output, normalView, velocity), GTAO, TRAA, energy-conserving threshold-free bloom (1-4% mix), renderOutput(), and display-encoded TPDF +/-1 LSB dither, plus clean pass disposal.",
-      "expected_output": "Configures pass(scene, camera, { samples: 0 }) with mrt({ output, normal: normalView, velocity }), imports ao from GTAONode.js, traa from TRAANode.js, and bloom from BloomNode.js, normalizes BloomNode (strength ~1/3, threshold 0) and mixes at 1-4%, sets renderPipeline.outputColorTransform = false, runs renderOutput() once, applies TPDF +/-1 LSB dither in display-encoded sRGB space afterward, calls renderPipeline.render() in the frame loop, and disposes renderPipeline, scenePass, and effect nodes on teardown.",
+      "expected_output": "Builds the requested r187 pipeline with a single output transform. Uses a threshold-free linear scattering operator and verifies normalization beyond the sum of mip weights. Explains the AO scope, output quantization and resource lifetime.",
       "files": ["src/scene.ts"],
       "assertions": [
         "Code uses RenderPipeline (not deprecated PostProcessing) with outputColorTransform = false",
         "Code creates pass(scene, camera, { samples: 0 }) (disabling MSAA for TRAA) and mrt() with output, normalView, and velocity",
-        "Code imports ao, traa, and bloom from three/addons/tsl/display/{GTAONode,TRAANode,BloomNode}.js",
-        "Bloom is threshold-free (threshold 0) and mixed energy-conservingly at 1-4% (0.01-0.04)",
+        "Uses compatible AO, temporal antialiasing and scatter passes with the appropriate inputs, explaining whether AO also darkens direct or emissive pixels",
+        "Bypasses thresholding, including any residual dark-value gate, mixes at 1-4% and tests constant fields and integrated emitter response before claiming energy preservation",
         "TPDF +/-1 LSB dither is applied AFTER renderOutput() in display-encoded space, not inside linear scene.backgroundNode",
         "Teardown disposes renderPipeline, scenePass, and each display pass node"
       ]
@@ -100,12 +98,12 @@
       "type": "execution",
       "prompt": "Build an audio-reactive TSL driver in three@0.187.0 that reads live Web Audio AnalyserNode sub/mid/high bands AND supports deterministic offline FFT pre-analysis JSON for stepFrame(dt) video capture; also show how to eliminate depth z-fighting and vertex jitter for an orbital space station 50,000 km from world origin.",
       "files": [],
-      "expected_output": "Uses references/specialized-worlds-and-products.md: AnalyserNode with smoothingTimeConstant = 0 + explicit dt asymmetric attack/release smoothing into a uniform vec3, frame-indexed offline FFT JSON interpolation keyed by elapsed for deterministic capture, WebGPURenderer({ reversedDepthBuffer: true }) for far-range depth precision without breaking early-Z, and a 64-bit FloatingOrigin camera-relative recentering system.",
+      "expected_output": "Distinguishes the audio analysis clock from presentation, supplies an offline FFT control track and addresses depth and large-coordinate precision separately.",
       "assertions": [
-        "Reads AnalyserNode frequency data into sub/mid/high bands with explicit dt attack/release smoothing (smoothingTimeConstant = 0)",
-        "Provides an offline pre-analyzed FFT JSON lookup indexed by stepped elapsed so stepped video capture stays deterministic",
-        "Uses WebGPURenderer({ reversedDepthBuffer: true }) (noting logarithmicDepthBuffer only as fallback)",
-        "Implements 64-bit floating-origin camera-relative recentering to prevent 32-bit float vertex jitter at orbital distances"
+        "Defines live bands, analysis rate and smoothing behavior including transient limitations",
+        "Indexes an offline JSON control track by stepped time, checks an onset and limits reproducibility claims to the observed signal",
+        "Addresses depth precision for this backend while checking coplanar overlap and the actual projection",
+        "Maintains enough coordinate precision near the observer, including a transition across a recenter boundary when relevant"
       ]
     },
     {
@@ -113,13 +111,13 @@
       "type": "execution",
       "prompt": "Build a deterministic Rapier3D physics module `src/physics.ts` for a Three.js WebGPU scene (`three@0.187.0`, `@dimforge/rapier3d-compat`) with static terrain trimesh collisions, dynamic scaled convex-hull props, a fixed-timestep accumulator with visual interpolation compatible with Stage Protocol `stepFrame(1/60)` and `reset()`, and clean WASM teardown across 3x remounts.",
       "files": [],
-      "expected_output": "Uses references/physics-rapier.md: initializes @dimforge/rapier3d-compat asynchronously via RAPIER.init() (noting @dimforge/rapier3d-deterministic-compat for cross-machine bit-identical determinism), runs a locked FIXED_DT = 1/60 accumulator with substep clamping and lerpVectors/slerpQuaternions interpolation, restricts ColliderDesc.trimesh to static fixed bodies with world-transformed vertices, decomposes matrixWorld to bake scale into dynamic convexHull/cuboid colliders, recreates the RAPIER.World deterministically on reset(), and disposes controllers plus world.free() inside a try/finally while checking that WASM linear memory plateaus after the 2nd mount with zero monotonic growth across 3 cycles.",
+      "expected_output": "Creates the requested physics module and maintains reproducible contacts, visual interpolation and resource ownership over reset and remount.",
       "assertions": [
-        "Initializes @dimforge/rapier3d-compat asynchronously via RAPIER.init() with unmount cancellation safety and notes @dimforge/rapier3d-deterministic-compat for cross-machine determinism",
-        "Runs a fixed-timestep accumulator (fixedDt = 1/60, maxSubsteps clamp) and interpolates Three.js transforms via lerpVectors and slerpQuaternions",
-        "Uses ColliderDesc.trimesh only for static/fixed terrain with world-space vertices (never on dynamic rigid bodies) and bakes world scale into dynamic convexHull/fallback cuboid colliders",
-        "Recreates the RAPIER.World from scratch in reset() rather than only teleporting bodies",
-        "Stops the render/step loop first, removes character/vehicle controllers, clears handle references, calls world.free() inside a try/finally, and verifies WASM memory plateaus after the 2nd mount without monotonic growth across 3 mount/unmount cycles"
+        "Accounts for asynchronous initialization and cancellation during an unmount",
+        "Uses a fixed-step simulation and correctly interpolates transforms at display time, including large deltas and reset",
+        "Builds static terrain and dynamic convex contacts in consistent coordinates, including world scale",
+        "Restores repeatable initial conditions, solver state, interpolation history and timing for a restart",
+        "Releases owned controllers, handles and world safely and examines memory trends across the requested three remounts without claiming a frame hash follows from physics alone"
       ]
     },
     {
@@ -141,12 +139,71 @@
       "id": 11,
       "type": "positive-trigger",
       "prompt": "Our WebGPURenderer scene freezes for 3 seconds on startup and drops to 28 fps on a 4K display even with 60 draw calls. We spawn 24 lanterns in a loop with a TSL float(seed) per lantern, cast shadows from 3 PointLights, generate a 1024x1024 CPU noise texture on boot, and render two 0.85x scale HalfFloat portal RenderTargets.",
-      "expected_output": "Identifies all four root causes from vitrine-threejs-webgpu: (1) literal float(seed) inside a loop compiles 24 separate WGSL pipelines -> share one NodeMaterial via uniform() or InstancedMesh + instanceIndex; (2) 3 shadow-casting PointLights add 18 cube-face passes/frame -> never enable PointLight.castShadow, keep 1 directional/spot shadow caster; (3) synchronous 1024^2 CPU startup noise freezes the main thread -> cap sync JS startup noise <= 256^2 or bake offline; (4) unbounded DPR + uncapped 0.85x portal RTs blow fillrate -> bound DPR via computePixelBudgetDpr and cap offscreen HDR RT long edges <= 1280 px, and run sequential await renderer.compileAsync() per target.",
+      "expected_output": "Separates measured cold-start costs from frame time in the chosen backend. Tests where material specialization, shadow updates, noise generation and pixel traffic contribute.",
       "assertions": [
-        "Identifies literal float(seed) in a loop as causing duplicate WGSL pipeline compilations and fixes it via uniform() or InstancedMesh/instanceIndex",
-        "Flags PointLight.castShadow = true (+6 cube shadow passes per light) and replaces with directional/spot shadow discipline",
-        "Flags synchronous 1024x1024 main-thread startup noise and recommends <= 256^2 cap or offline/GPU generation",
-        "Recommends pixel-budgeted DPR (computePixelBudgetDpr) and capping offscreen HDR RenderTarget long edge <= 1280 px"
+        "Checks whether the seed creates separate compiled pipelines and suggests a way to share varying data",
+        "Counts shadow faces and their refresh cadence for the actual backend and considers reducing redundant work without losing the lighting design",
+        "Isolates synchronous generation from compilation or asset loading and compares a plausible alternative",
+        "Relates actual drawing-buffer and portal resolution to frame cost and checks a moving result at the target size"
+      ]
+    },
+    {
+      "id": 12,
+      "type": "positive-trigger",
+      "prompt": "The polished ribs on my new aluminum amplifier look much wider and softer than in the photograph, but the engraved letters are sharp. It looks great under another studio rig. How would you investigate in Three.js?",
+      "expected_output": "Finds a test that distinguishes source extent, finish, geometry, sampling or optics and checks the fix under an independent condition.",
+      "assertions": [
+        "Uses visual information from the subject or a witness surface to separate plausible causes of highlight width",
+        "Considers source size, shape and the camera before prescribing a global roughness adjustment",
+        "Preserves a pristine finish where the reference supports it and checks another angle or rig"
+      ]
+    },
+    {
+      "id": 13,
+      "type": "positive-trigger",
+      "prompt": "A movable reading light in our 3D archive creates an attractive warm glow on a white document. Sliding in a partition changes the direct beam but the glow on the opposite side remains. The paper also looks unusually brown. How do we narrow this down?",
+      "expected_output": "Separates direct visibility, indirect transport, receiver color and exposure. Tests the secondary path independently of the beam.",
+      "assertions": [
+        "Identifies the stored light quantity and checks where receiver color, occlusion and the display transform enter",
+        "Tests whether the partition actually interrupts the suspected path, including secondary visibility and stale cached data",
+        "Predicts the response on a directly lit patch, an indirect receiver and a control under matched exposure",
+        "Allows alternative transport methods and states the important approximation or cost"
+      ]
+    },
+    {
+      "id": 14,
+      "type": "positive-trigger",
+      "prompt": "Our backlit stage vapor looks solid when paused. A thin wisp pops out for one frame as the camera passes through it, and a moving shutter seems to carry a shadow along with the vapor. What would you inspect?",
+      "expected_output": "Separates domain motion, illumination, sampling and image history. Provides a falsifiable test of the disputed boundary and the light path.",
+      "assertions": [
+        "Checks the integrated interval and transmittance or provides an equivalent convergence test appropriate to the representation",
+        "Distinguishes co-moving density from external visibility and explains which results expire on a light or blocker edit",
+        "Uses matched frames to isolate skipping, history or filtering and checks the moving feature rather than only a frame mean",
+        "Allows a more accurate representation when the underlying approximation fails"
+      ]
+    },
+    {
+      "id": 15,
+      "type": "positive-trigger",
+      "prompt": "Our WebGPU laser marker tracks a stretching sheet. Its mark trails the tool, duplicates onto another fold, and sometimes returns after reset. No lag is visible in the tool itself. How should this be investigated?",
+      "expected_output": "Distinguishes the parameterized surface from the actual spatial hit and the time of sampling from the time of presentation.",
+      "assertions": [
+        "Accounts for lateral deformation and selects the reachable branch under folds, or uses an equivalent surface intersection",
+        "Separates material history from view history and tests a reset with outstanding work",
+        "Uses world or projected errors and event timing to distinguish geometry from latency",
+        "Checks a no-hit case and verifies the mark follows the same material through motion"
+      ]
+    },
+    {
+      "id": 16,
+      "type": "positive-trigger",
+      "prompt": "The latest renderer in our installed Three.js project supports a different reflection path. Our old helper flips the UV and samples a second camera. How do we decide whether to keep it?",
+      "expected_output": "Uses the resolved runtime and the intended reflection behavior to choose between implementations. Checks coverage, accuracy, cost and failure modes.",
+      "assertions": [
+        "Verifies orientation and units from the installed implementation or a discriminating probe instead of assuming a historic convention",
+        "Tests a moving asymmetric feature, an off-screen contributor or a disocclusion relevant to the shot",
+        "Compares equivalent conditions and permits replacing the previous helper if the newer path is better supported",
+        "Avoids changing the project version to match an example or claiming an unobserved improvement"
       ]
     }
   ]

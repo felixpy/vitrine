@@ -10,7 +10,8 @@ diorama is requested—opt-in metric section cutaways in headless Blender 5.x.
 > diorama plinth. For full-bleed worlds, interiors, or vehicles, extend terrain/architecture to the
 > horizon or room boundary instead.
 
-Never mix natural strata with engineered construction (e.g. asphalt straight onto humus):
+Read the excavated section for evidence of what was removed, brought in or compacted.
+The examples below contrast two common patterns.
 
 | Aspect      | Natural strata                            | Engineered section                                   |
 | ----------- | ----------------------------------------- | ---------------------------------------------------- |
@@ -19,7 +20,8 @@ Never mix natural strata with engineered construction (e.g. asphalt straight ont
 | Inclusions  | roots, burrows, clasts growing with depth | graded aggregate, pipes, rebar, warning tape         |
 | Edge of cut | crumbly, overhanging roots, talus at foot | saw-cut or formwork-straight (2–5 mm concrete arris) |
 
-Only overlap: an engineered subgrade **is** the natural B/C horizon at the base of the cut.
+An engineered subgrade can include compacted native soil, treated soil or imported fill.
+Use the construction history to choose the transition to undisturbed ground.
 
 ## 2. Natural Ground: Horizons, Micro-Density & Strata Texture
 
@@ -81,10 +83,12 @@ def section_cut(bm, plane_co, plane_no):
 | Table / counter / seat | `0.72–0.76 m` / `0.90–0.92 m` / `0.43–0.46 m`                                                                                         |
 | Walls / slab / brick   | int `0.10–0.15 m`, ext `0.25–0.45 m` / slab `0.20–0.30 m` / `215 × 102.5 × 65 mm` (`10 mm` joint)                                     |
 
-Bevel every hard edge before UV/AO (`bmesh.ops.bevel` defaults to `affect='VERTICES'` and `offset=0.0`—always
-pass `affect='EDGES'`, `offset > 0`, `segments=2`, `profile=0.5`, `clamp_overlap=True`, `harden_normals=True`):
-machined metal/plastic `0.5–3 mm`, timber `2–6 mm`, concrete/stone `5–10 mm` (columns `10–20 mm`),
-cast parts `3–10 mm` inner fillets. Cut `8–10 mm` drip grooves under overhangs.
+Use the real section at a boundary. A machined chamfer, molded fillet, chipped casting and
+folded hem produce different highlight paths. For a rounded edge, choose tessellation using
+the curvature and projected error along its largest view. For a circular arc of radius `R`
+and angular step `Δθ` the maximum chord deviation is `R(1 − cos(Δθ/2))`. Project that
+error to the display, then inspect the reflected line. A faceted highlight may be visible
+before the silhouette fails. Check for collapsed bevels around short edges and fasteners.
 
 ## 6. Catmull-Clark SubD & Mechanical Fasteners
 
@@ -103,21 +107,25 @@ Model primary gaps as real inset geometry; pair with crisp high-res normal detai
 
 ## 7. Hero Normals, Livery & Causal Weathering
 
-- **Hero UVs & maps:** seam-unwrap hero vehicles/cockpits/liveries along real panel breaks (never
-  `box_uv`); author `2048–4096 px` maps (`--preset hero`), bake high-poly/float normals in 32-bit
-  `float_buffer=True` to avoid curved-metal stair-stepping, encode WebP `-q 86 -sharp_yuv` or KTX2 UASTC.
-- **Causal weathering** (showroom `0–5%`, working `15–30%`, ruin `40–70%`):
-  - **Edge wear:** `clip(-curvature * 4, 0, 1)` in reachable height band `0.3–1.8 m`.
-  - **Grime:** `clip((1 - ao) * 1.5, 0, 1) * clip(1 - (z - ground_z) / 0.4, 0.2, 1)`.
-  - **Water/rust streaks:** vertical streak noise below overhangs (`0.3–2 m`) or steel bolts (`5–30×` bolt Ø).
-  - **Sun bleach:** up/equator-facing `+5–15%` albedo, `−20%` saturation.
+- **Surface orientation** — Follow the fabrication axis, grain and panel breaks. Map artwork
+  so it registers at seams in the assembled pose. Verify tangent orientation after mirroring.
+- **Wear** — Curvature locates possible contact. Test reach, grip paths, loading, maintenance
+  and protection before polishing or exposing a substrate. The same edge can be pristine
+  on the protected side of a stop. Compare frequently handled and sheltered samples.
+- **Runoff** — Locate a real source and route water downhill until a groove, lip or drain
+  changes the path. Rust needs a compatible material, and staining can travel beyond it.
+  For a gravity vector `g` and unit surface normal `n`, the initial downhill direction is
+  `g − n dot(n,g)`. On flat or inverted surfaces consider pooling, adhesion and detachment.
+- **Exposure** — Accumulated light and moisture can be occluded. Inspect a repair seam,
+  a moved fitting or an overhang before using uniform fading. Keep authentic pristine
+  finishes where the physical evidence supports them.
 
 ## 8. Rubble Piles & Settled Contact
 
 Power-law size distribution (`N ∝ size^-2..-3`), angular fracture faces, big blocks at periphery and
 fines in core (`33–40°` flank angle). Settle largest-first by rotating randomly, raycasting every
 vertex downward against `support_bvh` to find the tightest contact `min(v.co.z - hit.z)`, embedding
-`10–30%` of piece height, and appending placed geometry to `support_bvh`. For physical stacks, step
+only where the support can yield, and appending placed geometry to `support_bvh`. For physical stacks, step
 headless `scene.rigidbody_world` (`~120` fixed substeps, convex hulls) then `visual_transform_apply()`.
 
 ## 9. Smooth Outline Normals (`_SMOOTHNORMAL`) for NPR Hulls

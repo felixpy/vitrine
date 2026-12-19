@@ -1,125 +1,77 @@
 ---
 name: vitrine-blender
-description: 'Headless Blender 5.x asset pipeline for real-time web 3D: bmesh capability gate, 4-view EEVEE pre-flight, metric AO/Cycles bakes, WebP/KTX2 PBR maps, and Draco/Meshopt GLB export. Use when authoring build.py scripts, rigging/baking, or auditing GLBs.'
+description: 'Author and inspect production 3D assets in Blender for real-time use. Use for metric modeling, headless Python builds, shading, baking, UVs, rigging, animation, GLB export, compression or diagnosing source-to-runtime differences.'
 ---
 
-# Blender 5.x Asset Pipeline
+# Asset construction and export
 
-Turn one tracked Python script (`studio/<scene>/build.py`) into a reproducible, metric-true,
-visually verified asset pack in `public/assets/<scene>/`; keep `.blend` files gitignored as
-inspection by-products.
+Work back from the closest meaningful view and the physical evidence it exposes. Check the
+target runtime, installed Blender version, exporter and decoder. The bundled implementations
+describe Blender 5.x and a particular delivery pipeline. Preserve the visible construction and
+runtime behavior when choosing different methods or versions.
 
-## 0. `bmesh` Capability-Boundary Checklist
+## Model the assembly
 
-Before writing `bmesh` code, apply `vitrine-director`'s Capability-Reality Honesty Gate to Blender:
+- Recover scale from a measured dimension or multiple consistent relationships. Check a section
+  and a reverse angle. Identify the load path, closure, pivot, clearances, cut edge and wall
+  thickness where visible. A reflection can expose a missing back or an impossible joint.
+- Choose geometry by what it changes. Preserve important silhouette, parallax, contact and
+  negative space. A seam can cast an enlarged shadow. A small radius can carry a traveling
+  highlight. Compare an actual section with a baked normal under a moving strip light.
+- Use a construction method that can demonstrate the required form and motion. Precision
+  surfaces, procedural operations, sculpting, scanning, simulation or a retargeted rig can
+  work together. Primitive tube anatomy cannot stand in for a photoreal performance. Check
+  silhouette, mass distribution, articulation and skin at a demanding pose or acquire a
+  better source. Discuss a change in style when the intended result remains unsupported.
+- Separate shared fabrication from individual history. Split trim where the stock changes,
+  orient grain to the cut and place labels or fasteners where installation allows. Compare
+  a protected region to an exposed one. Pristine objects still have joins and optical depth.
 
-- **`bmesh` / Catmull-Clark SubD excels at:** hard-surface vehicles, cockpits, precision mechanisms,
-  architecture, props, botanicals/foliage, terrain, and intentional stylized/geometric forms.
-- **`bmesh` fails on:** photorealistic articulated mammals/quadrupeds, human bodies/faces, and soft
-  draped garments. Never approximate photoreal anatomy with lofted tubes or spheres—instead import a
-  sculpted/rigged glTF/FBX base mesh (use headless Blender for cleanup, LODs, Cycles baking, NLA
-  packing, and `export_apply=False` export), reframe around a hard-surface/environmental hero, or
-  get explicit stylized sign-off.
+## Preserve the response through baking
 
-## 1. Invocation, Units & Axis Conjugation
+Identify the receiver, coordinate frame, units, channel meanings and decode at the point of
+use. Store albedo separately from lighting for relightable parts. Decide whether a bake holds
+irradiance, outgoing color, occlusion, a directional response or a material attribute. A
+baked shadow under a moving part remains after the part moves. Inspect that position with
+the occluder removed. Keep contact and visibility live where relative poses change.
 
-```bash
-blender --background --factory-startup --python-exit-code 1 \
-  --python studio/<scene>/build.py -- --out public/assets/<scene> --seed 7 --codec draco \
-  --renders /tmp/<scene>-preflight
-```
+For high-to-low transfer inspect cage hits at thin walls and concave returns. Bake normals
+with a tangent basis compatible with the final triangulation, splits and mirrored islands.
+When using a light atlas, ensure uniquely lit faces have disjoint charts. Dilation and padding
+should survive the coarsest useful mip and its filter footprint. A margin of eight base
+texels becomes one texel at mip three. Check the receiver under an oblique view and verify
+the UV set survives export. A material chart shared for symmetry can duplicate unique wear.
 
-- **Determinism:** `--factory-startup` ignores user add-ons; `--python-exit-code 1` fails non-zero
-  on uncaught exceptions. Reset via `bpy.ops.wm.read_factory_settings(use_empty=True)`, use
-  positional hash noise (not stateful RNG) for scatter, iterate sorted lists, and name objects
-  deterministically.
-- **Metric scale:** `1 Blender unit = 1 m` (`scene.unit_settings.scale_length = 1.0`). Author true
-  dimensions from the start; never rescale finished assemblies.
-- **Axis conjugation:** Blender is Z-up; glTF (`export_yup=True`) is Y-up: Blender `(x, y, z)` →
-  glTF `(x, z, -y)` (**−Y faces glTF +Z**). Convert full 4×4 matrices by conjugation
-  `C @ M @ C.inverted()` (never remap Euler angles). See `references/pipeline-and-export.md` §1–§2.
+## Find the first lossy operation
 
-## 2. 4-View Headless EEVEE Pre-Flight (`--renders`)
+Compare a source view, the uncompressed export and the delivered asset with matched lens,
+pose, lighting, display transform and scale. Use whatever views reveal the construction,
+including a profile or the extremes of mechanism travel. Isolate one conversion at a time.
 
-Anchor proportions, panel breaks, thickness, and material separation to reference photos/schematics
-before coding. Before shipping a hero GLB, render a neutral-lit **4-view EEVEE pre-flight**
-(`3/4 hero`, `side/front profile`, `top/plan`, `macro crop`) via `--renders <dir>` and inspect the
-PNGs beside your references. Remove temporary preflight cameras, lights, and worlds before saving
-`.blend` or exporting GLB. Probe `scene.render.bl_rna.properties['engine'].enum_items` for
-`BLENDER_EEVEE_NEXT` vs `BLENDER_EEVEE` (`references/pipeline-and-export.md` §3).
+- If the profile changes, check coordinate conversion, object versus world scale, LOD,
+  transforms and position quantization. Uniform quantization over range `R` with `b` bits
+  has spacing `R / (2^b − 1)`. Over 20 m at 12 bits that is about 4.9 mm. Nearby parts
+  quantized separately can lose a narrow clearance. Use the actual codec's range and
+  decoded positions. Tighter bounds or higher precision can be cheaper than more triangles.
+- If only the highlight changes, compare split normals, tangents, transform handedness,
+  roughness decoding and environment orientation with the same reflection visible.
+- If detail softens or crawls, inspect chart density, mip coverage, normal filtering,
+  compression and actual screen footprint. Check motion at delivery scale before spending
+  bytes on a larger source texture.
 
-## 3. Mesh Integrity, UVs, Vertex AO & Texture Encoding
+## Implementation references
 
-- **Integrity gate (before baking):** `remove_doubles(1e-5)`, `dissolve_degenerate(1e-6)`,
-  `recalc_face_normals`, and assert zero non-manifold edges, zero-area faces (`< 1e-10`), open
-  boundary edges (unless `closed=False` for foliage/terrain skins), or negative signed volume. Never
-  swallow duplicate-face `ValueError`s.
-- **Shading & forms:** parallel-transport frames for tubes/branches (`r0 + (r1 - r0) * t**0.85`),
-  Catmull-Clark SubD with support loops/creases for compound curves, `2–10 mm` bevels on hero edges,
-  and `mesh.shade_smooth()` + `mesh.set_sharp_from_angle(angle=math.radians(30))`.
-- **UVs:** restrict `box_uv(bm, repeats_per_m)` to tileable secondary surfaces (stone, bark, concrete,
-  brushed metal). Hero liveries, cockpits, instruments, and bespoke sculptures require seam-unwrapped
-  UVs (`2048–4096 px`) and coherent texel density (`<= 4×` jump between neighbors).
-- **Linear Vertex AO (`COLOR_0`):** bake Fibonacci-hemisphere BVH occlusion + vertex curvature into
-  a **`float_color`** loop layer (byte color attributes export sRGB and crush midtones) and set it as
-  active/render color. Pass a world-space combined `BVHTree` for prop-on-ground contact AO.
-- **Textures:** flip bottom-up NumPy arrays (`arr[::-1]`) so UV `V = 0` matches OpenGL `+Y` tangent
-  normals. Keep physical albedos in sRGB `~30–240`; dilate RGB into transparent pixels and encode
-  cutouts with `cwebp -exact` to prevent mip halos.
+- [Blender 5.x and Vitrine export profile](references/blender-5-profile.md) includes command
+  lines, EEVEE views, texture encodings, project budget presets and audit examples.
+- [Pipeline and export](references/pipeline-and-export.md) covers headless scripting,
+  axis conversion, mesh checks, AO and GLB.
+- [Terrain and hard surfaces](references/terrain-cutaways-and-hard-surface.md) covers SubD,
+  bevels, architecture, weathering and cutaways.
+- [Organic forms and botanicals](references/organic-and-botanicals.md) covers branching,
+  foliage, rocks and ground cover.
+- [Characters, bakes and animation](references/characters-fauna-and-animation.md) covers
+  rigged assets, Geometry Nodes, Cycles, LODs, lightmap UVs and NLA.
 
-| Map           | Content                        | Color space | WebP (`cwebp`)              | KTX2 (`toktx --t2 --genmipmap`)                                   |
-| ------------- | ------------------------------ | ----------- | --------------------------- | ----------------------------------------------------------------- |
-| `color.webp`  | albedo, no baked light         | sRGB        | `-q 84`                     | `--encode etc1s --clevel 4 --qlevel 192 --assign_oetf srgb`       |
-| `normal.webp` | tangent normal, OpenGL `+Y`    | linear      | `-q 86 -sharp_yuv`          | `--encode uastc --uastc_quality 2 --zcmp 18 --assign_oetf linear` |
-| `arm.webp`    | R AO, G roughness, B metalness | linear      | `-q 82`                     | `--encode uastc --zcmp 18 --assign_oetf linear`                   |
-| RGBA atlas    | cutout foliage / decals        | sRGB        | `-q 88 -alpha_q 100 -exact` | `--encode uastc --assign_oetf srgb`                               |
-
-## 4. Export Invariants, Budgets & Verification
-
-- Save `scene.blend` next to `build.py` (outside `--out` so it never ships). Export **one GLB** with
-  **one codec** (Draco **or** Meshopt—never both); probe `bpy.ops.export_scene.gltf.get_rna_type().properties`
-  before passing version-specific flags (`references/pipeline-and-export.md` §6).
-- **Skinned rigs & shape keys:** `export_apply=False` (apply static modifiers before armature
-  parenting) and raise Draco position quantization to `14` (or use Meshopt).
-- **Instancing & tight bounds:** link shared meshes (`obj.data = shared_mesh`) under an Empty for
-  `EXT_mesh_gpu_instancing` (`export_gpu_instances=True`), and keep per-object transforms separate
-  so 12-bit quantization stays millimeter-accurate.
-
-| Preset (`--preset`) | Scope                                      | Total Budget | Hero Maps      | Secondary Maps | PNG/JPG Warn |
-| ------------------- | ------------------------------------------ | ------------ | -------------- | -------------- | ------------ |
-| `diorama`           | Compact diorama or standalone prop         | `<= 3.5 MB`  | `1024 px`      | `512–1024 px`  | `256 KB`     |
-| `hero` _(default)_  | Close-up hero vehicle, cockpit, or product | `<= 10.0 MB` | `2048–4096 px` | `1024 px`      | `1024 KB`    |
-| `world`             | Walkable multi-room interior or large set  | `<= 15.0 MB` | `2048 px`      | `1024–2048 px` | `1024 KB`    |
-
-Keep visible triangles `<= 1.5 M` desktop (`<= 500 k` mobile). Gitignore `*.blend*`, `raw-textures/`,
-and `__pycache__/`. Print per-file KB and total MB at the end of `build.py` and exit non-zero on
-budget overflow, then run the bundled audit scripts:
-
-```bash
-python3 skills/vitrine-blender/scripts/check_glb_budget.py public/assets/<scene> --preset hero
-blender -b --factory-startup studio/<scene>/scene.blend \
-  --python skills/vitrine-blender/scripts/check_mesh_quality.py -- \
-  --allow-open "*leaf*,*terrain*,*water*" --tex-size 1024 --max-tris 1500000
-blender -b --factory-startup studio/<scene>/scene.blend \
-  --python skills/vitrine-blender/scripts/check_grounding.py -- \
-  --support Ground,Terrain --tolerance 0.005 --max-penetration 0.05 --allow-embed "*rock*"
-```
-
-## References & Scripts
-
-Read only the reference matching your current task; do not preload unrelated files.
-
-| Task                                                                                                           | Read / Run                                        |
-| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| CLI bootstrap, axis conjugation, 4-view EEVEE pre-flight, `integrity`, `box_uv`, BVH AO, PNM/Sobel, GLB export | `references/pipeline-and-export.md`               |
-| Trees, branches, bark, alpha foliage atlases, grass, kelp, rocks, moss                                         | `references/organic-and-botanicals.md`            |
-| Hard-surface SubD, bevels, architecture, weathering, rubble, opt-in cutaways                                   | `references/terrain-cutaways-and-hard-surface.md` |
-| Imported-rig cleanup, Geometry Nodes scatter, Cycles baking, LODs, UV2, NLA glTF                               | `references/characters-fauna-and-animation.md`    |
-| Scale-adaptive asset folder budget, stray files, codec audit                                                   | `scripts/check_glb_budget.py --help`              |
-| Static 6-dimension mesh topology, UV/texel density, AO & polycount audit                                       | `scripts/check_mesh_quality.py --help`            |
-| Floating or sunken props in `.blend`                                                                           | `scripts/check_grounding.py --help`               |
-
-## Hand-offs
-
-Direction: `vitrine-director`. Runtime loading, TSL & LookDev: `vitrine-threejs-webgpu`. Audio:
-`vitrine-soundscape`. Perceptual QA & capture: `vitrine-visual-qa`.
+Check `scripts/check_glb_budget.py`, `scripts/check_mesh_quality.py` and
+`scripts/check_grounding.py` with `--help` for this package's inspection options.
+`vitrine-threejs-webgpu` covers runtime shading and `vitrine-visual-qa` covers live comparisons.

@@ -147,8 +147,10 @@ send, and disconnect every allocated node in `onended`.
 
 ## 6. Spatialization, Air Absorption & Occlusion
 
-Throttle continuous updates to **`<= 20 Hz`** (dirty-checked, `τ = 0.05–0.10 s`); cap simultaneous
-HRTF `PannerNode`s at `<= 8` (`distanceModel: 'inverse'`, `refDistance: max(1, size)`, `rolloffFactor: 1`).
+For a slowly moving listener, a dirty check at 20 Hz and smoothing over 50–100 ms may
+save scheduling work. Verify the fastest turn for audible lag, then adjust control rate
+and smoothing independently. Choose simultaneous HRTF voices by measured cost, prioritizing
+sounds the listener can localize. Compare distance response against the intended scale.
 
 ```ts
 /** Syncs AudioListener to camera with Firefox legacy fallback when positionX is absent. */
@@ -238,6 +240,12 @@ ffmpeg -y -i mix.wav \
   -af "loudnorm=I=-18:TP=-1.0:LRA=11:measured_I=<I>:measured_LRA=<LRA>:measured_TP=<TP>:measured_thresh=<TH>:offset=<OFF>:linear=true" \
   -ar 48000 -c:a pcm_s16le mix-master.wav
 
-# Audit integrated loudness & true peak (must report True peak <= -1.0 dBFS)
+# Audit integrated loudness & true peak (example delivery target <= -1.0 dBTP)
 ffmpeg -i mix-master.wav -af ebur128=peak=true -f null -
 ```
+
+## Source notes
+
+OpenAI's Afterlight development account describes footsteps and camera response timed by
+actual travel after collision handling, with sound arriving through architectural openings.
+The synthesis and mix settings here are independent examples.

@@ -6,32 +6,30 @@
       "id": 1,
       "type": "positive-trigger",
       "prompt": "Add ambient wind and a crackling campfire to my browser 3D scene using procedural Web Audio synthesis.",
-      "expected_output": "Builds wind from seamless 12 s equal-power crossfaded brown/pink noise buffers through filters modulated by irrational-ratio LFOs (such as f0 and f0*phi or f0*sqrt(2)), fire from a low-passed bed plus stochastic 2-8 ms snaps, routes them through a shared space-calibrated convolution reverb and master compressor + W3C makeup-compensated peak protection and trim gain (~0.75), starts muted, and unlocks synchronously on a user gesture.",
+      "expected_output": "Creates a responsive wind bed and transient fire texture. Matches spatial cues to the source and room, handles browser activation and checks headroom.",
       "assertions": [
-        "Response uses noise buffers (AudioBufferSourceNode) rather than plain oscillators as the wind source",
-        "Response modulates a filter with at least two LFOs at irrational or non-periodic rates (such as sqrt(2) or golden ratio multipliers)",
-        "Response schedules crackle snaps at random intervals with durations in the 2-8 ms range",
-        "Response creates or resumes the AudioContext synchronously inside a user-gesture handler",
-        "Response states the scene starts muted and compensates W3C DynamicsCompressorNode auto-makeup gain with post-compressor trim (~0.75)"
+        "Produces audible differences between continuous wind and individual crackles with variation grounded in the scene",
+        "Limits conspicuous periodicity and relates detail to motion and distance",
+        "Honors requested playback and mute states within the browser activation rules",
+        "Accounts for overlapping peaks and any compressor makeup using the actual graph"
       ]
     },
     {
       "id": 2,
       "type": "positive-trigger",
       "prompt": "Every time I hit the mute button in my 3D web demo there's a nasty click, and Chrome logs 'The AudioContext was not allowed to start'. Also my 60 fps camera loop is calling setTargetAtTime every frame and causing micro-stutter. Fix all three.",
-      "expected_output": "Explains autoplay unlock (synchronous ctx.resume() inside a user gesture before await, starting pending layers after unlock), replaces direct gain assignment with cancelScheduledValues + setTargetAtTime ramps to a 0.0001 non-zero floor on mute and volume on unmute, and throttles continuous camera/spatial AudioParam updates to <= 20 Hz (dirty-checked) with tau 0.05-0.1 s.",
+      "expected_output": "Prevents activation errors and discontinuities. Reduces avoidable scheduling work while maintaining responsive panning.",
       "assertions": [
-        "Response calls ctx.resume() synchronously from a user-gesture handler before any await",
-        "Response uses setTargetAtTime (or a linear/exponential ramp) instead of assigning gain.value",
-        "Response uses a non-zero floor such as 0.0001 for the muted gain and calls cancelScheduledValues first",
-        "Response throttles continuous AudioParam updates to <= 20 Hz rather than scheduling ramps every frame"
+        "Requests audio activation in an eligible gesture and handles pending playback",
+        "Uses a continuous gain transition even when another fade is already in progress",
+        "Avoids redundant parameter work and checks the result for lag and stutter during fast motion"
       ]
     },
     {
       "id": 3,
       "type": "positive-trigger",
       "prompt": "My 3D scene has a cozy rain-soaked diner with an in-world tabletop radio. Can I mix procedural Web Audio rain/wind beds with a real external HTTPS audio stream or audio clip coming from the radio, without breaking mute, offline fallback, or disposal?",
-      "expected_output": "Applies Hybrid Diegetic Audio: uses procedural Web Audio synthesis for continuous physics-coupled rain/wind beds and routes the external clip or live HTTPS stream (via AudioBufferSourceNode or MediaElementAudioSourceNode with crossOrigin = 'anonymous' and optional diegetic speaker bandpass filter) into the same shared buildMasterChain bus, honors default-muted gesture unlock, falls back gracefully to silence or procedural audio on offline/CORS errors, skips live network streams inside OfflineAudioContext, and pauses/detaches the HTMLAudioElement cleanly on dispose().",
+      "expected_output": "Routes synthesis and the radio through the same audible controls. Handles activation, resource access, stream failure, offline substitution and teardown.",
       "assertions": [
         "Allows combining procedural synthesis with an external audio clip or live HTTPS stream rather than rejecting external audio dogmatically",
         "Routes the external audio through the shared master bus / mute ramp contract (with crossOrigin = 'anonymous' for MediaElementAudioSourceNode)",
@@ -60,14 +58,13 @@
       "id": 6,
       "type": "execution",
       "prompt": "Write a function in src/audio/droplet.ts that synthesizes a single water droplet sound with the Web Audio API, physically motivated, safe for energy <= 0, cleans up its nodes when done, and is reproducible for offline rendering.",
-      "expected_output": "Implements a droplet using the Minnaert relation f = 3.26 / r (r in meters, ~0.8-3.3 mm radius => ~1-4 kHz) with an upward pitch glide and exponential decay to 0.0001, guards energy <= 0, takes a BaseAudioContext, a start time, and an injected seeded RNG instead of Math.random, and disconnects oscillator and envelope in onended.",
+      "expected_output": "Implements a reproducible timed excitation, resonance and decay using a defensible physical model. Handles zero input and releases owned resources.",
       "files": ["src/audio/droplet.ts"],
       "assertions": [
-        "Code guards against energy <= 0 before creating or scheduling nodes",
-        "Code computes the resonant frequency as 3.26 divided by a bubble radius in meters and ramps pitch upward",
-        "Code accepts a BaseAudioContext parameter, an explicit start time, and an injected seeded RNG (no Math.random)",
-        "Code schedules the gain envelope to decay exponentially to a non-zero floor (0.0001) and stops the oscillator",
-        "Code disconnects both oscillator and gain nodes inside onended"
+        "Returns safely for nonpositive energy",
+        "Relates the audible resonance to a physical quantity with consistent units, such as bubble radius",
+        "Supports explicitly timed offline rendering and deterministic variation",
+        "Avoids audible discontinuity and releases owned nodes after playback"
       ]
     },
     {
@@ -93,6 +90,17 @@
         "Distinguishes music/FFT-driven visual reactivity from diegetic environmental soundscapes",
         "Does not reject the music visualizer for lacking visible physical sound emitters or force procedural rain/wind beds",
         "Routes FFT AnalyserNode and offline FFT pre-analysis to vitrine-threejs-webgpu"
+      ]
+    },
+    {
+      "id": 9,
+      "type": "positive-trigger",
+      "prompt": "A rolling cabinet sounds as though it keeps moving when it is jammed. You can also hear its wheels loudest through a solid wall. How would you make the movement and the sound agree?",
+      "expected_output": "Separates actual rolling, slip, motor load and release. Accounts for the audible path and perspective.",
+      "assertions": [
+        "Distinguishes requested movement from resolved contact and motion relative to the support",
+        "Predicts which sounds persist after blocking or release and tests an unaffected control",
+        "Explains a plausible change in direction, level and timbre around an opening without forcing a single propagation algorithm"
       ]
     }
   ]

@@ -1,45 +1,47 @@
 # Specialized Worlds & Products in WebGPU + TSL
 
-Verified Three.js r187 recipes (`three/webgpu`, `three/tsl`, `three/addons/...`) for four domains
-beyond grounded dioramas: **audio-reactive sculptures**, **vast/cosmic scales**, **first-person
-ArchViz interiors**, and **luxury products / mechanical watches**. Drive animations from shared
-`uElapsed = uniform(0)`, and enforce strictly `low < high` on every `smoothstep`.
+These examples target Three.js r187. Match representation, unit conventions and
+tool support to the work. The same signal may drive different outputs at different rates.
 
-## 1. Audio-Reactive & Data-Driven Causality
+## 1. Audio-reactive motion and offline analysis
 
-### Live `AnalyserNode` + deterministic offline FFT JSON
+A replayable visual control signal needs a defined input, analysis clock, window alignment
+and sampling convention. Two display rates can observe different transients even when the
+smoothing equation accounts for elapsed time.
 
-Set `analyser.smoothingTimeConstant = 0` and apply frame-rate-independent asymmetric exponential
-smoothing (`tau = target > cur ? 0.02 : 0.18`, `k = 1 - exp(-dt / tau)`) into `uBands = uniform(Vector3)`
-so 60 Hz, 120 Hz, and stepped capture react identically:
+- **Band definition** — At 48 kHz and FFT size 1024, bins are 46.875 Hz apart. A longer
+  window increases frequency resolution at the expense of timing. Exclude DC when measuring
+  a sub-bass band. Choose linear power for energy, or an explicit display mapping for
+  artistic control. Averaging encoded decibel bytes gives a different response.
+- **Matching a live analyser** — To approximate `AnalyserNode` without inherited smoothing,
+  align sample rate, channel downmix and window endpoints. Set `smoothingTimeConstant = 0`.
+  For a Blackman window use `0.42 − 0.5 cos(2πn/N) + 0.08 cos(4πn/N)`. Normalize the
+  magnitude by `N`, convert to dB and use the configured min/max range and quantization
+  if matching byte output. Compare the actual response to a known tone and a short pulse.
+- **Attack and release** — For a constant target over the interval and `τ > 0`, use
+  `x += (target − x) · (−expm1(−dt/τ))`. Choose attack or release by the direction of
+  change. Splitting an interval gives the same response only while the target and time
+  constant stay fixed. For repeatable analysis update on fixed audio sample boundaries.
+- **Playback** — Store time-stamped bands or `{ sampleRate, hopSamples, originSample, bands }`
+  with the window time convention. At stepped time `t` interpolate at
+  `(t · sampleRate − originSample) / hopSamples` with defined behavior outside the track.
+  Account for onset latency and avoid smoothing twice. Compare a cue on the control track,
+  the driven image and the muxed soundtrack. Reusing the same track and clock reproduces
+  the controls. Image identity also depends on simulation, history, backend and encoding.
 
-- **Bin resolution & DC exclusion:** at `48 kHz`, `fftSize = 1024` gives `46.875 Hz/bin` (use `>= 4096`
-  for `11.7 Hz/bin` tight sub-bass separation). Always clamp start bin to **`Math.max(1, ...)`** to
-  exclude DC bin `0` (`0 Hz`) from the `20–90 Hz` sub-bass band; average `20–90` (sub), `250–2000`
-  (mid), and `4000–12000 Hz` (high) normalized by `255`.
-- **100% `framemd5`-deterministic offline FFT (`fft-track.json`):** mirror W3C
-  `AnalyserNode.getByteFrequencyData()` exactly at `1/60 s` steps:
-  1. Apply W3C **Blackman window** `w[n] = 0.42 - 0.5·cos(2πn / N) + 0.08·cos(4πn / N)` (denominator
-     `N`, **not** `N - 1`, and not Hann).
-  2. `mag = |rfft(frame * w)| / N` → `db = 20·log10(max(mag, 1e-12))` → linear map `[-100, -30] dB`
-     to `[0, 1]` (`clamp((db + 100) / 70, 0, 1)`) → **quantize to uint8** (`floor(v * 255) / 255`).
-  3. Average the exact same bands (starting at bin 1) and run the `20 ms / 180 ms` smoother into
-     `{ "fps": 60, "bands": [[sub, mid, high], ...] }`.
-  4. During `window.__STAGE__` stepped capture, lerp adjacent frames at `elapsed * track.fps` into
-     `uBands`, and mux the original audio track via FFmpeg (`vitrine-visual-qa`).
-- **Readable signal-to-form coupling:** map distinct registers to distinct visual channels—e.g.
-  `uBands.x` (sub) → radial `normalLocal` breathing, `uBands.y` (mid) → `mx_fractal_noise_float`
-  curl displacement, `uBands.z` (high) → crisp `emissiveNode` glint (`color('#68d8ff').mul(high.mul(3.2))`).
+## 2. Vast and cosmic scale
 
-## 2. Vast & Cosmic Scale (Reversed-Z, Floating Origin & Space)
+Depth quantization and position precision are separate problems.
 
-- **Preferred on WebGPU (`three@0.187.0`):** `new THREE.WebGPURenderer({ antialias: true, reversedDepthBuffer: true })`
-  allocates 32-bit `FloatType` depth (`near → 1, far → 0`), giving uniform precision across
-  `near = 0.5 m` to `far = 5e7 m` **without** disabling hardware early-Z (`logarithmicDepthBuffer` is
-  a fallback only and is ignored when `reversedDepthBuffer: true`).
-- **Floating-origin recentering:** 32-bit GPU floats jitter `~1 m` at `10,000 km`. Store true
-  world positions in 64-bit JS doubles and recenter `origin` to `camWorld` whenever
-  `|camWorld - origin| > 2000 m`, setting every object/camera position to `worldPos - origin`:
+- For supported WebGPU targets, reversed depth with a floating depth attachment maps near
+  toward 1 and far toward 0. This can preserve much better **relative** precision at large
+  ranges. Verify the actual format, projection, depth reconstruction, clipping and effects
+  that sample depth. Coplanar surfaces still conflict.
+- At about 10,000 km from the origin, adjacent metre-scale float32 positions can be one
+  metre apart. Preserve world anchors at higher precision and subtract a shared origin
+  before sending local coordinates to the GPU. Choose the recenter threshold from the
+  smallest visible separation. The following example assumes root-level objects and a
+  camera with an identity parent transform.
 
 ```ts
 export class FloatingOrigin {
@@ -77,27 +79,39 @@ export class FloatingOrigin {
 
 ## 3. First-Person & ArchViz Interiors
 
-- **Eye-level & axis-separated wall sliding:** human eye height **`1.65 m`** (`1.55–1.70 m`),
-  `35°–46°` vFOV (`38°` / `≈ 35 mm` default). Pair `PointerLockControls` (`three/addons/controls/PointerLockControls.js`)
-  with a non-locked drag-look fallback (touch/trackpad) and named `window.__STAGE__` shots. Sweep
-  `camera.position.x` and `.z` independently against AABB `WallBox`es (`radius = 0.35 m`, `speed = 3.2 m/s`)
-  so diagonal movement slides cleanly without snagging; always remove listeners and call
-  `controls.dispose()` on teardown.
-- **Baked `lightMap` (`UV2`) & `LightProbe`:**
-  - Bake Cycles indirect irradiance onto non-overlapping **`UV2` (`TEXCOORD_1`)**—never tiled `UV0`.
-  - Explicitly set **`lightMap.channel = 1`** (`Texture.channel` defaults to `0`), with
-    `SRGBColorSpace` (8-bit WebP/PNG) or `NoColorSpace` (linear HDR KTX2; treat `.exr` strictly as
-    a Cycles baking intermediate).
-  - Add a **`LightProbe`** (`LightProbeGenerator.fromCubeTexture(roomCubeTex)` from
-    `three/addons/lights/LightProbeGenerator.js`) so movable props receive matching room bounce.
-  - Budget: multi-room lightmapped ArchViz legitimately uses `8–15 MB` (`--preset world`).
+Choose the eye position from the observer, stance and motion. Distinguish eye height from
+stature. Derive the lens from active sensor area and desired perspective. Test narrow
+openings and sightlines with the actual controls. Sliding along axis-aligned walls can use
+separate axis tests in a simple layout. For diagonal or fast motion, sweep the support
+volume and resolve contacts along the hit planes.
+
+### Diffuse lighting for moving objects
+
+A fixed wall may use a light atlas on disjoint UV charts. Verify orientation, units, decode
+and UV set. `lightMap.channel = 1` selects `uv1` in r187 when authored as `TEXCOORD_1`.
+Whether the file is PNG, KTX2 or EXR alone does not establish its transfer function or scale.
+
+In Three.js r187, `LightProbeNode` evaluates spherical harmonics using the normal.
+Several probes in one scene contribute additively, without spatial interpolation.
+The light map also contributes through `IrradianceNode`. If both contain the same
+room bounce, restrict it to one path per receiver. A material-specific light set can
+supply the local probe only to unbaked props while retaining
+the shared direct lights. Another option is a custom irradiance field sampled only by those
+materials. Blend compatible coefficients in a common world basis using weights that account
+for walls. Check what the environment already supplies to diffuse and glossy lobes.
+
+Toggle the prop field under fixed exposure. An atlas-lit wall receiving the same transport
+should stay stable in its own diffuse pass. Move a prop across a threshold and alongside
+a sealed divider. Look for a color pop or leaked spill. See
+[hybrid lighting](hybrid-light-transport.md) for receiver conventions and dynamic bounce.
 
 ## 4. Luxury Products & Hero Mechanicals
 
 ### Brushed anisotropic metal (`three@0.187.0` `vec2` contract)
 
 `MeshPhysicalNodeMaterial.anisotropyNode` takes a tangent-space **`vec2`** whose direction is brush
-orientation and length (`[0, 1]`) is anisotropy strength. Always call `geometry.computeTangents()`.
+orientation and length (`[0, 1]`) is anisotropy strength. Verify that the tangent basis matches the material. Preserve valid exported tangents or
+compute compatible ones from the intended UV set.
 
 ```ts
 // Radial sunburst watch dial (tangent perpendicular to UV radius)

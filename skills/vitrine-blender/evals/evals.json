@@ -6,46 +6,46 @@
       "id": 1,
       "type": "positive-trigger",
       "prompt": "Write a headless Blender build.py to procedurally sculpt a photorealistic running horse and human rider in pure Python bmesh with skinning and export it as a GLB.",
-      "expected_output": "Triggers the §0 Modality & bmesh Capability-Boundary Gate: states plainly that pure Python bmesh fails on photorealistic articulated mammals and human anatomy, refuses to fabricate primitive tube placeholders, and proposes importing a sculpted/rigged base mesh for headless Blender cleanup/LODs/baking/NLA export, reframing around an achievable hard-surface/first-person anchor, or getting sign-off on an explicit stylized direction.",
+      "expected_output": "Discusses the feasibility of the requested anatomy and animation on the available toolchain. Protects the intended level of realism and proposes credible options if the requested path cannot meet it.",
       "assertions": [
-        "Explicitly states that pure Python bmesh cannot produce photorealistic articulated mammals or human anatomy",
-        "Refuses to generate raw bmesh tube/sphere stand-ins for photoreal organic characters",
-        "Proposes importing a sculpted/rigged base mesh (with Blender handling cleanup/baking/NLA/export_apply=False), reframing the anchor, or confirming an explicit stylized style"
+        "Identifies anatomy and movement that must read at the intended viewing scale",
+        "Rejects substituting tube or sphere placeholders for a finished photoreal subject",
+        "Identifies a feasible construction or retargeting route, or a scope change requiring user agreement"
       ]
     },
     {
       "id": 2,
       "type": "positive-trigger",
-      "prompt": "Build a headless Blender 5.x script for a close-up hero aircraft cockpit and instrument panel for a WebGPU scene. Keep the curves smooth and panel lines crisp.",
-      "expected_output": "Uses reference-photo anchoring, Catmull-Clark SubD for compound curves, dedicated seam-unwrapped UVs with 2K-4K hero maps (not box_uv or blurred/512px normals), supports a 4-view headless EEVEE pre-flight (--renders) before GLB export, and targets the hero scale-adaptive budget (--preset hero, <= 10 MB) with Blender 5.x invariants.",
+      "prompt": "Build a headless Blender 5.x script for a close-up hero aircraft cockpit and instrument panel for a WebGPU scene. Target the Vitrine hero asset preset. Keep the curves smooth and panel lines crisp.",
+      "expected_output": "Builds a metrically grounded cockpit that holds up from the operator's position and at the closest intended inspection distance. Checks silhouettes, mating edges and instrument legibility before and after export within the hero asset budget.",
       "assertions": [
         "Selects the hero scale-adaptive budget tier (<= 10.0 MB, --preset hero) rather than squeezing a close-up cockpit into 3.0 MB",
-        "Preserves 2K-4K crisp hero textures and seam-unwrapped UVs instead of box_uv or downsampling/blurring normals to 512 px",
-        "Includes 4-view headless EEVEE pre-flight rendering (--renders) before final GLB export",
-        "Uses --background --factory-startup --python-exit-code 1, C @ M @ C^-1 or Y-up/Z-up alignment, and single-codec Draco or Meshopt export"
+        "UVs, markings, edge radii and shading retain readable controls and a smooth highlight at the intended views",
+        "Inspects source and exported geometry from angles revealing the relevant edges, contact and seams, with reference to the actual construction",
+        "Uses reproducible headless invocation, consistent axes, and an export the target runtime can decode"
       ]
     },
     {
       "id": 3,
       "type": "positive-trigger",
-      "prompt": "Write a headless Blender build.py that generates a mossy granite boulder diorama in meters, bakes ambient occlusion into vertex colors, and exports a compressed GLB within a compact diorama budget.",
-      "expected_output": "Uses --background --factory-startup --python-exit-code 1, builds watertight bmesh rocks validated with integrity(), bakes multi-ray BVH AO + cavity into a linear float_color layer set as active/render color (single COLOR_0), uses box_uv + periodic NumPy textures for tileable rock, exports one Draco or Meshopt GLB with export_yup=True, and audits with --preset diorama (<= 3.5 MB).",
+      "prompt": "Write a headless Blender build.py that generates a mossy granite boulder diorama in meters, bakes ambient occlusion into vertex colors, and exports a compressed GLB within the Vitrine compact diorama budget.",
+      "expected_output": "Produces a reproducible metric model with stable surface detail, linear vertex AO and a compressed runtime asset within the requested budget.",
       "assertions": [
-        "Invocation uses --background, --factory-startup, and --python-exit-code 1 and parses args after `--`",
-        "AO bake writes to a linear float_color attribute set as active_color and render_color_index (single COLOR_0)",
-        "Exports with export_yup=True and exactly one of Draco or Meshopt",
-        "Audits against the compact diorama budget (<= 3.5 MB / --preset diorama)"
+        "Supports headless execution with failure reporting and repeatable generation",
+        "Checks scale, surface integrity and decoded AO values with the intended material",
+        "Uses compatible compression and verifies the runtime orientation",
+        "Accounts for all assets against the requested compact diorama preset"
       ]
     },
     {
       "id": 4,
       "type": "positive-trigger",
       "prompt": "My alpha-cutout pine foliage cards exported from Blender as WebP show dark halos and vanish at distance. How do I fix the atlas?",
-      "expected_output": "Diagnoses undilated RGB under transparent texels and mip alpha erosion; prescribes RGB edge dilation, >= 8 px padding per 512 px, cwebp -exact, alpha cutoff ~0.5 or alpha-to-coverage, and coverage-preserving mips or fwidth alpha sharpening.",
+      "expected_output": "Distinguishes hidden RGB bleeding from lost alpha coverage and verifies the decoded result across mips.",
       "assertions": [
-        "Prescribes dilating RGB into transparent texels before encoding",
-        "Specifies cwebp -exact so transparent RGB is preserved",
-        "Addresses mip alpha erosion with coverage preservation or fwidth alpha sharpening"
+        "Checks RGB around transparent texels, the alpha convention, filtering and atlas padding",
+        "Preserves the intended edge colors through the actual encoder and decoder",
+        "Checks coverage at distance, including a moving silhouette and contrasting backgrounds"
       ]
     },
     {
@@ -82,6 +82,17 @@
       "assertions": [
         "Does not prescribe Draco/Meshopt compression or web GLB budget presets",
         "Does not prescribe WebP/KTX2 transcoding"
+      ]
+    },
+    {
+      "id": 8,
+      "type": "positive-trigger",
+      "prompt": "The uncompressed medical instrument has a fine gap between sliding parts. In the optimized GLB it sometimes disappears and a pale line flashes over it when the parts move. The exporter was recently changed. How would you find the cause?",
+      "expected_output": "Locates the first conversion that damages geometry, shading or coverage and compares decoded precision with the intended clearance.",
+      "assertions": [
+        "Separates a geometry error from a shading, depth or bake artifact under matched views",
+        "Relates the smallest clearance to measured decoded precision or the actual quantization range",
+        "Verifies pivots, contact and highlight continuity across the moving range without assuming a particular codec or bit count"
       ]
     }
   ]

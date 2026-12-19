@@ -1,10 +1,44 @@
 # LookDev Calibration & Visual Diagnostics
 
-Calibrate scale, light, material, and motion live against rendered pixels (not pre-code paperwork).
+For a photographic target, identify the real detail the render fails to explain. Use the relevant
+experiment below. The dimensions and material values are rough starting estimates. Measurements,
+fabrication, optics and the actual reference take precedence.
+
+## What can the reference establish?
+
+A measured part or drawing can give scale. A photograph can give relative proportions, edge profiles,
+the extent of a reflection and the shape of a penumbra. A short real sequence can reveal timing,
+how a reflection moves or what remains when the cause stops. A concept image can establish mood
+without establishing any of those physical quantities.
+
+A single pixel rarely determines a material. A wide highlight can come from a large source, surface
+curvature, roughness, defocus or clipping. A dark patch could be a stain, occlusion or reflected
+dark surroundings. Look for another cue in the same image, change one condition, or hold the
+uncertainty open. Save a different view or lighting state for a prediction after tuning.
+
+**Match what the camera saw.** Compare perspective and occlusion at two depths. For a level
+rectilinear camera, parallel horizontal edges receding in depth converge on the horizon. A nearby
+edge can align while the distant one misses because the camera center is wrong. At a fixed center,
+changing focal length crops the view. Moving the camera changes perspective. Check sensor crop,
+lens shift, distortion and camera height before resizing the asset.
+
+For a centered perspective camera, a feature of height `H` parallel to the sensor at depth `z`
+projects to `h ≈ H · imageHeight / (2z · tan(vFOV/2))`. A 40 mm fitting at 2 m, 1080 px high with
+40° vertical FOV, is about 30 px tall. A 0.5 mm seam beside it is under 0.4 px. Its shadow or
+specular response can still read. Use the actual render buffer for shading resolution and the
+delivered image for what a viewer can see. Check the closest reachable view, including through
+glass, openings and mirrors.
+
+**Build a useful reference render when uncertainty remains.** A small high-sample crop can answer
+a specific question more cheaply than rebuilding the scene. Match units, lens, source extent,
+radiance, geometry, material conventions, filtering and color transform where possible. Check
+whether doubling the samples changes the feature. If the offline and live render agree but both
+miss the photograph, look for a shared assumption such as the lighting environment or surface
+finish. Document the uncertainty if the reference is uncalibrated.
 
 ## 1. Metric Scale (`1 unit = 1 m`) & Grounding
 
-Model at true size and move the camera—never rescale a scene to fit a viewport.
+Use measured dimensions where available. For an embodied view, distinguish stature, eye height and camera mount.
 
 | Category              | Reference dimensions (meters)                                                                                                                                                                                                                                                                                                                              |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -12,90 +46,83 @@ Model at true size and move the camera—never rescale a scene to fit a viewport
 | **Figures & objects** | Adult `1.6–1.85` (eye `1.55–1.70`, default `1.65`); hand `~0.2`; mug `0.10 × 0.08`; bicycle `1.7` (wheel `0.7`); car `4.2–4.9 × 1.8 × 1.45`; skiff `3–6 × 1.2–1.8`                                                                                                                                                                                         |
 | **Nature**            | Conifer `15–40` (trunk `0.3–1.0`); grass `0.05–0.6`; pebbles `4–64 mm`, cobbles `64–256 mm`, boulders `> 256 mm`; rain `0.5–4 mm` (`~9 m/s`); snow `2–5 mm` (`0.5–1.5 m/s`); repose `30°–35°`                                                                                                                                                              |
 
-- **Grounding:** zero visible gap at macro range; embed natural rocks `10–30%` with scree collars;
-  pair baked multi-ray AO (`0.3–1 m` props, `1–3 m` buildings, indirect only) with tight shadow bias;
-  darken porous solids `20–50%` & drop roughness to `0.05–0.20` in a `2–15 cm` waterline band;
-  match motion periods to scale (`2–6 s` large trees).
+Check seating and clearances in silhouette or at grazing incidence. Keep a moving part at both
+travel limits in mind. An occlusion map cannot close a physical gap. Contact can affect wear,
+deformation, deposits and movement. Use [deformed contact queries](deformation-and-contact.md) when
+the displayed surface moves relative to the sampling coordinates.
 
-## 2. Color Pipeline, Exposure, Practical Lamps & Black Levels
+## 2. Light paths and receiver response
 
-Linear HDR → EV exposure (`+1 EV = 2×` luminance; lock during QA) → linear bloom (`1–4%`) → single
-`renderOutput()` → post-OETF TPDF `±1 LSB` dither (`references/post-and-shadows.md` §1–§2).
-`SRGBColorSpace` on albedo/emissive only (`THREE.Color('#hex')` decodes sRGB → linear automatically);
-`NoColorSpace` on normal, roughness, metalness, AO, ARM, height, masks, and HDRIs.
+Check a visible source against what receives, blocks and reflects its light. Include an indirect
+receiver and something outside the expected influence. Fix exposure and white balance while
+isolating a contribution. For static and moving receivers, see [hybrid transport](hybrid-light-transport.md).
+Restore the intended adaptation for a final check in motion.
 
-| Tone mapper                 | `0.18` linear gray → sRGB  | Use when                                                |
-| --------------------------- | -------------------------- | ------------------------------------------------------- |
-| **`AgXToneMapping`**        | `~0.46–0.49`               | Default for naturalistic and practical-lit night scenes |
-| **`ACESFilmicToneMapping`** | `~0.46–0.50` (`1/0.6` pre) | Commercial punch, bright daylight hero frames           |
-| **`NeutralToneMapping`**    | `~0.46`                    | Product swatches and faithful hue inspection            |
+- **Direction and extent.** Follow cast shadows back toward the source. Look at penumbra growth
+  as blocker and receiver separate. Compare the same source in a glossy witness and a rougher
+  neighbor. If both reflections and the shadow are too sharp, try the source's apparent size.
+  If only one material is wrong, look at its normal distribution, finish and filtering. Blurring
+  the entire picture would also blur the edges of the occluder.
+- **Indirect transport.** Suppress the suspected bounce. Does the shaded face lose the expected
+  color while the sun patch holds? Are corners near a bright floor receiving too little light?
+  If indirect light leaks, check the actual thickness and visibility on the secondary path. A
+  lightmap, local probe, screen-space estimate and live tracing have different blind spots.
+- **Units.** With meters, a point source illuminates a small diffuse card roughly as
+  `E = I · max(0, n·l) / r²` before visibility and range cutoffs. Double distance at fixed angle
+  to test the falloff in a direct-only linear pass. An isotropic 800 lm lamp is about 64 cd.
+  Three.js point and spot intensity is in candela. The spot `.power` convention uses π times
+  intensity, independent of cone angle. For a real beam use its directional data if available.
+- **Range and color.** A neutral patch shared by several views helps expose automatic exposure,
+  clipping or local grading. Compare `log2(Ylit/Yshade)` in stops for positive, scene-linear
+  luminance of the same diffuse material at matched orientation. A processed JPEG, local
+  adaptation or clipped channel can defeat this estimate. Read it as appearance in that case.
 
-**Physical light units:** `PointLight`/`SpotLight.intensity` = **candela** (`.power` = lumens,
-`cd = lm / 4π` isotropic); `DirectionalLight.intensity` = **lux** (`sun ~100k`, overcast `1k–10k`,
-interior `100–500`, full moon `0.1–0.3`). Stay consistent—never mix physical and arbitrary scales.
+## 3. Material response on both sides of a highlight
 
-| Practical source       | Real output             | Physical engine scale           | Color temp                        |
-| ---------------------- | ----------------------- | ------------------------------- | --------------------------------- |
-| Candle / oil lantern   | `~1 cd` / `10–60 lm`    | Point `1` / `1–5 cd`            | `1800–1900 K` / `1900–2200 K`     |
-| 60 W LED / desk lamp   | `~800` / `300–600 lm`   | Point `~64` / Spot `150–350 cd` | `2700–3200 K` / `2700–3500 K`     |
-| Street lamp / car beam | `5k–30k` / `1.2k–3k lm` | Spot `1.5k–8k` / `10k+ cd`      | `2000–2200 K` HPS / `3200–5500 K` |
-| Screen / shop sign     | `300–2,000 cd/m²`       | Emissive scaled to EV           | Scene-motivated                   |
+For a metallic-roughness workflow, decode color textures appropriately (often `SRGBColorSpace` for
+base color and emissive). Preserve data maps such as normal, AO, roughness and metalness as linear
+data (`NoColorSpace`). Interpret HDR environments according to their encoding. Check the live loaded
+asset. A browser decode, compressed mip or missing tangent can change a good source.
 
-Sky/sun temps: golden hour `3000–4000 K`, midday `5200–5800 K`, overcast `6500–7500 K`, clear sky
-fill `8000–12000 K`, moonlight `~4100 K` physical (often graded `7000–9000 K` for Purkinje vision).
-No lit terrestrial surface renders `#000000` (keep darkest meaningful tones `>= sRGB 5–10 / 255`;
-radial backdrop `#1c2533 → #0b0f16` + post-OETF dither). Valid `#000000` exceptions: space and
-deliberate dark-void studios.
+| Question                       | Useful model or starting estimate                                                                                                          | What to inspect                                                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How reflective is the body?    | Approximate linear diffuse reflectance of charcoal 0.02–0.04, concrete 0.20–0.45, white paint 0.70–0.85                                    | Separate illumination from reflectance. Look at the same surface in sun and shade. Check for baked light in albedo                                    |
+| What happens at the interface? | At normal incidence from air a smooth dielectric has `F0 = ((n−1)/(n+1))²`. About 0.02 for water, 0.04 for common glass                    | Compare normal and grazing views. A grazing reflection needs a plausible environment, including things outside the shot                               |
+| Is the metal bare?             | Pure metal and dielectric regions use 1 and 0 respectively. Mixed coverage can yield intermediate samples. Paint and oxide can cover metal | Trace exposed edges, deposits and the reflected surroundings. A black patch may have nothing bright to reflect                                        |
+| What spreads the lobe?         | In many Three.js materials perceptual roughness around 0.1–0.3 can describe polished finishes and 0.6–0.9 matte ones                       | Sweep a broad light, then a narrow one. A directional finish may require a tangent frame. Compare highlight width, peak and tail at several distances |
+| Is there more than one layer?  | A clear film, a scattering substrate and a worn opening can have distinct responses                                                        | Look for a sharp lobe over a broad one. A darkened porous surface can persist after mirror-like reflections disappear                                 |
+| Can light travel inside?       | Refraction, absorption, scattering and internal reflection depend on the path and interfaces                                               | Compare thin and thick regions against a changing background. Check entry and exit normals, edge tint and highlights before adding blur               |
 
-## 3. PBR Albedo, Metalness, Roughness & Special Classes
+Use the process that made the surface. Manufacturing direction, polishing and handling can explain
+small variations on pristine material. Localize wear from reachable trajectories or deposition.
+Vary only the channels affected. A clean finish may have coherent reflections over a large area.
 
-Keep natural diffuse albedos in `0.02–0.90` linear (`0.05–0.50` typical, HSV sat `<= 60%` sRGB):
-fresh snow `0.80–0.90`, white paint `0.70–0.85` (never `1.0`), dry concrete/granite `0.20–0.45`
-(wet `×0.5–0.7`), dry soil/sand/wood `0.12–0.40` (wet `×0.4–0.6`), aged asphalt/foliage `0.05–0.20`
-(fresh asphalt `0.04–0.06`), charcoal `0.02–0.04`, skin `0.15–0.60` (needs SSS).
+## 4. Separate rendering defects from photographic appearance
 
-- **Metalness:** binary (`0`/`1`; conductors store `F0` in base color: Fe `0.56`, Al `0.91`, Au
-  `(1.0, 0.77, 0.34)`, Cu `(0.95, 0.64, 0.54)`). Rust/paint/grime on metal is dielectric (`0`).
-  Metals turn black without a matched PMREM/HDRI.
-- **Roughness:** still water/glass `0.00–0.05`, wet/gloss `0.05–0.20`, polished metal/paint
-  `0.10–0.30`, satin/worn metal `0.30–0.50`, matte plastic/skin `0.40–0.60`, concrete/stone/wood
-  `0.60–0.90`, fabric/soil/snow `0.80–1.00`. Layer macro/meso/micro breakup on lived-in worlds; sell
-  luxury products via clean `2–10 mm` bevels, anisotropy, and thin-film precision.
-- **Special classes:** Dielectric `F0 = ((n-1)/(n+1))²` (ice `0.018`, water `0.02`, glass/plastic
-  `0.04`, sapphire `IOR 1.77`, diamond `2.42`); solid transmission needs real `thickness > 0` +
-  Beer-Lambert; SSS (`1–3 cm` skin, `2–10 cm` wax/marble); clearcoat (`ior ~1.5`, `r 0.02–0.10`);
-  sheen (`r 0.4–0.8` velvet/moss); specular occlusion `clamp(pow(ndv + ao, exp2(-16*r - 1)) - 1 + ao, 0, 1)`.
+Look at the feature before and after each suspected operation, with a consistent display transform.
+When the problem first appears in a later pass, preserve the earlier signal and investigate that pass.
 
-## 4. Weathering, Specular AA, Lighting Ratios & Causality
+- **Flat or muddy.** Check texture decoding, receiver albedo in a bake, duplicate occlusion and
+  light coverage before increasing contrast. Linear HDR contributions usually combine before one
+  output transform. For a custom chain containing `renderOutput()`, avoid a second automatic
+  transform. Check the selected tone curve with a gray ramp and a bright colored patch.
+- **Soft.** Compare the drawing buffer and any intermediate targets with the final pixel grid.
+  Disable depth of field, temporal blending and sharpening in isolation. Look for a missing mip,
+  an oblique footprint or excessive denoising. Compare the final image at normal viewing scale.
+- **Shimmer or salt-and-pepper glints.** Compare to a denser reference. Check silhouette coverage,
+  subpixel slopes, temporal reprojection and clipping separately. One estimate of resolved normal
+  variation is `0.25 · (|dFdx(N)|² + |dFdy(N)|²)` for a normalized shading normal. It misses
+  already-filtered variation. Use the [slope moment model](tsl-surface-and-bump.md#specular-filtering-across-scales) when
+  changing the lobe. Clamping the peak alone can lose the sparkle the reference shows.
+- **Dark banding.** Compare the high precision image, display output and compressed delivery.
+  If final 8-bit quantization causes it, try triangular noise from the difference of two independent
+  uniform samples divided by 255 after encoding. Check gradients and motion after compression.
+- **Ghosts or lighting jumps.** Repeat a camera move across the transition in both directions.
+  Keep a control region in view. Check exposure, culling, view histories, asynchronous reads and
+  stale shadow or reflection data. Distinguish a retained surface change from screen-space memory.
 
-- **No double-darkening:** one owner per term (albedo = unlit reflectance; AO = indirect only;
-  luminance-normalize hue tints `tint / luma(tint)`).
-- **Specular firefly compression & Toksvig AA:** never use `s / (1 + s)` (caps at `1.0`); compress
-  HDR fireflies with **`(M * s) / (M + s)`** (`M ≈ 8–16`). Widen roughness where normals vary across
-  a quad: `var = clamp(0.25 * (dot(dFdx(N), dFdx(N)) + dot(dFdy(N), dFdy(N))), 0, 0.18)`,
-  `roughnessAA = sqrt(clamp(r * r + var, 0, 1))`.
-- **Measured `(lit : shadow)` ratios on mid-gray (`<= 3` light hues):** high-key/product `2:1–3:1`,
-  daylight `3:1–6:1` (sun `30°–60°` off-axis, `15°–45°` elev), golden hour `6:1–8:1`, nocturne
-  `8:1–16:1+` (`decay = 2`). Separate silhouettes via 2+ of value, temperature, rim, atmosphere, or
-  focus; check at `10%` grayscale thumbnail.
-- **Causality & foliage mips:** share one wind/gust vector across trees/water/particles with
-  irrational period ratios (`1 : √2 : φ`); preserve distant canopy density with coverage-preserving
-  mips, `alphaToCoverage`, RGB edge dilation (`cwebp -exact`), and proxy-hull radial normals. Apply
-  `vitrine-visual-qa` Gate #0 ruthless subtraction (delete fake secondary FX 100%).
+## Source notes
 
-## 5. Symptom → Diagnosis & Fix Table
-
-| Symptom (0.5 s tell)                      | Likely root cause                                             | Concrete fix                                                                                                          |
-| ----------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| **Uncanny procedural organic anatomy**    | Pure-code geometry cannot hit photoreal biological anatomy    | Import sculpted/rigged glTF, reframe around hard-surface/FP anchor, or commit to explicit stylization                 |
-| **Wispy single-scatter clouds**           | Low extinction + single-scatter Beer law                      | High extinction (`T -> 0` cores) + 3-oct multi-scattering + Beer–Powder (`clouds-atmosphere-and-particles.md`)        |
-| **Half-baked gimmick FX**                 | Secondary FX below hero craft bar left at partial opacity     | **Delete 100%** instead of toning down to 70%                                                                         |
-| **"Looks like a toy"**                    | Wrong metric ratios, over-wide FOV, or unintended shallow DoF | Check §1 dimensions; match lens to subject (`24°–30°` diorama, `35°–46°` FP); cut miniaturizing DoF                   |
-| **"Looks plastic / flat"**                | Single scalar roughness, missing `F0`, or `1:1` light ratio   | 3-tier roughness breakup, physical `F0`, normal scale `0.4–1.0`, `3:1–8:1` day / `8:1–16:1` night ratio               |
-| **"Things float" or clip**                | Missing contact AO, peter-panning bias, unembedded rocks      | Seat flush (`0 mm` macro), embed rocks `10–30%`, tighten shadow frustum/bias, lift decals `1–5 mm` + offset           |
-| **Washed out / double-dark mud**          | Wrong `colorSpace`, double tone-map, stacked darkening        | `SRGBColorSpace` on albedo/emissive only, single `renderOutput()`, AO on indirect only                                |
-| **Banding or coarse dark grain**          | 8-bit quantization or linear-space dither (`~10×` sRGB slope) | Half-float HDR + post-OETF TPDF `±1 LSB` dither once after `renderOutput()` (`post-and-shadows.md` §1–§2)             |
-| **Cheap halo glow / motion shimmer**      | Low-threshold bloom; unfiltered normals / mip alpha erosion   | Energy-conserving bloom (`1–4%`); Toksvig AA + `M·s/(M+s)` compression; coverage-preserving foliage mips              |
-| **Milky water / sine caustics**           | Alpha plane without refraction, `F0 > 0.08`, sine blobs       | `viewportSharedTexture` refraction + Beer–Lambert + `F0 = 0.02` + Voronoi `F2 - F1` (`optical-water-and-caustics.md`) |
-| **Black metals / rain under roofs**       | Missing/mismatched PMREM; missing top-down occlusion          | Match PMREM to key light; sample top-down height map (`textureLevel(..., 0)`) in precipitation compute                |
-| **Conflicting wind / fast nervous orbit** | Separate wind drivers; orbit `> 6°/s` or unmotivated shake    | One shared wind/gust driver (`1 : √2 : φ`); hold `3.5°–6°/s` eased orbit; bound impact shake `<= 1–2°`                |
+_Physically Based Rendering_, fourth edition, covers projective cameras, area lights and
+microfacet theory. The camera and light conventions here refer to Three.js r187
+`PerspectiveCamera`, `PointLight` and `SpotLight`.

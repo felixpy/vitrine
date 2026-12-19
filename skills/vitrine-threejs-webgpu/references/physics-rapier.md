@@ -4,9 +4,11 @@ Deterministic, leak-free rigid-body physics, static terrain collision, kinematic
 controllers, and impulse-driven destruction/vehicles in Three.js WebGPU (`three@0.187.0`) using
 `@dimforge/rapier3d-compat` (`0.14.x` baseline; `1 unit = 1 m`, `g = -9.81 m/s²`).
 
-- Prefer `@dimforge/rapier3d-compat` (single-file inlined WASM) so Vite/esbuild work offline with
-  zero WASM plugin setup. For **cross-machine bit-identical `framemd5` determinism** across x86/ARM
-  CPUs, use **`@dimforge/rapier3d-deterministic-compat`** (`enhanced-determinism`).
+- The `@dimforge/rapier3d-compat` build packages WASM for convenient offline use. For
+  cross-platform solver comparisons inspect the deterministic build for the intended release.
+  Match inputs, floating-point conversions and object insertion order. Deterministic physics
+  alone cannot establish bit-identical image capture.
+
 - Verify exact exported symbols against installed `node_modules/@dimforge/rapier3d-compat/rapier.d.ts`.
 
 ## 1. WASM Bootstrap & Metric World Setup
@@ -84,10 +86,10 @@ export class FixedStepPhysics {
 }
 ```
 
-- **Deterministic `stage.reset()`:** teleporting bodies with `setTranslation()` leaves Rapier's
-  island solver and contact cache dirty. For byte-identical `framemd5` takes, `world.free()`, rebuild
-  the `RAPIER.World` and bodies in the exact same order from the reseeded PRNG (`mulberry32`), and
-  zero `acc = 0`. Drive all forces from stepped `elapsed`, never `performance.now()`.
+**Reset and replay** — Teleporting a body can leave contact state behind. Restart from
+a verified snapshot or rebuild the world with the same inputs, creation order and random
+stream. Reset the accumulator and previous transforms. Compare a contact trace before
+checking motion blur, rendering history or frame hashes.
 
 ## 3. Collider Selection, CCD & Anti-Jitter Tuning
 
@@ -156,16 +158,13 @@ First-person camera eye height: place at `capsuleCenter.y - totalH * 0.5 + 1.65`
   `beforeStep` → `world.removeVehicleController(v)` on teardown (or 4 downward `world.castRay`
   spring-damper impulses for arcade/hover craft).
 
-## 6. Strict WASM Teardown (`3×` Remount Clean)
+## 6. WASM ownership
 
-JS GC **cannot** reclaim Rapier WASM linear memory—a missed `world.free()` leaks megabytes per route
-change and eventually traps WASM allocation.
+Stop stepping before teardown. Release owned controllers and drop external handle
+references. Call `world.free()` once and prevent callbacks from using the freed world.
+When creation or disposal can fail midway, protect cleanup with a suitable `finally`.
 
-1. Stop render / `stepFrame` loop first (never call a method on any handle after `world.free()` —
-   triggers `RuntimeError: unreachable`).
-2. Remove controllers: `world.removeCharacterController(c)` / `world.removeVehicleController(v)`.
-3. Clear all JS references to `RigidBody`, `Collider`, and `SyncedBody` entries.
-4. Call **`world.free()`** inside `finally` and null `world`.
-5. Verify across `3×` mount/unmount cycles: JS heap returns to baseline and `WebAssembly.Memory`
-   **plateaus after the 2nd mount with zero monotonic growth** (`WebAssembly.Memory` never shrinks
-   back to the OS, so Rapier reuses freed pages on subsequent mounts), with zero console errors.
+Compare repeated identical mount, play and unmount cycles after warm-up. Check JS heap,
+outstanding listeners, live worlds and linear memory separately. A live WASM memory can
+retain previously allocated pages for reuse. A stable high-water mark is useful evidence
+alongside handle counts. One increase by itself cannot distinguish a leak from lazy growth.

@@ -141,12 +141,13 @@ Alpha test vs alpha-to-coverage:
 | Alpha to coverage      | soft anti-aliased edges, sorting-free | needs MSAA (4×)                | hero foliage when MSAA is on |
 | Alpha blend            | smooth                                | sorting errors, no depth write | never for dense foliage      |
 
-Mip alpha erosion: averaged alpha in small mips falls below the cutoff and foliage thins out
-and vanishes with distance. Fix one of two ways:
-
-- Shader: rescale alpha by its screen derivative so the edge stays one pixel wide at every mip:
-  `a = (a - cutoff) / max(fwidth(a), 1e-4) + 0.5`, then test against 0.5.
-- Offline (KTX2 with authored mips): preserve coverage per level.
+Averaging alpha into smaller mips can make a thin feature fall below the cutoff. Measure
+covered area after sampling and testing in the actual pass. In a hard test,
+`(a − cutoff) / width + 0.5 > 0.5` for positive width selects precisely the same pixels
+as `a > cutoff`. To use the transition, preserve fractional coverage through blending,
+alpha-to-coverage or a suitable stochastic estimator. Alternatively adjust mip alphas
+offline toward the target coverage. Coarse mips have discrete area limits. Compare actual
+coverage and color against a downsampled reference, including oblique motion.
 
 ```python
 def coverage_preserving_alpha(mip_alpha, target_coverage, cutoff=0.5):
@@ -160,18 +161,17 @@ def coverage_preserving_alpha(mip_alpha, target_coverage, cutoff=0.5):
 
 ## 4. Card normals, double-sided lighting and shadows
 
-- Double-sided cards must flip the normal for back faces (front-facing test in the shader);
-  otherwise the back side is lit as if facing away from the light and goes black.
-- Crown normals: transfer or blend normals from a proxy sphere/ellipsoid around each cluster
-  (50–80 % blend). Lighting then wraps the crown like a volume instead of showing every card.
-- Fake translucency: add 15–30 % back-light transmission tinted toward yellow-green;
-  leaves transmit roughly 10–20 % of incident light.
-- Shadows: the depth/shadow pass must sample the same alpha map and cutoff, or every card casts
-  a solid rectangle. Give foliage a slightly larger normal bias (0.02–0.05) to avoid self-shadow
-  acne, and prefer one-sided shadow casting.
-- Card shadows read too opaque because real foliage lets sky light through: for dense crowns,
-  cast shadows from a separate low-poly proxy with dithered/thinned alpha, or lower crown shadow
-  density with a lighter cutoff (0.6–0.7) in the depth pass only.
+Inspect front and back in direct, transmitted and ambient light. Choose normals that
+represent a leaf or a cluster at this scale. A front-facing test can orient a two-sided
+surface. A thin material can transmit light from the other side. Compare the backlit
+color with the reference. A crown proxy can smooth the appearance of a distant cluster.
+
+Keep the caster's projected coverage consistent with the visible structure at the **light's**
+footprint. A depth-only rectangle produces a solid shadow. A camera cutoff copied into a
+coarser shadow pass can also close small gaps. Compare isolated leaves against a group in
+the same light. When the group is unresolved, test a filtered transmission or aggregate
+occluder against the projected pattern. Preserve an individual contour where the observer
+can connect it to a shadow.
 
 ## 5. Grasses and ground cover
 
@@ -236,7 +236,7 @@ lichen = smoothstep(0.2, 0.7, up) * ao * exposure       # exposed, sunlit, dry t
 ```
 
 - Moss: up-facing and shaded, in crevices and on the shaded side (pole-facing), thick near water
-  and on the windward side of humid climates. Never uniform all around a boulder.
+  and on the windward side of humid climates. Check local exposure before assuming a uniform coating.
 - Lichen: crusty patches on exposed, sunlit faces and rock tops; pale grey-green or orange.
 - Blend at mask edges with a noise threshold so patches have irregular, sharp-ish borders.
 

@@ -1,97 +1,99 @@
 # Perceptual QA, Lens Optics & Camera Motion
 
-Purpose: high-leverage visual judgment and camera craft for real-time 3D scenes — catching what
-reads as fake in the first 0.5 seconds, framing any subject with intentional optics, and keeping
-camera movement free of judder.
+Identify the first visible discrepancy, then use a change in angle, lighting or timing to
+separate competing causes. The following lens and motion examples assume conventional
+rectilinear viewing unless stated otherwise.
 
 ## Contents
 
-1. Gate #0: 0.5-second perceptual failure patterns
+1. First-glance perceptual failure patterns
 2. Lens optics & subject-driven framing
 3. Depth of field
 4. Camera movement, judder limits & counter-rotation
-5. First-3-seconds hook & 180° shutter motion blur
+5. Opening seconds & shutter motion blur
 
 ---
 
-## 1. Gate #0: 0.5-Second Perceptual Failure Patterns
+## 1. First-glance perceptual failure patterns
 
-Automated mesh, grounding, and pixel checks confirm hygiene, not believability. Always view live
-captures directly alongside 1–2 real reference images (photograph, architectural plate, film still,
-or art-direction reference) to defeat visual adaptation, then veto any of these immediately:
+View the work beside an appropriate reference. For photographic realism, a similar real surface at
+a comparable scale and angle is more informative than a polished rendering of a different finish.
+A screenshot can establish a discrepancy. A second condition helps identify its cause.
 
-| Failure pattern                                | What the human eye catches in 0.5 s                                                                                                                                                                 | Fix or ruthless cut                                                                                                                                                                                   |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Uncanny procedural anatomy**                 | Tubular limbs, balloon torsos, stiff mannequin silhouettes, or smooth-clay faces assembled from code primitives                                                                                     | **Stop polishing primitives.** Pivot modality: import/retarget a sculpted mesh, reframe around an achievable hard-surface/first-person anchor, or commit explicitly to a deliberate stylized idiom.   |
-| **Thin, wispy, or noisy volumetrics**          | Translucent single-scatter clouds, smoke, or fog that read as cotton fuzz instead of dense lit mass                                                                                                 | Raise extinction so cores reach true opacity (`T -> 0`), add multi-scattering energy conservation and temporal accumulation, or remove the layer if it cannot hold solid volume.                      |
-| **Flat, toy-like, or plastic surfaces**        | Uniform roughness across distinct materials, uncalibrated albedo/F0, missing macro-to-micro detail breakup, blurry low-res textures on close-up hero surfaces                                       | Author multi-scale roughness/albedo variation (`vitrine-threejs-webgpu`), upgrade hero texture resolution for macro viewing distances, and verify lighting contrast ratio instead of flat `1:1` fill. |
-| **Awkward or ungrounded camera POV**           | Wrong eye height, unnatural symmetry (e.g., dead-center POV where a real observer sits off-center or framed by foreground structure), fish-eye edge stretch, or HUD covering the hero at `1440×700` | Match lens and eye coordinates to real physical vantage points; check HUD margins across both `1920×1080` and wide/short `1440×700` viewports.                                                        |
-| **Half-baked secondary gimmicks & weak modes** | Unconvincing procedural flashes, repetitive particle loops, or thin showcase presets that drag down the main work                                                                                   | **Ruthless subtraction — delete 100%.** Never dial an unconvincing effect down to 70% and ship it; a leaner scene with zero weak elements reads dramatically stronger.                                |
-| **Broken physical causality & contact**        | Floating props, detached shadows, glowing cutaway edges, rain falling under shelter, or conflicting wind directions                                                                                 | Fix contact/embedding at the source (`vitrine-blender`), unify wind/occlusion drivers (`vitrine-threejs-webgpu`), and inspect grazing/macro angles inside reachable camera bounds.                    |
+| What gives it away?                          | Discriminating check                                                                                                                                                            |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A toy-like scale or ungrounded camera        | Match perspective at two depths. Compare a known dimension and the horizon. Remove blur and check real support contacts                                                         |
+| A volume looks weightless                    | Compare its silhouette, transmission through thick and thin sections, backlit edge and effect on nearby surfaces. A thin medium can legitimately remain translucent             |
+| Everything looks molded from one material    | Inspect a common reflection across boundaries. Vary the light separately from the eye. Compare peak shape, tail, anisotropy and finish against the real material                |
+| A lit object appears pasted in               | Look past it. Identify the shadow, spill, bounce, transmission or reflection that should connect it to the surroundings. Account for blockers and sources outside the main view |
+| A response starts early or vanishes on a cut | Check actual contact time, reverse the action and compare with a path that never made contact. Inspect a persistent mark in the receiver's coordinates                          |
+| Anatomy fails in silhouette or motion        | Use a sculpted, rigged asset, reframe around an achievable subject or agree on stylization. Primitive stand-ins cannot support a photoreal close-up                             |
+| A secondary effect distracts from the work   | Isolate the effect. If it still looks false after repair, remove it and review the clean result                                                                                 |
 
-**Debug-camera rule:** defects visible _only_ from debug angles outside the user's reachable camera
-bounds are secondary polish — prioritize anything visible in default framing, reachable orbits, or
-primary operator/walkthrough sightlines.
+A useful second pass changes the view, illumination or timing while leaving the tuned material
+alone. Compare at delivery size as well as close up. A grade or lens treatment can improve the
+whole but also hide a failed contact. If a clip matters, replay it at speed before stepping frames.
+For matched live experiments see [controlled comparisons](controlled-comparisons.md).
+
+**Reachable views** — Prioritize defects visible in default framing, reachable orbits and
+operator sightlines. Check secondary paths before deprioritizing a defect found by a debug
+camera. Its shadow, reflection or transmitted image may appear in the delivered view.
 
 ---
 
 ## 2. Lens Optics & Subject-Driven Framing
 
-Most real-time engines (Three.js `PerspectiveCamera.fov`, R3F, Babylon vertical `fovMode`) take
-**vertical** FOV in degrees. Map to 35 mm full-frame (`36 × 24 mm`, 24 mm sensor height):
+Three.js `PerspectiveCamera` uses vertical FOV. For rectilinear projection use the
+**active** image area after cropping. Let `H` be its height,
+`f` the focal length in the same units and `aspect` its width divided by height (square pixels).
 
-- `vFOV = 2 · atan(12 / f)` and `f = 12 / tan(vFOV / 2)`
-- `hFOV = 2 · atan(tan(vFOV / 2) · aspect)` (`16:9` → `1.778`; `9:16` → `0.5625`)
+- `vFOV = 2 · atan(H / (2f))` and `f = H / (2 · tan(vFOV / 2))`
+- `hFOV = 2 · atan(tan(vFOV / 2) · aspect)`
 
-| Focal (mm) | Class             | vFOV  | hFOV @16:9 | Best fit                                                                                      |
-| ---------- | ----------------- | ----- | ---------- | --------------------------------------------------------------------------------------------- |
-| 18         | Ultra-wide        | 67.4° | 99.7°      | Deliberate vast/cramped perspective; avoid as an accidental default (stretches corners)       |
-| 24         | Wide              | 53.1° | 83.3°      | Vast open landscapes, sweeping horizons, tight interiors                                      |
-| 35         | Wide-normal       | 37.8° | 62.7°      | Natural human-eye wide; first-person walkthroughs, embodied operator views, full-bleed worlds |
-| 50         | Normal            | 27.0° | 46.2°      | Neutral perspective; hero objects, vehicles, grounded human-scale subjects                    |
-| 57         | Short-tele        | 23.8° | 41.0°      | Clean silhouette compression for contained objects, products, and dioramas                    |
-| 85         | Telephoto         | 16.1° | 28.2°      | Portrait / detail compression (reserve "telephoto" strictly for `vFOV <= 20°` / `f >= 68 mm`) |
-| 100        | Telephoto / macro | 13.7° | 24.1°      | Macro detail inserts (`90–105 mm` eq., `13°–15°` vFOV)                                        |
-| 135        | Long telephoto    | 10.2° | 18.0°      | Strong depth-plane compression; requires long dolly and tight near/far                        |
+For example, a 50 mm lens using 36 × 24 mm gives 27.0° vertically. Keeping the 36 mm width and
+cropping to 16:9 leaves 20.25 mm vertically and gives 22.9°. Three.js at 16:9 and the default
+35 mm film gauge gives 22.3° via `setFocalLength(50)`. Inspect `getFilmHeight()` and
+`getEffectiveFOV()` for the current gauge and zoom. Check projection and distortion separately for
+shifted, tiled or non-rectilinear images. A focal length alone does not specify the frame.
 
-### Choosing framing by subject (no single-archetype default)
+The examples below hold **24 mm vertical coverage** and derive horizontal coverage at 16:9.
+Use these as framing experiments. Perspective changes with viewpoint.
 
-- **Embodied first-person / operator / interior walk-throughs:** `35°–46°` vFOV (`≈ 28–38 mm` eq.,
-  `~38°` balanced default). Place the camera at authentic human eye height (`~1.65 m` standing, or
-  true seated/operator coordinates) with unobstructed primary sightlines.
-- **Open horizons / vast worlds / architectural scale:** `30°–50°` vFOV (`≈ 24–42 mm` eq.). Drop
-  camera elevation to `0°–8°` when you want monumental weight.
-- **Contained objects / vehicles / tabletop scenes:** `24°–32°` vFOV (`≈ 42–57 mm` eq., normal to
-  short-tele) to avoid wide-angle phone-photo distortion; target `55–70%` frame height with
-  `8–15%` headroom and clear margins around HUD overlays.
-- **Macro / detail inserts:** `13°–16°` vFOV (`85–105 mm` eq.), placing the focal detail on a
-  rule-of-thirds intersection.
+| Focal (mm) | Class             | vFOV  | hFOV @16:9 | Example framing                                                            |
+| ---------- | ----------------- | ----- | ---------- | -------------------------------------------------------------------------- |
+| 18         | Ultra-wide        | 67.4° | 99.7°      | Large field with visible corner stretch                                    |
+| 24         | Wide              | 53.1° | 83.3°      | Vast open landscapes, sweeping horizons, tight interiors                   |
+| 35         | Wide-normal       | 37.8° | 62.7°      | Walkthroughs, operator views and environmental context                     |
+| 50         | Normal            | 27.0° | 46.2°      | Individual objects, vehicles or the details around a person                |
+| 57         | Short-tele        | 23.8° | 41.0°      | Clean silhouette compression for contained objects, products, and dioramas |
+| 85         | Telephoto         | 16.1° | 28.2°      | Isolated portrait or detail from farther back                              |
+| 100        | Telephoto / macro | 13.7° | 24.1°      | Macro detail inserts (`90–105 mm` eq., `13°–15°` vFOV)                     |
+| 135        | Long telephoto    | 10.2° | 18.0°      | Layered planes from a distant viewpoint                                    |
 
-### Distance & precision math
+### Match the viewpoint
 
-- Narrowing FOV while preserving apparent subject height requires dollying back by:
-  `d₂ = d₁ · tan(v₁ / 2) / tan(v₂ / 2)`
-- Tighten `camera.near` and keep `far / near <= 10 000` (or enable `reversedDepthBuffer` for
-  planetary/vast worlds) to prevent depth-buffer z-fighting.
-- Three.js `camera.setFocalLength()` uses `filmGauge` (`35 mm`) across the wider side, which
-  diverges from the vertical table above; set `camera.fov` directly from `2 · atan(12 / f)`.
-- **Headroom & lead-room:** leave `8–15%` breathing room above the top silhouette, and give facing
-  or moving subjects `1.5–2×` more open space ahead of their gaze/travel direction than behind.
+Compare a foreground edge against a distant landmark. If one lines up and the other misses, move
+the optical center before editing proportions. In an embodied view use the actual observing position.
+In a product view let the intended depth relationship and reflected environment suggest the distance.
+Check occlusion, parallax and HUD clearance in the reachable extremes, including `1440×700`.
+
+To preserve projected height for a single front-facing plane, change distance with field of view
+as `d₂ = d₁ · tan(v₁ / 2) / tan(v₂ / 2)`. Other depths will project differently. Fit the near and
+far clipping planes to the needed range. Inspect coplanar surfaces before blaming precision.
 
 ---
 
 ## 3. Depth of Field
 
-- Use DoF selectively to separate a focal subject from a busy background in close-up or detail
-  shots. Set focus distance to `camera -> hero bounding-sphere center`, not the orbit pivot when
-  they differ.
-- Full-frame feel: `f/1.4–2.8` signals miniature/macro scale (use intentionally); `f/4–8` reads
-  natural; `>= f/11` keeps deep focus.
-- **Focal-length scaling:** `CoC ∝ f²` at **fixed subject distance**; at **matched subject size**
-  (dollying back proportionally as `f` rises), background blur scales approximately linearly with
-  `f` (`CoC ∝ f / N` for distant backgrounds).
-- **Disable DoF in QA stills** so blur cannot mask contact gaps, seams, or aliasing.
-- Drive rack-focus pulls strictly from stepped `elapsed`, never wall-clock lerps.
+- Identify the actual focus plane from the sharp detail. Its distance along the optical axis may
+  differ from distance to the orbit pivot or center of a bounding sphere. Compare near and far
+  defocus separately. The perceived blur depends on aperture, magnification, focus distance,
+  active sensor area and delivery size.
+- For a thin lens focused at distance `s > f`, the blur diameter of an infinitely distant point
+  at the sensor is `f² / (N · (s − f))` at f-number `N`. This assumes a simple aperture.
+  A real close-focus lens can breathe or have different pupil geometry.
+- Compare with and without blur. Inspect the intended image as well as any seam a sharp draw
+  exposes. Use the stepped clock for a repeatable rack focus.
 
 ---
 
@@ -108,56 +110,73 @@ Match the camera verb to the subject instead of orbiting everything:
 - **Subtle handheld drift:** low-frequency seeded-noise drift (`<= 0.2°–0.5°` RMS at `0.2–0.6 Hz`)
   for documentary presence; never unmotivated camera shake.
 
-### Screen-space judder limit
+### Estimate motion in the delivered frame
 
-On high-contrast edges moving across the frame without motion blur:
+Project a few identifiable points at adjacent presentation times and inspect their actual pixel
+travel. Include the peak of an eased move and a high-contrast background edge. If a feature crosses
+many pixels relative to its width during a frame interval, check for strobing on the target display.
 
-```text
-Δpx/frame ≈ (ω_deg / fps) · (W / hFOV_deg)
-```
+For a pure horizontal pan near the center of a rectilinear view, let `W` be pixel width, `θ` the
+horizontal FOV and `ω` angular speed in radians per second. Then
+`px/frame ≈ W · |ω| / (2 · tan(θ/2) · fps)`. At horizontal offset angle `α`, multiply by
+`1/cos²(α)`. Translation and moving objects need their actual projected trajectories. At 1920 px,
+60 fps, a 46° horizontal FOV and 4°/s the center moves about 2.6 px per frame. Around 2–3 px is
+a useful inspection point on sharp unblurred edges. Contrast, shutter, frame spacing, viewing
+distance and the intended motion can change the result.
 
-For a feature at offset `δ` from the orbit pivot at distance `r`, scale by `|δ| / r`; distant
-backgrounds traverse at full `ω_deg`. Target **`<= 2–3 px/frame`** without motion blur:
-
-- `1920 px`, `60 fps`, `50 mm` (`hFOV = 46.2°`) → `3 px/frame` caps `ω <= 4.3°/s`.
-- `1920 px`, `60 fps`, `135 mm` (`hFOV = 18.0°`) → `3 px/frame` tightens the cap to `ω <= 1.7°/s`.
-- Baseline azimuth speed on normal/short-tele lenses: **`3.5°–6°/s`** (hard cap `<= 10°/s` on
-  wide/normal lenses without motion blur).
-- Ease moves with `smoothstep(u) = u²(3 − 2u)` (peak speed `1.5 · Θ / T`) or smootherstep
-  (`1.875 · Θ / T`), requiring `T >= 1.5 · Θ / ω_max` (a `30°` eased orbit at `6°/s` peak needs
-  `>= 7.5 s`). Keep polar drift `<= 1/4` of azimuth travel.
-- Pointer-drag orbit conversion: `Δθ_deg = 360 · Δpx · rotateSpeed / H`, so
-  `Δpx = Δθ_deg · H / (360 · rotateSpeed)`.
+A `smoothstep` move over angle `Θ` in duration `T` reaches `1.5 · Θ / T`. For smootherstep the
+factor is 1.875. A smooth interpolation curve can still have an unexpectedly fast middle.
 
 ### Counter-rotation for rotating subjects
 
-When the focal subject itself rotates (turntable, wheel, planet), viewers perceive relative angular
-rate `ω_rel = ω_subject − ω_camera`:
-
-- Hold the read: `ω_camera = ω_subject`.
-- Slow reveal: `ω_camera = ω_subject ∓ 5°/s` so `|ω_rel|` sits in `3.5°–6°/s`, while keeping
-  `|ω_camera|` within the screen-space judder limit so the background stays calm.
+For a subject rotating about the camera orbit's axis, `ω_rel = ω_subject − ω_camera` is a useful
+way to choose how long a detail stays legible. Even if those rates cancel, the background and
+reflections may move quickly.
 
 ---
 
-## 5. First-3-Seconds Hook & 180° Shutter Motion Blur
+## 5. Opening seconds & shutter motion blur
 
-### Opening hook budget (for showcase videos & hover previews)
+The opening can establish the subject in a single deliberate hold or reveal a relationship in
+motion. Watch the first delivered frames at speed. Check that startup artifacts are gone, the
+eye has time to find the subject and the next view preserves the intended sense of movement.
+For a seamless loop, inspect the wrap as closely as a cut.
 
-| Window       | Target                                                                                |
-| ------------ | ------------------------------------------------------------------------------------- |
-| `0.0–0.5 s`  | Frame 0 is already finished Shot 1 (no loader, no black frame, no fade-in)            |
-| `0.15–3.0 s` | **One** concept-fit beat (`motion event`, `light shift`, or `camera reveal`)          |
-| `3.0–5.0 s`  | First structural shift (cut to detail shot, start camera move, or settle into action) |
+### Joint shutter and aperture integration
 
-Cut on action (never mid-ease-in), alternate beats and rest every `2–4 s`, and return cleanly to
-Shot 1 when exporting a seamless loop.
+A shutter angle `θ` gives an exposure interval `Δ = θ / (360° · fps)` for a conventional
+rotary shutter. A 180° shutter at 60 fps exposes for 1/120 s. Center, opening and closing
+time stamps differ. Align samples and audio to a known convention. Use simulation states
+inside the shutter interval. Advance the model once through elapsed time, even when many
+optical samples read the same state.
 
-### 180° shutter accumulation
+For a near object crossing a sharply focused background, a screen blur cannot recover
+every newly visible ray. A higher fidelity reference can sample both time and pupil.
 
-Film shutters expose for half the frame interval (`shutter = 0.5 / fps`, i.e. `1/120 s` at
-`60 fps`). For fast subjects or camera moves exceeding `3 px/frame`, accumulate `N = 8–16` evenly
-spaced sub-frames inside `stepFrame(dt)` across `[t, t + 0.5 · dt]` (`dt_sub = 0.5 · dt / N`, then
-advance the dark-shutter half `0.5 · dt` without accumulating). Average samples in **linear HDR**
-before tone mapping and output encoding — averaging sRGB turns bright specular highlights gray.
-Disable accumulation for QA stills and fast drafts.
+1. Stratify times across the exposure. For a uniform circular pupil of radius `R` sample
+   radius `R√u` and azimuth `2πv` with independent uniform `u,v`. Scramble or decorrelate
+   pupil position from shutter time to avoid turning motion into a spiral.
+2. For each pixel find the point on the focus plane reached by its central ray. Trace from
+   the pupil sample toward that point, or translate a parallel camera and shift the
+   projection to keep the focus plane registered. Re-evaluate visibility, motion and
+   view-dependent light at that sample.
+3. Average scene-linear radiance with the intended shutter and pupil weights. If separating
+   layers, accumulate premultiplied color and coverage together. A held background is valid
+   only while it remains effectively unchanged across those samples. Otherwise evaluate and
+   composite correlated foreground and background per sample before averaging.
+
+Compare a sharp stationary pinhole image, shutter-only motion, aperture-only defocus and
+the joint result where the front edge uncovers a fine detail. The focus plane should stay
+registered. Double the sampling to distinguish streaks from sampling structure. Review the
+final viewing size before paying this cost in real time.
+
+Check a separately rendered foreground against a joint whole-scene reference. Look for
+background details that should appear through gaps during the exposure, especially when
+the focus plane or the foreground moves.
+
+## Source notes
+
+_Physically Based Rendering_, fourth edition, describes thin-lens sampling in “Projective
+Camera Models”. The foreground example draws on AnyWater, revision `1cee9b08e344`,
+`film/encounter/flyby.js` lines 52–73. Its stratified shutter and pupil samples cover
+a foreground pass.

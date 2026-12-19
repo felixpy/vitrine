@@ -1,13 +1,15 @@
 # Post-Processing, Shadows, Asset Loading & Perf Triage
 
-Verified against `three@0.187.0` (`three/webgpu`, `three/tsl`, `three/addons/...`). Drive animations
-from shared `uElapsed = uniform(0)`, never built-in `time`.
+Implementation example for `three@0.187.0`. Use a controllable shader clock for replay.
+Adapt the graph to the installed release and the actual input and output color spaces.
 
-## 1. `RenderPipeline`, `pass()`, `mrt()` & Post-OETF TPDF Dither
+## 1. Linear lighting, optical filtering and output encoding
 
-Run every linear HDR effect **before** `renderOutput()`, and every display-space effect (3D LUT,
-FXAA, TPDF dither) **after** `renderOutput()`. Set `renderPipeline.outputColorTransform = false`
-whenever anything runs after `renderOutput()`, or Three.js tone-maps and sRGB-encodes twice.
+Run radiance-domain operations on scene-linear values. A LUT can expect linear, log or
+display-encoded values. Match its documented domain. This example targets 8-bit sRGB.
+It calls `renderOutput()` explicitly and disables the automatic output transform. The AO
+multiplication below is a whole-image approximation. See the indirect-light option below
+for scenes with distinct illumination paths.
 
 ```ts
 import * as THREE from 'three/webgpu';
@@ -46,10 +48,11 @@ const depth = scenePass.getTextureNode('depth');
 const normal = scenePass.getTextureNode('normal');
 const vel = scenePass.getTextureNode('velocity');
 
-// 1. Linear HDR: AO -> TRAA -> threshold-free energy-conserving lens bloom (5 mip weights sum to 3.0)
+// The inexpensive AO composite also darkens directly lit and emissive pixels.
 const aoPass = ao(depth, normal, camera);
 const aaLinear = traa(vec4(beauty.rgb.mul(aoPass.r), beauty.a), depth, vel, camera);
 const bloomPass = bloom(aaLinear, 1 / 3, 0.45, 0);
+bloomPass.highPassFn = ({ input }) => input;
 const hdr = vec4(mix(aaLinear.rgb, bloomPass.rgb, float(0.03)), aaLinear.a);
 
 // 2. Tone map + sRGB OETF (ONCE) -> 3. Display-space TPDF ±1 LSB dither
@@ -63,15 +66,23 @@ renderPipeline.outputColorTransform = false;
 renderPipeline.outputNode = vec4(dithered, display.a);
 ```
 
-- **Why post-OETF TPDF dither:** near `#0b0f16` (linear `~0.003`), the sRGB slope is `~10×`; linear
-  dither in `scene.backgroundNode` inflates into coarse grain. Single-sample triangular remap
-  `sign(u)·(1 − sqrt(1 − |u|))` preserves IGN blue-noise spectrum while killing 8-bit Mach banding.
-- **Bloom modes:** default threshold-free lens scatter (`strength = 1/3`, `mix 0.01..0.04`). For
-  post-exposure thresholded glow, scale by `uExposure`, set `threshold = 1.0`, and widen
-  `bloomPass.smoothWidth.value = 0.25` (default `0.01` is hard). For selective emissive bloom, add
-  `emissive` to `mrt()` and bloom `scenePass.getTextureNode('emissive')`.
-- **Indirect-only AO:** for strict indirect-only PBR AO, run a depth/normal pre-pass and wire
+- **Scatter** — Three.js r187 `BloomNode` still attenuates dark values at a threshold
+  of zero. Its default smooth width of 0.01 passes half the input at linear luminance
+  0.005. The example bypasses that gate before graph construction. With white tints, the five mip weights sum to three. The gain of one
+  third targets unit response to a **constant** signal. Mix a fraction of this blur into
+  the sharp image. Check dark and bright constants and compare the integrated response
+  to a small off-center emitter at several subpixel offsets. Multiresolution sampling,
+  edges, tint and clipping can still change total energy. For a stricter comparison use
+  a normalized point-spread function, adequate padding and linear integration.
+- **AO** — Screen-space AO misses off-camera blockers. To target the indirect contribution
+  in this profile, compute AO from an independent depth and normal prepass, then supply
   `scenePass.contextNode = builtinAOContext(aoPass.getTextureNode().sample(screenUV).r)`.
+  Remove the whole-image multiply. Check an emitter, a directly lit card and a shaded
+  crevice separately. A bake that already contains the occlusion can make extra AO redundant.
+- **Dither** — In an encoded 8-bit image a triangular perturbation of ±1 code step can
+  reduce visible bands. The sample remaps a roughly uniform signal. Inspect its spatial
+  pattern after compression. Applying the same magnitude before the sRGB transfer can
+  exaggerate noise in dark regions.
 
 ## 2. Display Nodes Catalog (`three@0.187.0`)
 
@@ -85,7 +96,7 @@ renderPipeline.outputNode = vec4(dithered, display.a);
 | TRAA           | `TRAANode.js` → `traa`                  | `traa(color, depth, velocity, camera)`; `samples: 0`, requires `velocity` MRT                                                          | Linear HDR        |
 | SMAA           | `SMAANode.js` → `smaa`                  | `smaa(colorNode)`; crisp edges, zero temporal ghosting; `samples: 0`                                                                   | Linear (pre-sRGB) |
 | FXAA           | `FXAANode.js` → `fxaa`                  | `fxaa(displayNode)`; cheap fallback — requires sRGB after `renderOutput()`                                                             | Display sRGB      |
-| 3D LUT         | `Lut3DNode.js` → `lut3D`                | `lut3D(displayNode, texture3D(lut.texture3D), lut.size, intensity)` (`LUTCubeLoader`)                                                  | Display sRGB      |
+| 3D LUT         | `Lut3DNode.js` → `lut3D`                | `lut3D(displayNode, texture3D(lut.texture3D), lut.size, intensity)` (display LUT example)                                              | Display sRGB      |
 
 ## 3. Shadows & `CSMShadowNode`
 
@@ -93,15 +104,19 @@ Enable `renderer.shadowMap.enabled = true`. `PCFSoftShadowMap` was removed from 
 `THREE.PCFShadowMap` + `light.shadow.radius` (`1–4`); `VSMShadowMap` gives very soft shadows (watch
 light bleed); `BasicShadowMap` is hard/fastest.
 
-- **Never use `PointLight.castShadow = true`:** renders 6 cube shadow passes/frame. Cast shadows from
-  one tight `DirectionalLight` (or `CSMShadowNode`, or 1 tightly scoped `SpotLight`). Disable
-  `castShadow` on alpha-tested foliage cards, distant silhouettes, and tiny debris.
-- **Tight frustum & bias:** fit orthographic bounds `[-d, d]` tightly around hero casters (`near`/`far`
-  tight, `mapSize 2048²` hero / `1024²` prop), `shadow.normalBias = 0.02` (primary acne fix without
-  peter-panning), `shadow.bias = -0.0002`, `shadow.radius = 2.0`.
-- **Large outdoor worlds (`> 30 m`):** attach `CSMShadowNode` (`three/addons/csm/CSMShadowNode.js`):
-  `const csm = new CSMShadowNode(sun, { cascades: 3, maxFar: 120, mode: 'practical' }); csm.fade = true; sun.shadow.shadowNode = csm;`
-  and call `csm.updateFrustums()` whenever camera `fov`, `aspect`, `near`, or `far` changes.
+- A refreshed point-shadow cubemap needs six directions. The Vitrine checker flags this
+  configuration in its target profile. Assess whether the light actually needs that angular
+  coverage. A spot shadow can serve a bounded beam. Compare contact and remote blockers.
+- Fit the projection to relevant casters **and receivers**. Include sources outside the
+  main view. For an orthographic span `W` and map width `N` a texel spans `W / N` world
+  units before receiver foreshortening. At grazing incidence compare that footprint to the
+  finest shadow that must survive. Fit bias to precision and slope. Check both acne and a
+  detached contact shadow under motion. Inspect perforations at the light's resolution.
+- For a long view a cascade can allocate more samples nearby. In r187 one configuration
+  is `new CSMShadowNode(sun, { cascades: 3, maxFar: 120, mode: 'practical' })` from
+  `three/addons/csm/CSMShadowNode.js`. Assign it to `sun.shadow.shadowNode`, update frusta
+  with `csm.updateFrustums()` after projection changes and check the split while moving.
+  Evaluate the added passes against the improvement in the nearest visible shadow.
 
 ## 4. Offline Asset Loading & Cold-Start Pipeline (`three@0.187.0`)
 
@@ -109,7 +124,7 @@ light bleed); `BasicShadowMap` is hard/fastest.
 `DRACO_GLTF_CONFIG` (`three/addons/loaders/DRACOLoader.js`) referencing Three.js's built-in Vite-hashed
 glTF WASM + wrapper assets (`~192 kB` WASM, JS fallback when `typeof WebAssembly !== 'object'`).
 Do **not** copy duplicate decoder files into `public/draco/` or call `setDecoderPath('/draco/')` when
-bundling with Vite/Three r187+. Host Basis transcoders locally (`/basis/`) if using KTX2, and call
+using this Vite and Three r187 configuration. Host Basis transcoders locally (`/basis/`) if using KTX2, and call
 `ktx2.detectSupport(renderer)` strictly **after** `await renderer.init()`.
 
 ```ts
@@ -177,23 +192,27 @@ every `bitmap.close()` before `renderer.dispose()`. Call `draco.dispose()` **onl
 `DRACOLoader` instances—disposing a singleton `sharedDraco` revokes its worker blob URL without
 clearing `decoderPending`, breaking subsequent loads.
 
-| Feature            | Desktop budget                                         | Mobile / fallback guidance                |
-| ------------------ | ------------------------------------------------------ | ----------------------------------------- |
-| MRT / Bloom / GTAO | `<= 3` MRTs; Bloom `0.5` scale; GTAO `0.5`             | Drop SSR/velocity; Bloom `0.25`; baked AO |
-| SSR / Shadows      | `stochastic: false`, `0.5`; 1×`2048²` or 3×`1024²` CSM | PMREM + planar reflector; 1×`1024²` PCF   |
+### Profile a change before trading away detail
 
-### Performance triage ladder (optimize strictly top-down)
+Separate cold start, steady state and exceptional views. Capture the target resolution,
+frame pacing, pass timings where available and resource growth. Make one change at a time.
 
-- **Tier 1 (zero visual cost — cut first):** kill `PointLight.castShadow`; replace frame-loop
-  `computeAsync()` with sync `compute()`; eliminate literal-seed WGSL shader duplicates; bound DPR
-  (`~3.8 M px`) & offscreen HDR RT long edge (`<= 1280 px`); replace 3D fractal noise finite-diff
-  water normals with analytic irrational waves & skip `foamIntensity === 0` branches; throttle
-  `Raycaster` & Web Audio ramps (`<= 20 Hz`, dirty-checked); drop heavy always-on HUD CSS
-  `backdrop-filter: blur()` (`<= 4–8 px` or none); disable `castShadow` on alpha/far foliage; batch
-  repeats via instancing; use 2D `3×3` Voronoi caustics instead of 3D Worley.
-- **Tier 2 (minimal impact):** trim secondary shadow maps (`1024²`); scale choppy/rough `reflector`
-  to `0.48–0.50` (keep `>= 0.60` on mirror-calm hero water/glass); reduce volumetric steps with
-  blue-noise temporal jitter.
-- **Tier 3 (forbidden silent downgrades):** never swap screen-space refractive water for alpha film,
-  drop mirror-calm hero `reflector < 0.60`, replace Voronoi caustics with sine blobs, strip water
-  micro-chop to 2–3 flat sines, or flatten hero silhouettes/bevels.
+- **Compilation and CPU** — Inspect shader and pipeline counts when per-instance values vary.
+  Compare shared nodes or instancing against the original. Move expensive CPU field
+  generation off the critical path where possible. Check that a camera crossing or first
+  input does not move the stall to a worse moment.
+- **Visibility** — Count the actual shadow views and their update cadence. A point light can
+  require six views per refresh. Visibility reuse, a restricted projection or a different
+  light representation may work. Check the specular source, contact shadows and off-axis
+  movement. Removing the shadow can be the most conspicuous change in the scene.
+- **Pixels** — Change the main drawing buffer and each offscreen pass separately. Estimate
+  the footprint of the smallest reflected edge or thin backlit feature in that pass. Compare
+  moving details at intended output size. A rough reflection may hide a lower resolution.
+  A calm one can expose it.
+- **Sampling** — Compare fewer volume steps, a different normal model or simpler caustics
+  against a matched high-quality crop. Inspect temporal stability and interactions with
+  the actual geometry. A faster approximation can change phase, shape or energy.
+
+Keep a measured improvement that preserves the distinguishing feature. If a tool or
+hardware change removes a bottleneck, retest the richer solution before carrying an
+old compromise forward.

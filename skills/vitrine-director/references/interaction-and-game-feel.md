@@ -20,8 +20,8 @@ works and tactile toys to continuous open-world simulations and focused games.
 
 ## 1. Interaction Modes & UX Boundaries
 
-Pick the interaction posture that matches the experience—never shrink an open simulation into a
-mini-game toy, and never bloat an ambient study with unnecessary widgets.
+Match the available actions to the role of the viewer. The following examples can overlap.
+Tune input thresholds to the device, accessibility needs and observed gesture errors.
 
 | Mode                                   | Viewer role         | Core verbs                                                       | UI & spatial footprint                                                              |
 | -------------------------------------- | ------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -34,13 +34,11 @@ mini-game toy, and never bloat an ambient study with unnecessary widgets.
 
 ## 2. Continuous Simulation & Embodied Operator UX
 
-Sustained simulations, vehicles, cockpits, and walkable worlds live or die by operator comfort and
-unambiguous controls:
+For an embodied view, anchor the camera at a plausible eye position for the seat, helm
+or stance. Distinguish stature from eye height. Check what the operator can actually see
+of the subject and controls. An external or observational camera may serve a different
+brief. The numerical examples below apply to a particular style of direct manipulation.
 
-- **Authentic embodied operator POV:** anchor the default camera at the real human eye position for
-  the seat, helm, or stance (e.g., seated cockpit eyepoint or `1.65 m` standing eye height) with a
-  natural horizontal sightline clear of structural obstructions and HUD overlays. Keep exterior
-  chase/orbit views available as explicit camera modes rather than the only way to see the work.
 - **Orbit-drag vs. click disambiguation:** whenever the same canvas supports both camera look/orbit
   and clicking interactive controls (switches, doors, waypoints, diegetic panels), measure pointer
   travel and elapsed duration between `pointerdown` and `pointerup`. Treat movement `< 6–8 px` and
@@ -53,31 +51,30 @@ unambiguous controls:
 - **Camera mode switching:** blend smoothly across interior POV, exterior orbit, and preset
   inspection shots with critically damped transitions (or crisp cuts when crossing occluding walls),
   preserving user look offsets without fighting input.
-- **Physical authority over arcade snap:** drive vehicles, vessels, and walkable cameras through
-  continuous velocity/inertia and bounded turn/pitch rates rather than raw teleporting transforms.
+- **Motion continuity** — Preserve velocity and constraints for continuous motion. A cut or
+  mapped teleport can be appropriate for changing viewpoints or reducing discomfort.
 
 ---
 
 ## 3. Latency and Feedback Budget
 
-| Stage                         | Budget                                                                 |
-| ----------------------------- | ---------------------------------------------------------------------- |
-| Input → first visible change  | ≤ 100 ms hard cap; target **≤ 33 ms (1–2 frames at 60 fps)**           |
-| Input → audio onset           | ≤ 50 ms after visual (schedule on `ctx.currentTime`, not `setTimeout`) |
-| Hover / press affordance      | **Next rendered frame** after the pointer event                        |
-| Long consequence (wave, fall) | Starts ≤ 33 ms; unfolds over seconds                                   |
+Separate input acknowledgement, physical onset, propagation and device latency. A pressed
+control may move immediately while a distant impact arrives later. Preserve delays the
+viewer can explain. Trace an unintended delay from input sampling through the simulation
+tick, render queue, display and audio clocks. Compare cold and repeated actions on the
+target device, including the slow tail of the distribution.
 
-- Mutate simulation state inside the pointer or key handler so the very next rendered frame shows
-  the response. Never block first feedback on async asset loads or physics settles.
-- Pre-warm shaders and pipelines for interactive FX during initial load (`precompileSceneAsync` /
-  `compileAsync` or a zero-intensity warm-up frame) to eliminate 100–500 ms first-use compile stalls.
-- Use `pointerdown`/`pointermove`/`pointerup` and `getCoalescedEvents()` for high-rate drag input.
+A high-rate control can use coalesced samples for drawing or continuous collision. Queue
+timestamped inputs for a deterministic simulation. Prewarm a costly effect if the first
+action otherwise stalls. A timing target in frames depends on the refresh rate. For
+example, two frames at 60 Hz span about 33 ms before additional device latency.
 
 ---
 
 ## 4. Feedback Layering
 
-A satisfying interaction answers through multiple physically caused channels at once:
+The same resolved event can drive several layers. Choose those the subject would reveal.
+A single precise response or a meaningful absence can be sufficient.
 
 | Layer              | Example for "tap the water"                                                |
 | ------------------ | -------------------------------------------------------------------------- |
@@ -87,18 +84,20 @@ A satisfying interaction answers through multiple physically caused channels at 
 | Camera (sparingly) | None for a light tap; bounded trauma shake only on heavy physical impacts  |
 | World memory       | Ripple decays over 2–4 s; surface returns smoothly to equilibrium          |
 
-Vary every repetition by ±5–10% in scale, timing, and pitch so repeated triggers never feel canned.
+Compare a real repetition with the first action. Variations in approach speed, load, position or
+the receiving material can explain differences in sound and motion. A precision mechanism may
+repeat almost exactly. A second impact on a displaced surface may have a different outcome.
 
 ---
 
 ## 5. Camera Feel and Spring Math
 
-- **Exponential smoothing** (simple, framerate-independent, first-order):
-  `x += (target - x) * (1 - Math.exp(-k * dt))` with `k ∈ [6, 12]` for snappy-yet-weighted orbit
-  damping. Note: exponential smoothing is first-order (starts moving at peak speed), not a
-  second-order spring.
-- **Critically damped spring (`ζ = 1`)** (true second-order inertia, zero overshoot, smooth
-  acceleration from rest — ideal for camera target tracking, head bob damping, and tactile props):
+- **Exponential smoothing** — For a fixed target and positive rate `k` in inverse seconds,
+  `x += (target - x) * (1 - Math.exp(-k * dt))` is a first-order response. A step starts
+  at peak speed. Choose `k` from a measured settling time, e.g. `k = ln(2)/halfLife`.
+- **Critically damped spring (`ζ = 1`)** — This exact step assumes a stationary target
+  over the interval. A step from rest settles without oscillation. A large inherited velocity
+  can still carry the state past the target.
 
   ```ts
   function stepCriticallyDamped(x: number, v: number, target: number, omega: number, dt: number) {
@@ -119,19 +118,24 @@ Vary every repetition by ±5–10% in scale, timing, and pitch so repeated trigg
 - **Trauma shake:** `trauma ∈ [0, 1]` decays linearly (~1.5/s); offset =
   `maxOffset · trauma² · smoothNoise(t · freq)` (never white random per frame). Cap rotational shake
   at `<= 1–2°`. Reserve for genuine physical impacts, turbulence, or recoil.
-- **Auto-orbit in Ambient:** `3.5°–6°/s` (or locked-off `0°/s`), pauses immediately on user input,
-  and eases back in smoothly after 4–8 s idle.
+- **Camera handoff.** When manual and automatic motion share a view, preserve the actual
+  displayed pose and projection at handoff. A rig with a hidden pivot or spring velocity may
+  jump on the next frame. Check both directions during movement, including at a travel limit.
+  An intentional cut can use a different policy.
 
 ---
 
 ## 6. Hitstop, Easing, and Impact
 
-- **Hitstop:** pause or slow simulation time (never rendering) for 40–120 ms on heavy contact,
-  scaled by impact energy; keep audio running so the pause reads as mass, not a dropped frame.
-- **Anticipation → action → follow-through:** 60–150 ms wind-up for heavy triggered actions; 5–15%
-  underdamped overshoot (`ζ ≈ 0.65–0.8`) for elastic settles.
-- **Material honesty:** rigid stone/metal chips, dusts, or rings — never squashes. Reserve squash
-  and stretch for genuinely deformable materials (cloth, rubber, liquid).
+- **Hitstop** is an option for stylized impact. For a continuous physical event, study the
+  exchange of momentum, the contact duration and the motion or sound after separation. Artificial
+  pauses can break the timing of a nearby observer or another simulation.
+- **Overshoot** — If a second-order response fits the motion, the fractional step overshoot
+  from rest for `0 < ζ < 1` is `exp(−πζ / √(1 − ζ²))`. Match the observed first return
+  and decay. A damped control with friction, backlash or a hard stop can behave differently.
+
+- **Material response** — Match deflection, rebound, fracture and resonance to load and
+  construction. A thin metal panel can flex while a solid casting appears rigid.
 
 ---
 
@@ -154,33 +158,29 @@ Vary every repetition by ±5–10% in scale, timing, and pitch so repeated trigg
 
 ## 8. Simulation Loop and Determinism
 
-- Step physics and simulation on a fixed timestep (`1/60` or `1/120` s) with an accumulator; clamp
-  frame delta (`<= 0.1` s) after tab switches.
-- Seed all randomness (`mulberry32(seed)`) so QA and showcase captures are reproducible.
-- Expose interactive verbs and camera/mode switches as named actions on `window.__STAGE__`
-  (`vitrine-visual-qa`) so scripted QA and captures can trigger states on exact frames.
-- Drive every animation and shader uniform from stepped `elapsed`, never from `performance.now()`.
+Use a time integration strategy that fits the dynamics and required replay precision.
+A fixed tick with interpolation is useful for contact. Choose substeps for motion and
+stiffness. Decide explicitly which time advances when a tab is hidden. Reproduce stochastic
+inputs, simulation events, camera state and resets when comparing runs. For Vitrine's
+capture adapter, `window.__STAGE__` exposes named actions and stepped time. Other systems
+can provide equivalent control through a timeline, event log or simulation snapshot.
 
 ---
 
 ## 9. Restraint and Accessibility
 
-- One refined, physically grounded interaction loop beats five half-baked gimmicks.
-- Respect `prefers-reduced-motion`: disable trauma shake and auto-orbit, tone down camera sway and
-  particle bursts.
-- Start audio muted until a user gesture; never require sound to understand simulation state.
-- Keep interaction visuals diegetic or cleanly styled — no debug gizmos or raw browser focus rings
-  over the canvas.
+Preserve the feedback required to operate the work with sound disabled or reduced motion
+enabled. Honor the project's playback preference and platform activation. Keep keyboard focus
+visible. Give sustained or repeated actions an unambiguous stopping state.
 
 ---
 
 ## 10. Practical Feel Verification
 
-- Every interactive verb delivers visible feedback within `<= 33 ms` (hard cap `<= 100 ms`) across
-  at least two physical channels (visual + secondary reaction/audio).
-- Orbit/look drags never accidentally fire click actions on release, and quick clicks never jerk the
-  camera.
-- Embodied POV and instrument docks keep forward sightlines unobstructed across desktop ratios
-  including `1440×700`, and `?clean=1` cleanly hides HUD overlays.
-- Repeated or rapid inputs settle cleanly without runaway state, permanent clutter, or frame-time
-  spikes.
+- Compare the first cold action with later ones. Separate intended delay from missed inputs.
+- Check rapid repeats, release during motion and the same action against a blocked receiver.
+  A stable pose must not generate duplicate impacts on redraw.
+- Check that a drag cannot also activate an unintended control on release. Verify critical
+  feedback, sightlines and focus at the actual viewport sizes and in any capture mode.
+- Compare state and sensory response immediately before and after a camera handoff. A jump
+  in a hidden pivot, clock or listener can appear one frame after an apparently clean switch.

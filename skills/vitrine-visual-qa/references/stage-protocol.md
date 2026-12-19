@@ -53,19 +53,26 @@ export function installStage(stage: StageController, globalKey = '__STAGE__'): (
 **Why await one rAF after rendering:** `Page.captureScreenshot` captures the composited surface;
 resolving before presentation captures the previous frame and shifts every cue by one frame.
 
+For existing adapters, verify what a reset actually restores. A UI reset may leave an elapsed
+clock, PRNG, simulation buffer, asynchronous work or camera damping alive. The optional
+[controlled comparison](controlled-comparisons.md) repeats a baseline to expose visible drift.
+Its optional `events` use integer step indices. The video cue example below uses seconds.
+
 ## 3. Readiness Handshake, Clean Mode & Director Actions
 
-1. Install `window.__STAGE__` **only after** initial assets finish loading.
-2. Driver polls `window[STAGE_GLOBAL]` (`250 ms`, timeout `20 s`) until
-   `stage?.sceneId === EXPECTED_ID && typeof stage.stepFrame === 'function' && stage.getCanvas()?.width >= TARGET_WIDTH`.
-3. Settle `≈ 1.4 s` real time (shader compile, PMREM, uploads) → `setManualLoop(true)` → **immediately
-   `await stage.reset()`** (plus `call('setShot', initialShot)` if `!== 1`) so load-time wall clock
-   never contaminates `elapsed` → discard `6–12` warm-up `stepFrame(1 / fps)` calls.
+1. Expose the stage when ready, or return `null` from `getCanvas()` until the first render is possible.
+2. Poll until the expected scene and stepper are present and the stage reports a ready canvas.
+   The capture CLI checks the displayed width to allow a capped drawing buffer. Inspect both
+   dimensions before assessing sharpness. A frame grab can include upsampling or compositing.
+3. Wait for critical resources to finish. Set `setManualLoop(true)` and `await stage.reset()`
+   before setting the initial controls. A reset can discard choices supplied in the URL. For
+   warm-up, a positive `stepFrame(dt)` consumes simulation time. Use `stepFrame(0)` if appropriate
+   for a redraw and check histories that can change even when time is stopped.
 4. **Clean mode (`?clean=1`):** hide every DOM overlay from first paint (not via timeout), and
    support optional `&shot=N`. `setHudVisible(false)` is the runtime equivalent.
-5. **Required action:** `setShot(n)` snaps camera position/target/FOV and zeros orbit damping velocity
-   so inertia never drifts frame 0. Recommended: `orbitBy(dAzDeg, dPolDeg, sec)` and causal verbs
-   (`triggerGust`, `setWeather`).
+5. When using `setShot(n)` for repeatable cuts, snap pose, target and projection and clear damping
+   that could perturb the first frame. The comparison driver can use any existing actions. It
+   does not need a shot system.
 6. **Determinism inside scene:** advance solely by `stepFrame`'s `dt` (`elapsed += dt · timeScale`);
    zero wall-clock reads (`performance.now()`, `Date.now()`, `Clock.getDelta()`, built-in shader
    `time`); reseed PRNG and fixed-step physics accumulators in `reset()`; use offline pre-analyzed
@@ -91,8 +98,8 @@ resolving before presentation captures the previous frame and shifts every cue b
 - `cues[].at` fires on frame `round(at · fps)` before that frame's `stepFrame`.
 - `cues[].orbit` (`[dx, dy]` px over `duration`, `easing`: `smoothstep` | `linear`) dispatches
   canvas-center mouse drag events (prefer an `orbitBy` director action when available).
-- Validate before recording: every `call` exists in `actions()`, `at < duration`, peak eased orbit
-  speed `1.5 · Δθ_deg / duration <= 6°/s`, and `(ω_deg / fps) · (W / hFOV_deg) <= 2–3 px/frame`.
+- Check action availability, `0 <= at < duration` and whether the rounded step exists in the
+  capture. Inspect [projected movement](perceptual-qa-and-lenses.md) near peak easing speed.
 
 ## 5. Adapter: Vanilla Three.js (and Generic rAF)
 

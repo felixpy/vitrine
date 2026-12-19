@@ -1,123 +1,89 @@
 ---
 name: vitrine-threejs-webgpu
-description: 'Three.js r187 WebGPURenderer, TSL node materials, and calibrated PBR/NPR LookDev: color/AgX/TPDF, post-processing, shadows, water, volumetric atmosphere, particles, Rapier physics, and skeletal IK. Use when writing or debugging three/webgpu or three/tsl.'
+description: 'Design, implement or debug real-time 3D in Three.js WebGPU and TSL. Use for photographic rendering, materials, hybrid lighting, volumes, water, deformation and contact, stylized shading, physics, animation or GPU cost.'
 ---
 
-# Three.js WebGPU + TSL & LookDev
+# Three.js WebGPU and rendering
 
-Write standalone code against `three/webgpu` (classes) and `three/tsl` (node functions), and
-calibrate scale, color, light, and material live against rendered pixels. Measure on the GPU, not in
-your head: every pass ships with a cost and a disposal obligation.
+Start from the effect that needs to survive in the delivered image. A focused shader question
+may only need one reference. For a larger work, locate the uncertain connection between
+geometry, light, material and motion before choosing an implementation.
 
-## 1. Renderer, Clock & Pipeline Invariants
+## Choose a representation by its observable error
 
-Full `computePixelBudgetDpr`, `createRenderer`, `ResizeObserver`, shared clock, and `NodeMaterial`
-starter live in `references/renderer-bootstrap.md`. Core rules:
+- **Shape and focus** — Establish scale, viewing range and the projected size of the detail.
+  A ridge can affect silhouette, contact, visibility or a reflected line even if its front
+  face is subpixel. Move a broad reflection across it. Test the shadow or reflected view
+  before reducing geometry to normal detail.
+- **Light and finish** — Use a reference with comparable source extent and viewing angle.
+  Fix exposure while varying light direction and then view direction independently. Separate
+  diffuse color, transmission, occlusion, reflection and the display transform. An isolated
+  change should explain the response on other surfaces too.
+- **Motion and storage** — Identify where each signal lives and when it was evaluated.
+  A mark moves with the material, a shadow follows a light path and a history sample depends
+  on the eye. Reuse a value while the inputs that determine it remain compatible. Check the
+  first frame after a cut, disocclusion or abrupt parameter change.
+- **Scale and integration** — Use consistent physical units, sample over the relevant
+  footprint and preserve the quantity that matters when filtering. Mean normal, slope
+  variance, opacity and optical depth answer different questions. Compare to a finer
+  spatial or temporal integration until the disputed feature stabilizes.
 
-- **Async `init()` & backend check:** `await renderer.init()` before `render()`, `compute()`,
-  `hasFeature()`, `initTexture()`, or `ktx2Loader.detectSupport(renderer)`. Detect WebGPU via
-  `backend.isWebGPUBackend` (never `'gpu' in navigator`). Guard unmount with `cancelled`, chain
-  `initPromise.finally(teardown)`, and call `renderer.dispose()` only if `init()` resolved.
-- **Sync post-init calls:** `renderAsync()`, `hasFeatureAsync()`, `initTextureAsync()` are deprecated
-  since r181. Never call `computeAsync()` in frame loops; `await init()` once, then sync `render()` / `compute()`.
-- **Deterministic clock (hard rule):** never use built-in `time` in shipped/capturable shaders—drive
-  all animation from shared `uElapsed = uniform(0)` advanced by `Math.min(dt, 0.1)`.
-- **Atomic resize:** use `ResizeObserver` + `renderer.setDrawingBufferSize(w, h, computePixelBudgetDpr(...))`
-  (never `setPixelRatio` + `setSize`), resize RTs in place, and pause when `document.hidden`.
-- **WGSL pipeline sharing (hard rule):** never bake per-object seeds as TSL `float(seed)` literals
-  in loops (compiles separate pipelines, freezes cold start). Share one `NodeMaterial` via
-  `InstancedMesh` + `instanceIndex` / `instancedBufferAttribute` or `uniform()`. Read `positionLocal`
-  (never `positionWorld`) inside `positionNode`.
+For a difficult detail, try the most informative small comparison. Hold the camera and tone
+curve fixed, isolate a path or disable an approximation, and inspect both a predicted change
+and an unaffected region. Test the result on a view, light or motion withheld from tuning.
+If a more capable implementation is available, compare it at equivalent framing, timing
+and delivery cost. Reconsider which shortcut, bake or resource can now be removed.
 
-## 2. Color Pipeline & Calibrated LookDev
+## Follow the rendering problem
 
-- **Metric & color spaces:** `1 unit = 1 m`. `SRGBColorSpace` for albedo/emissive only; `NoColorSpace`
-  for normal/ARM/data.
-- **Single HDR → display + TPDF dither:** offscreen RTs stay `HalfFloatType` linear; run `renderOutput()`
-  once (`AgXToneMapping`, `SRGBColorSpace`; set `renderPipeline.outputColorTransform = false` when
-  running anything after it), then apply display-space TPDF `±1 LSB` dither once (linear dither in
-  `scene.backgroundNode` inflates `~10×` near `#0b0f16`).
-- **Albedo `≠ F0` & roughness:** linear diffuse `0.02–0.90` (`0.05–0.50` typical), separate dielectric
-  `F0` (`0.02` water, `0.04` glass/plastic), binary metalness (`0`/`1`) + matched PMREM, multi-tier
-  roughness breakup (or clean bevels/anisotropy for luxury products).
-- **Lights & subtraction:** one key (`3:1–8:1` day, `8:1–16:1` night on mid-gray), `decay = 2`
-  practicals, `<= 3` hues. Follow `vitrine-visual-qa` Gate #0: delete weak secondary FX 100%.
+- [Photographic calibration](references/lookdev-calibration.md) — perspective, source extent,
+  reflectance, exposure, reference renders and diagnosis of soft or unstable images.
+- [Hybrid light transport](references/hybrid-light-transport.md) — irradiance, moving bounce,
+  visibility behind partitions and missing off-camera contributors.
+- [Surface structure and filtering](references/tsl-surface-and-bump.md) — material coordinates,
+  procedural gradients, slope statistics, fabrication, deposits and decals.
+- [Participating media](references/participating-media.md) — optical integration, near and
+  cached self-shadow, scattering, motion, safe skipping and history.
+- [Deformation and contact](references/deformation-and-contact.md) — inverse queries, folds,
+  forces, delayed probes, impact, slip, transfer and recovery.
+- [Water and refractive media](references/optical-water-and-caustics.md) — wave spectra,
+  interfaces, optical depth, caustics and breaking boundaries.
+- [Atmosphere and particles](references/clouds-atmosphere-and-particles.md) — environment
+  illumination, weather, shafts, precipitation and compute particles.
+- [Multiple views and offscreen targets](references/multipass-and-offscreen.md) — mirrors,
+  monitors, portals, clipping and pass dependencies.
+- [Post, shadows and loading](references/post-and-shadows.md) — display output, AA, temporal
+  artifacts, shadow coverage, asset loading and performance diagnosis.
+- [Stylized shading](references/npr-and-stylized.md) — tonal design, ramps, outlines and hatching.
+- [Specialized worlds and products](references/specialized-worlds-and-products.md) — audio FFT,
+  large coordinates, architectural views and product close-ups.
+- [Rigid bodies and controllers](references/physics-rapier.md) — Rapier integration,
+  colliders, stepping, continuous collision and lifetime.
+- [Character animation](references/character-animation-retargeting.md) — skeletal animation,
+  transitions, retargeting and IK.
 
-## 3. Strict Disposal & Performance Budgets
+## Adapt to the installed runtime
 
-Unmount order (verify `renderer.info.memory` returns to baseline across `3×` remounts):
+Check the target's resolved Three.js package, types, backend and supported features. Match
+version-sensitive calls to that code and its release documentation. A method name can persist
+while units, spaces, frame scheduling or output semantics change. Validate the behavior with
+a small known input. For example, observe which side of an asymmetric image appears in a
+mirror, how a gray ramp passes through output encoding, or how a paused frame redraws.
 
-1. `setAnimationLoop(null)`, cancel timers/rAF, `cancelled = true`, disconnect `ResizeObserver`/listeners.
-2. Dispose `renderPipeline`, `scenePass`, effect nodes, `reflector`, `RenderTarget`s, `pmremTarget`,
-   `ktx2Loader` (and per-scene `dracoLoader` unless singleton-pooled), `mixer.stopAllAction()` +
-   `uncacheClip` + `uncacheRoot` + `skeleton.dispose()`, Rapier controllers + `world.free()`, audio, storage buffers.
-3. Traverse scene: dispose geometries, every `Texture` property + `bitmap.close()` (`texture.dispose()`
-   does not close `ImageBitmap`), materials, owned `environment`/`background`; `scene.clear()`.
-4. `renderer.dispose()` (only if `init()` resolved) and remove canvas.
+[Renderer bootstrap](references/renderer-bootstrap.md) and the
+[r187 implementation notes](references/three-r187.md) document the environment used for the
+bundled examples. Treat code, hardware figures, fallback choices and `scripts/check_webgpu.mjs`
+diagnostics as versioned references. Preserve applicable project checks and delivery constraints.
+A different release or tool can implement the same observable behavior through other APIs.
 
-| Metric                       | Desktop target                                                      | Mobile target                     |
-| ---------------------------- | ------------------------------------------------------------------- | --------------------------------- |
-| Frame time / draws / tris    | `<= 16.7 ms` (aim `12 ms` GPU), `<= 300` draws, `<= 1.5 M` tris     | `<= 33 ms`, `<= 150`, `<= 300 k`  |
-| Shadow-casting light         | 1 directional (or CSM); **never** `PointLight.castShadow`           | 1 directional (`1024²`)           |
-| Offscreen HDR / DPR          | `<= 2` HDR RTs (`<= 1280 px` long edge); `~3.8 M px` (`maxDpr = 2`) | `<= 1` (`<= 720 px`); `~1.5 M px` |
-| Texture VRAM / startup noise | `<= 256 MB` VRAM; sync JS startup noise `<= 256²`                   | `<= 96 MB` VRAM (`<= 256²`)       |
-| Compute particles / overdraw | `<= 1 M` (sync `compute()`); transparent overdraw `<= 6` layers     | `<= 100 k`; overdraw `<= 4`       |
+For production, confirm the selected backend after initialization. Keep physical quantities
+in compatible units and color encodings. Make capture time controllable when replay matters.
+Profile cold start, live motion, peak transitions and resource lifetimes separately. Distinguish
+CPU submission, GPU render and compute work, readback and delivered frame pacing. Release
+owned resources after their last use, including work completing after an unmount.
 
-Measure real GPU ms with `{ trackTimestamp: true }` +
-`await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER)` → `renderer.info.render.timestamp`.
+## Related skills
 
-## 4. Version Pinning, Static Check & TSL API Drift (`three@0.187.0`)
-
-Pin `"three": "0.187.0"` + matching `@types/three`, import from `three/webgpu` & `three/tsl` only,
-and run the bundled static checker:
-
-```bash
-node skills/vitrine-threejs-webgpu/scripts/check_webgpu.mjs src --strict
-```
-
-| Old / remembered                        | Current (`r180–r187`)                                      |
-| --------------------------------------- | ---------------------------------------------------------- |
-| `tslFn` / `uniforms([...])`             | `Fn` / `uniformArray([...])`                               |
-| `timerLocal()`, `timerGlobal()`         | `time` (exists, but prefer `uElapsed` for determinism)     |
-| `storageObject` / manual StorageBuffer  | `instancedArray(count, 'vec3')`                            |
-| `reflector({ resolution })`             | `reflector({ resolutionScale })`                           |
-| `renderAsync`, `hasFeatureAsync`        | `await init()` then sync `render`, `hasFeature`, `compute` |
-| `PostProcessing` / `PCFSoftShadowMap`   | `RenderPipeline` / `PCFShadowMap` + `shadow.radius`        |
-| `directionToFaceDirection`              | `negateOnBackSide`                                         |
-| `directionToColor` / `colorToDirection` | `packNormalToRGB` / `unpackRGBToNormal`                    |
-
-### High-Impact Pitfalls
-
-- **WGSL `smoothstep(low, high, x)` UB:** strictly enforce `low < high`; invert with `.oneMinus()`.
-- **Flat procedural bump:** `bumpMap()` only offsets texture UVs; use Mikkelsen `dFdx`/`dFdy`
-  `proceduralBumpNormal` (`references/tsl-surface-and-bump.md`).
-- **Mirrored reflections:** custom `reflector.uvNode` must start from `screenUV.flipX()`.
-- **Cold-start stalls:** share materials (no literal seeds in loops), cap sync JS noise `<= 256²`,
-  overlap fetches with PMREM, and run sequential `await renderer.compileAsync()` per target (never
-  `Promise.all`).
-- **Fragment & main-thread jank:** replace 3D fractal noise finite-diff water normals with analytic
-  irrational waves, skip zero-weight foam branches, throttle raycasts & Web Audio ramps `<= 20 Hz`,
-  and keep always-on HUD CSS `backdrop-filter: blur()` lightweight (`<= 4–8 px` or none).
-
-## When to Read Which Reference
-
-Read only the 1–2 reference(s) matching your current task:
-
-| Task                                                                                            | Read                                            |
-| ----------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Renderer bootstrap (`computePixelBudgetDpr`, `createRenderer`, clock, `NodeMaterial`)           | `references/renderer-bootstrap.md`              |
-| LookDev calibration (metric/lamp/PBR tables, Toksvig AA, light ratios, symptom→fix)             | `references/lookdev-calibration.md`             |
-| `RenderPipeline`, MRT, bloom, GTAO, AA, DoF, SSR, LUT, TPDF, shadows/CSM, loaders, Perf Triage  | `references/post-and-shadows.md`                |
-| Procedural bump (`proceduralBumpNormal`), triplanar, weathering masks, decals, z-fighting       | `references/tsl-surface-and-bump.md`            |
-| Water refraction, Snell's window, Voronoi caustics, ocean/river/rain, ripples, cutaways         | `references/optical-water-and-caustics.md`      |
-| `SkyMesh`, PMREM, backdrops, fog, multi-scatter clouds, shafts, compute particles + occlusion   | `references/clouds-atmosphere-and-particles.md` |
-| MRT/offscreen RTs, mirrors, monitors, scopes, portals, oblique clip, recursion                  | `references/multipass-and-offscreen.md`         |
-| NPR & stylized (toon ramps, hue-shifted cel, `toonOutlinePass`/hull/edge, hatching)             | `references/npr-and-stylized.md`                |
-| Specialized: audio-FFT (+ offline JSON), cosmic reversed-Z/floating origin, FP ArchViz, watches | `references/specialized-worlds-and-products.md` |
-| Physics (Rapier3D WASM): fixed-step, colliders, CCD, character ctrl, `world.free()`             | `references/physics-rapier.md`                  |
-| Character animation: deterministic mixer, FSM, additive, `SkeletonUtils` retarget, 2-bone IK    | `references/character-animation-retargeting.md` |
-
-## Hand-offs
-
-Direction: `vitrine-director`. Source assets & GLBs: `vitrine-blender`. Soundscapes:
-`vitrine-soundscape`. Perceptual QA & 60 fps capture: `vitrine-visual-qa`.
+`vitrine-director` covers composition and scope. `vitrine-blender` covers source assets.
+`vitrine-soundscape` covers acoustic response. `vitrine-visual-qa` covers live comparisons,
+optics and delivery. Each is optional.

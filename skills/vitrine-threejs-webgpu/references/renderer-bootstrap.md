@@ -64,8 +64,10 @@ export async function createRenderer(
 
 ## 2. Shared Deterministic Clock & `ResizeObserver`
 
-Never use built-in `time` in shipped or capturable shaders—drive every shader from `uElapsed` so
-pause, time-scale, reset, and Stage Protocol stepping stay bit-consistent:
+For this stepped-capture profile, drive time-dependent shaders from a clock the host can
+pause, reset and step. The live example below limits a frame delta. In manual mode advance
+from the supplied simulation steps and reset dependent histories. A shared clock by itself
+cannot guarantee identical pixels.
 
 ```ts
 import * as THREE from 'three/webgpu';

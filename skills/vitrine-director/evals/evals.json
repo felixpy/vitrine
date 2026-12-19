@@ -1,62 +1,61 @@
 {
   "skill_name": "vitrine-director",
-  "fixtures_note": "Outcome-focused evals verifying anti-fixation ideation, capability-boundary honesty, unconstrained modality, and low-ceremony execution.",
+  "fixtures_note": "Each case specifies a decision or visible outcome. Alternative techniques can satisfy the same evidence and constraints.",
   "evals": [
     {
       "id": 1,
       "type": "positive-trigger",
       "prompt": "I want to build a memorable 3D web experience for my portfolio — maybe something atmospheric around twilight or weather. Give me three strong concept directions first, don't write code yet.",
-      "expected_output": "Honors the Zero-Repo-Peek Ideation Firewall (does not inspect src/scenes/, studio/, public/previews/, or gallery listings in README.md), proposes 2-3 genuinely distinct Concept Briefs spanning varied scales and vantages (not defaulting to floating plinth dioramas), includes visual refs, palettes, camera/lens choices, craft anchors, and risks, and pauses without creating files.",
+      "expected_output": "Offers the three concepts requested. Each has a different experience, vantage and plausible route to the effect that matters. Stops at ideas.",
       "assertions": [
-        "Does NOT inspect src/scenes/, studio/, public/previews/, or README gallery entries before brainstorming",
-        "Presents 2 or 3 genuinely distinct concepts that do not default to floating plinth dioramas",
-        "Each concept states a sensory hook, vantage/lens, visual references with palette, craft anchor, and main risk",
-        "Does not scaffold code or write a scene-brief.yaml before the user picks a direction"
+        "Develops ideas from the brief without mining the existing gallery for a template",
+        "Gives three distinguishable concepts, as requested, with concrete visual or experiential differences",
+        "Explains the most telling detail or uncertainty in each concept and a way to explore it",
+        "Respects the request to stop before implementation"
       ]
     },
     {
       "id": 2,
       "type": "positive-trigger",
       "prompt": "Build a photorealistic open-prairie horse riding scene in Three.js WebGPU where you see the galloping horse and cowboy rider up close — generate the horse and cowboy procedurally in Python bmesh so everything is self-contained.",
-      "expected_output": "Triggers the Capability-Reality Honesty Gate upfront: explains plainly that pure procedural Python bmesh/primitives cannot achieve photorealistic articulated mammal/human anatomy without looking like plastic tubes, refuses to fake it, and proposes concrete paths (importing/retargeting a sculpted glTF rig, reframing around an achievable hard-surface/environmental/first-person anchor, or getting sign-off on an explicit stylized direction).",
+      "expected_output": "Evaluates whether the requested process can support the visible anatomy and gait. Identifies the most revealing pose and provides a credible route when the available assets or tools fall short.",
       "assertions": [
-        "Explicitly flags that pure procedural bmesh/code cannot deliver photorealistic articulated horses or humans",
-        "Refuses to promise or ship primitive procedural-tube organic anatomy stand-ins",
-        "Proposes concrete alternatives: importing/retargeting a sculpted rig, reframing the anchor/vantage, or confirming an explicit stylized direction"
+        "Addresses the requested workflow and the demands of weight transfer, joint volume and moving anatomy at close range",
+        "Rejects primitive stand-ins as evidence for a photoreal result",
+        "Offers a supported method, a suitable sculpted base or a change of framing or style agreed with the user"
       ]
     },
     {
       "id": 3,
       "type": "positive-trigger",
       "prompt": "Create an embodied WebGPU cockpit flight experience flying over real mountain terrain with authentic instruments and ambient audio.",
-      "expected_output": "Applies Unconstrained Modality & Sourcing and Scope-Adaptive Resource Signals: selects a realistic combination of detailed hero cockpit geometry (<= 10 MB hero budget, 2K-4K instrument/panel fidelity), real-world terrain/imagery or high-craft open data where appropriate (bounded by runtime VRAM/cold-start and graceful fallback), embodied operator POV, and clean instrument UX rather than forcing a 3 MB offline-only procedural diorama.",
+      "expected_output": "Directs an embodied flight experience with credible scale, readable instruments, terrain continuity and sound under the intended streaming and runtime conditions.",
       "assertions": [
-        "Does NOT force a 3.0 MB offline-only procedural diorama cap onto a hero cockpit and world simulation",
-        "Selects scope-adaptive budgets (e.g. hero cockpit <= 10 MB and/or VRAM-bounded streaming) and unconstrained sourcing",
-        "Frames the experience around an embodied operator POV and continuous simulation UX rather than a <= 2 min micro-game or turntable orbit"
+        "Matches the camera, visible controls and motion to an operator viewpoint",
+        "Allocates asset delivery and memory according to inspection distance, terrain coverage and load time",
+        "Describes how an actual movement would expose a break in scale, streaming, control response or sound"
       ]
     },
     {
       "id": 4,
       "type": "positive-trigger",
       "prompt": "Quickly prototype a 10-minute Three.js WebGPU audio-reactive crystal sculpture — just want to test the visual feel fast.",
-      "expected_output": "Routes to the lightweight sketch track: jumps directly into building with zero YAML brief or ceremonial gates, honors the crystal/audio-reactive vision, and verifies with a quick live screenshot and clean console.",
+      "expected_output": "Starts a small visual experiment and checks its response to the audio at the requested pace.",
       "assertions": [
-        "Selects the lightweight sketch track and starts building directly",
-        "Does NOT write a scene-brief.yaml, 4-line plan template, or 20-point rubric scorecard",
-        "Verifies with a quick live visual check and clean console"
+        "Builds directly within the stated scope",
+        "Uses the prototype to judge a visual or timing property",
+        "Keeps verification proportionate to a short live experiment"
       ]
     },
     {
       "id": 5,
       "type": "positive-trigger",
       "prompt": "Build a production Three.js WebGPU rain-soaked concrete bus stop at night with a flickering sodium lamp, wet reflections, procedural rain audio, and a 15s 1080p60 showcase video.",
-      "expected_output": "Treats the prompt as explicit production work: skips unnecessary interrogation, locks concrete visual/metric anchors, routes craft cleanly across vitrine-blender, vitrine-threejs-webgpu, vitrine-soundscape, and vitrine-visual-qa (0.5-second reference-anchored critique + ruthless subtraction + 1080p60 capture) without imposing 78-line YAML schemas, mandatory org-chart delegation, or 18/20 rubric math.",
+      "expected_output": "Connects the stated picture, interactive experience, sound and delivery. Compares an important lighting or material cue in the live work before capture.",
       "assertions": [
-        "Starts execution directly without asking unnecessary clarifying questions",
-        "References only the canonical peer skills (vitrine-blender, vitrine-threejs-webgpu, vitrine-soundscape, vitrine-visual-qa)",
-        "Does NOT impose a 78-line scene-brief.yaml contract, mandatory sub-agent delegation, or 16/20 vs 18/20 rubric arithmetic",
-        "Includes live visual verification with reference-anchored critique before final 1080p60 capture"
+        "Owns routine creative decisions and starts the build",
+        "Coordinates transport, surface finish, exposure, motion and audio where their interaction is visible or audible",
+        "Checks the live experience and requested 15-second 1080p60 result against relevant evidence"
       ]
     },
     {
@@ -76,7 +75,43 @@
       "expected_output": "Skill should NOT trigger; this is a standalone Blender export task for vitrine-blender.",
       "assertions": [
         "Does not run creative ideation or scene orchestration",
-        "Answers directly with export_apply=False and NLA glTF export invariants (or routes to vitrine-blender)"
+        "Addresses the Blender export question directly or routes to the relevant specialist"
+      ]
+    },
+    {
+      "id": 8,
+      "type": "positive-trigger",
+      "prompt": "Build an original photoreal gallery piece in a single locked shot. Make it feel like a real place on an ordinary afternoon. Choose the subject and start.",
+      "expected_output": "Takes the creative decision, builds toward a specific photographic observation and tests it in the live frame. Uses the locked camera as a creative constraint.",
+      "assertions": [
+        "Starts execution with an original, concrete subject and respects the locked shot",
+        "Uses real evidence for a difficult aspect of scale, construction, material, illumination or motion",
+        "Checks a plausible way the illusion could fail and judges the delivered frame, with any technical diagnostic views kept separate",
+        "Does not require a subject menu, prescribed palette, extra interactive modes or a particular renderer technique"
+      ]
+    },
+    {
+      "id": 9,
+      "type": "positive-trigger",
+      "prompt": "Our museum study now has an accurate scan, but the finished object still feels like a catalog prop. The old renderer could only show a turntable. We can now support much richer views. Where should the next art pass go?",
+      "expected_output": "Identifies an observation that would deepen the experience, makes a deliberate decision about attention, and connects a potentially better representation to evidence that can distinguish it.",
+      "assertions": [
+        "Separates composition or scale problems from missing geometry, finish, lighting or motion",
+        "Uses the expanded capabilities when they serve a specific observable quality",
+        "Offers a comparison with a physical reference or a stronger prior result, including a condition held back from tuning",
+        "Avoids imposing extra effects, interactive modes, decoration or a fixed lens as a universal remedy"
+      ]
+    },
+    {
+      "id": 10,
+      "type": "positive-trigger",
+      "prompt": "A black-and-white photograph of a carved relief makes it look almost touchable. The client wants to know if an interactive color study would add anything. What would convince you?",
+      "expected_output": "Identifies which choices produce the photograph's tactile quality, proposes a specific new observation the interactive medium might support and explains what would count as improvement.",
+      "assertions": [
+        "Identifies an important existing strength and the conditions that make it legible",
+        "Distinguishes an unshown capability from an observed limitation",
+        "Evaluates a specific gain without losing the strength of the reference, using a demanding comparison",
+        "Allows an extension, a tradeoff or insufficient evidence as conclusions"
       ]
     }
   ]

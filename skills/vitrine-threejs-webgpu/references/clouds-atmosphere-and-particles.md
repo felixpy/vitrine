@@ -1,9 +1,7 @@
 # Clouds, Atmosphere, and Particles
 
-Physically grounded skies, PMREM environments, studio backdrops, fog, multi-scatter volumetric
-clouds, light shafts, and GPU compute particles with precipitation occlusion in TSL (`three@0.187.0`).
-Drive animations from shared `uElapsed = uniform(0)` (never `time`), and keep `smoothstep(low, high, x)`
-strictly `low < high` (invert via `.oneMinus()`).
+Choose a sky, atmospheric depth model or particle field from what is visible in the scene.
+The TSL examples target `three@0.187.0` and assume a controllable clock for motion.
 
 ## 1. Physical Sky (`SkyMesh`) & Procedural PMREM Environments
 
@@ -35,98 +33,76 @@ scene.add(sky);
 scene.environment = envTarget.texture;
 ```
 
-- **Night skies:** dome zenith `#060d1c` → horizon airglow `#14243b`, sparse hash starfield masked
-  above horizon, sharp moon disc (`~0.52°` angular diameter), plus cool-key PMREM.
-- **0 KB procedural studio/mood PMREM:** build a temporary `env` scene with a vertex-colored `BackSide`
-  sphere (`y >= 0`: `lerp(horizon, zenith, y^0.58)`; `y < 0`: `lerp(horizon, nadir, (-y)^0.45)`) plus
-  double-ring HDR emissive softbox circles per light card (soft halo `[1.9× size, 0.35× gain]` + hot
-  core `[1.0×, 1.0×]` for smooth specular lobe falloff), bake via `pmrem.fromScene(env, sigma ?? 0.035)`,
-  and immediately dispose the temporary scene's geometries/materials and `pmrem`.
-- **sRGB hex anchors** (`THREE.Color` parses hex as sRGB → linear): low-sun day `#2c4c7a → #e8b982`;
-  dusk `#131b36 → #8d4c5c`; night `#07111f → #16273c`; studio `#1b212c → #2d3544`. Align card
-  directions with scene lights so reflections and shadows agree.
+A PMREM is a filtered radiance distribution. Hiding an intense source during convolution
+can reduce ringing if the source has a separate direct-light representation. Check the
+sun glint and broad sky reflection separately. Match source direction and angular extent
+across the visible sky, highlights and shadows. When the sky evolves, compare a stale
+reflection with an updated one before choosing a refresh cadence or interpolating probes.
 
-## 2. Atmospheric Radial Backdrop & Fog
+At night, set the relative brightness of the sky, emitters and lit surfaces with exposure
+locked. Check the shadow side and reflected sources before tinting the whole frame. In a
+studio, a large emissive card can shape a highlight without a visible backdrop.
 
-Never leave non-space scenes at flat `#000000`. Use an elliptical screen-space radial gradient on
-`scene.backgroundNode` (`#1b2330` inner → `#0b0f16` outer, `r = clamp(length(vec2((uv.x-0.5)*1.12, uv.y-0.48)) / 0.92, 0, 1)`,
-`pow(smoothstep(0, 1, r), 1.15)`). **Never add dither inside linear `scene.backgroundNode`**—apply
-display-space TPDF `±1 LSB` dither once after `renderOutput()` (`references/post-and-shadows.md` §1–§2).
+## 2. Background and aerial perspective
 
-- **Height fog:** `scene.fogNode = fog(fogCol, max(densityFogFactor(0.012), exponentialHeightFogFactor(0.08, 1.2)))`
-  (match `fogCol` to horizon). Respect Koschmieder visibility (`V = 3.912 / σ`): real clear-air aerial
-  perspective uses `σ ≈ 1e-5..1e-4 /m` (`40–400 km`); dramatized valley mist/diorama haze uses
-  `σ ≈ 0.01–0.02 /m` (`~200–390 m`).
-- **Ground mist cards:** merge `10–16` tilted quads into 1 `BufferGeometry` (`depthWrite: false`,
-  `NormalBlending`), drifting 3-oct fBm × radial UV mask (`peak opacity ~0.2`), optional point-flash
-  inscatter `exp(-dist / 4.5) * uFlashIntensity`.
+Choose the surroundings that explain what the subject reflects. A screen-space gradient can
+serve an intentional studio setup, while a moving observer may need parallax, a visible horizon
+or just the correct distant luminance. Check what appears in indirect views. An environment
+map, clear color, geometry or sky can solve different parts of the problem. If 8-bit gradients
+band, try display-space dither after encoding (`references/post-and-shadows.md` §1–§2).
 
-## 3. Multi-Scatter Volumetric Clouds (Solid Cumulus, Never Wispy Smoke)
+For homogeneous aerosol extinction `σ` in inverse metres, the contrast of a distant dark
+target in uniform airlight scales as `exp(−σd)`. The distance to 2% contrast is approximately
+`3.912 / σ`. This assumes a particular observation model. Check the actual shader's fog
+curve before treating a parameter as extinction. For varying density integrate along the
+ray. Check the same landmark behind two openings and in a reflection.
 
-| Approach            | Cost                                        | Use when                                       |
-| ------------------- | ------------------------------------------- | ---------------------------------------------- |
-| Layered cards       | 1 draw, `10–16` quads                       | Background cloud banks, mist, smoke masses     |
-| Impostor billboards | 1 instanced draw                            | Many distant cumulus                           |
-| Raymarched volume   | Frame-time budgeted + temporal reprojection | Hero clouds camera approaches or flies through |
+## 3. Formation and transport
 
-1. **Multi-scale 3D density:** shape macro Perlin–Worley volume by coverage + altitude profile (flat
-   condensation base, rounded tops), then erode outer edges with fine 3D Worley detail:
-   `density = clamp(macro * heightProfile - fineWorley * (1 - macro) * erosion, 0, 1)`.
-2. **High extinction + 3-octave multi-scattering (Wrenninge/Oz):** set `σ_t` high enough that dense
-   cores reach `T -> 0` (opaque mass, never translucent smoke). Sum 3 scattering octaves decaying
-   amplitude, attenuation, and phase eccentricity by `0.5^n` with dual-lobe Henyey–Greenstein
-   (`g_fwd = 0.72`, `g_back = -0.25`, mix `0.25`) + Beer–Powder crease `mix(0.65, 1.0, 1 - exp(-2·σ·od))`,
-   plus altitude-graded sky ambient (cool underside → luminous crown).
-3. **Jittered temporal reprojection in capped HDR RT:** render into `HalfFloatType` RT (`<= 1280 px`
-   long edge, `0.5×` scale) with frame-rotating IGN ray jitter, reproject previous frame via previous
-   view-projection (clamp/reject on disocclusion), size primary/light steps to real GPU frame budget,
-   and `Break()` once `T < 0.01`.
+Choose a representation by the observable change. A skyline layer can use a depth-ordered
+card with filtered transmission. Sideways travel reveals parallax. A flight through an edge
+can expose a paper-thin layer and missing self-shadow. A thin plume can instead use advected
+particles with optical depth per footprint. Use a volume when the changing path length matters.
 
-```ts
-const HG = (cosT, g) =>
-  float(1 - g * g).div(
-    float(1 + g * g)
-      .sub(cosT.mul(2 * g))
-      .pow(1.5)
-      .mul(4 * Math.PI),
-  );
+Separate the large mass from weathering at its boundary. Compare the silhouette, underside
+and openings with a reference in similar weather. Airflow can shear with height. Match the
+direction and lag of related motion without making every layer move at one speed. Follow a
+moving gap across the sky, through direct light on a receiver and in a glossy reflection.
+A cloud can block the sun while the camera still sees clear sky elsewhere.
 
-const multiScatter = (od, cosT, sigma) => {
-  const sum = float(0).toVar();
-  for (let n = 0, a = 1; n < 3; n++, a *= 0.5) {
-    const phase = mix(HG(cosT, 0.72 * a), HG(cosT, -0.25 * a), 0.25);
-    sum.addAssign(
-      exp(od.mul(-sigma * a))
-        .mul(phase)
-        .mul(a),
-    );
-  }
-  return sum.mul(mix(float(0.65), float(1.0), float(1).sub(exp(od.mul(-2.0 * sigma)))));
-};
-// Energy-conserving march step: dT = exp(-dens * stepLen * SIGMA); L += T * Ls * (1 - dT); T *= dT;
-```
+Use [participating media](participating-media.md) for a constant-segment integrator,
+near and cached light transport, phase convention, bounded flow and temporal validation.
+When GPU time is tight, isolate field generation, shadow updates and primary integration.
+Measure the worst backlit silhouette as well as the average frame.
 
-## 4. Light Shafts
+## 4. Light shafts
 
-Only add shafts with a real occluder/aperture (window, canopy gap, headlamp, lens), aligned to key
-light. Open cone (`CylinderGeometry(top, bot, len, 32, 1, true)`, apex at origin) or 4–6 crossed
-sheets, `AdditiveBlending`, `depthWrite: false`, `DoubleSide`:
+Identify the scattering material, source and blocker. Integrate light visibility in the
+medium between eye and opaque depth. The bright column corresponds to illuminated particles,
+including clear-looking air with small nonzero extinction. Move the blocker to check that
+the beam changes shape. A beam through a dark space should not wash out the receiver.
 
-- `angular = pow(clamp(abs(dot(normalize(normalView), normalize(-positionView))), 0, 1), 2.2)`
-- `axial = smoothstep(0.86, 1.0, uv().y).oneMinus().mul(pow(uv().y, 1.55))`
-- Modulate by drifting 3-oct `positionWorld` wisps; assign `colorNode = uShaftColor.mul(a)`, `opacityNode = a`.
+For a distant effect with limited parallax, a depth-faded cone or crossed sheets can
+approximate the projection. Compare an end-on view and a lateral crossing for doubled
+brightness, hard intersections and disappearing faces. With additive blending, check
+whether the blend stage already multiplies by opacity. Applying the same mask twice
+changes the falloff. Switch representations if the observer can enter the shaft.
 
 ## 5. GPU Compute Particles + Top-Down Precipitation Occlusion
 
 Gate storage buffers + `compute()` behind `backend.isWebGPUBackend` (provide reduced CPU/instanced
-fallback for WebGL2). Never let rain or snow fall through roofs/bridges: render static occluders
-once from a top-down `OrthographicCamera` into `HalfFloatType` `occlHeightTex` (writing
+fallback for WebGL2 if targeted). For near-vertical precipitation with one topmost static
+blocker, a height map can isolate exposed surfaces. Wind-driven paths, overhangs, multiple levels
+and moving coverings may need directional depth, swept intersections or local geometry queries.
+Check a sheltered control next to the exposed area. For the height map, render occluders once
+from a top-down `OrthographicCamera` into `HalfFloatType` `occlHeightTex` (writing
 `vec4(positionWorld.y, 0, 0, 1)`, cleared to `-1e4`) and sample in compute via explicit LOD
 **`textureLevel(occlHeightTex, occUV, float(0)).r`** (WGSL compute forbids implicit derivatives):
 
 ```ts
 const pos = instancedArray(COUNT, 'vec3'),
-  vel = instancedArray(COUNT, 'vec3');
+  vel = instancedArray(COUNT, 'vec3'),
+  births = instancedArray(COUNT, 'uint');
 const update = Fn(() => {
   const i = instanceIndex,
     p = pos.element(i),
@@ -143,28 +119,42 @@ const update = Fn(() => {
     float(0),
   ).r;
   If(p.y.lessThan(BOX.floor).or(p.y.lessThanEqual(occlY)), () => {
-    // Respawn BOTH X and Z with large prime stride so frame k never correlates with frame k-1
+    const n = births.element(i);
+    n.addAssign(uint(1));
+    const key = i
+      .mul(uint(1597334677))
+      .bitXor(n.mul(uint(3812015801)))
+      .bitXor(uSeed);
     p.y.assign(BOX.top);
     p.x.assign(
-      hash(i.toFloat().add(uSeed.mul(100003)))
+      hash(key.bitXor(uint(0x68bc21eb)))
         .sub(0.5)
         .mul(BOX.span),
     );
     p.z.assign(
-      hash(i.toFloat().add(uSeed.mul(100019)).add(37))
+      hash(key.bitXor(uint(0x02e5be93)))
         .sub(0.5)
         .mul(BOX.span),
     );
   });
 })().compute(COUNT);
-// Call sync renderer.compute(init) once post-init; per frame: uDt.value = min(dt, 0.1); uSeed.value += 1; renderer.compute(update);
 ```
+
+Here `uSeed` is a fixed unsigned uniform such as `uniform(7, 'uint')`. Initialize positions,
+velocities and per-particle birth counts on reset. Advance the example once per positive
+simulation step. The same principle applies to alternate spawn domains and random generators.
+Keep IDs, birth counters and stream selection in integer arithmetic until conversion to
+a sample. A growing floating-point seed eventually loses low bits, even with a prime stride.
+Unsigned mixing wraps and can collide. Check long-run spatial occupancy, correlations across
+axes, and replay after a reset with extra zero-time draws. Compare at equal simulation ticks.
+The example retains velocity at wrap. Reset it as well if a birth represents a new emitter.
 
 - **Rendering:** `SpriteNodeMaterial({ transparent: true, depthWrite: false })`, `positionNode = pos.toAttribute()`,
   `sprites = new THREE.Sprite(mat); sprites.count = COUNT; sprites.frustumCulled = false`. Rain uses
   velocity-stretched `InstancedMesh` quads (`alpha 0.15–0.3`). Use `AdditiveBlending` for emissives
-  only (smoke/snow/dust MUST use `NormalBlending`).
-- **Soft particles (eliminate hard geometry intersection seams):**
+  when the layer adds light. Extinguishing particles can use `NormalBlending` with correct ordering
+  or a transmittance-aware composite.
+- **Soft particles** — For a conventional perspective depth texture, try
   `sceneZ = perspectiveDepthToViewZ(viewportDepthTexture(screenUV).x, cameraNear, cameraFar)`;
   `softFade = clamp(positionView.z.sub(sceneZ).div(0.25), 0, 1)`.
 
@@ -181,6 +171,7 @@ emissive `6 → 0.2` across `age01`, transition to `#3a3530` `NormalBlending` sm
 grow `4–10×`) after `age01 ≈ 0.6`, and pair with a `uElapsed`-flickered practical `PointLight`
 (`1–2 m`, `±15%`).
 
-**Budgets:** PMREM once/mood (`5–20 ms`); mist `<= 16` merged quads (`<= 8` mob.); clouds capped HDR
-RT (`<= 1280 px` desktop, `<= 720 px` mob.); shafts `<= 4` (`<= 2` mob.); compute particles `<= 1 M`
-(`<= 100 k` mob.); overdraw `<= 8` layers (`<= 4` mob.). Fade particles within `1 m` of camera.
+Profile overdraw where the view crosses dense layers. Compare GPU cost at fixed simulation
+count while varying sprite area, then at fixed area while varying count. Fade or clip near
+particles according to the optical footprint. Inspect the delivery resolution for popping
+after changing the offscreen scale.

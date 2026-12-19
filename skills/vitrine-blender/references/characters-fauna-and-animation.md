@@ -18,8 +18,9 @@ fur/feather cards and rigged glTF animation export.
 Use a `NODES` modifier (`DistributePointsOnFaces` in `POISSON` mode + `InstanceOnPoints`) for
 repeatable surface scattering (pebbles, bolts, tufts) with a fixed `Seed` socket.
 
-Blender's glTF exporter only writes `EXT_mesh_gpu_instancing` for **linked-duplicate child objects
-under an Empty** — raw Geometry Nodes instances are skipped on export unless converted or realized.
+The following exporter setup uses linked duplicates under an Empty for
+`EXT_mesh_gpu_instancing`. Check whether the installed exporter preserves raw Geometry
+Nodes instances before converting or realizing them.
 
 | Goal                                                                                   | Strategy                                                                                                              | Trade-off                                              |
 | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
@@ -77,12 +78,12 @@ bpy.ops.object.bake(
 )
 ```
 
-- Always bake tangent normals into a 32-bit `float_buffer=True` image and quantize only on final
-  WebP/KTX2 encode; baking straight to 8-bit causes visible stair-step banding on smooth curves.
+- For smooth highlights, retain high precision through baking and compare the final
+  compressed normal map under a moving source. Inspect quantization after decoding.
 - Use a dedicated inflated `cage_object` (`use_cage=True`, identical vertex count/order to `low_obj`)
   on tight corners and fingers where ray extrusion crosses neighbouring parts.
-- Set `margin=16` (`margin_type='EXTEND'`) at 1024 px (8 px at 512 px) so mip levels never sample
-  black gutter pixels across UV seams.
+- A 16-texel dilation at mip zero leaves about one texel at mip four. Check atlas padding,
+  dilation and filter widths together. Deeper mips may still mix unrelated islands.
 
 ## 3. LOD and Decimate generation
 
@@ -145,18 +146,19 @@ obj.data.uv_layers.active_index = 0  # restore primary TEXCOORD_0 as active
 
 ## 5. Fauna, characters and fur/hair/feather cards
 
-> **Capability-boundary rule:** never approximate photorealistic mammals, quadrupeds, human bodies,
-> faces, or draped garments from scratch with raw Python `bmesh` tubes or primitives. For photoreal
-> organic subjects, **import a real sculpted/rigged glTF or FBX base mesh** and use headless Blender
-> scripts for proportion/transform cleanup, weight normalization, LOD generation, Cycles map baking,
-> fur/feather card dressing, NLA clip packing, and `export_apply=False` glTF export. Reserve pure
-> `bmesh` characters strictly for intentional stylized, geometric, or mechanical forms.
+For a photoreal subject, verify the difficult behavior early. Compare a loaded stance,
+extreme flexion and reversal against anatomical and motion references. Inspect joint
+volume, sliding skin, silhouettes and weight transfer through planted contacts. For
+garments, check attachment, tension, drape and collision as the pose changes. Primitive
+tubes do not demonstrate these properties.
 
-- **Metric proportions and joint topology**: verify real biological dimensions (head-to-body ratio,
-  shoulder height, stride) on imported base meshes or stylized rigs. Keep 3 edge loops at every
-  bending joint (1 hinge loop plus 2 flanking support loops spaced 1–3 cm apart) so elbows, knees,
-  hocks, neck and spine hold volume under 90–130° flexion; push 5-edge poles onto rigid areas away
-  from hinges.
+A sculpted and rigged input can supply anatomy for cleanup, weight normalization, LODs,
+Cycles maps, NLA and export. A different construction or deformation method can supply
+the same evidence. For a conventional skinned mesh, distribute edge loops according
+to curvature and the actual bend. Add corrective shapes, muscle response or a different
+deformation model if weight edits no longer preserve volume. Check the decoded runtime
+animation as well as the source rig.
+
 - **Layered fur, hair and feather cards**: build on top of a watertight base skin mesh using 3 card
   tiers — dense broad undercoat cards hiding the base mesh, mid directional tuft cards following
   muscle flow, and sparse tapered silhouette cards along spines, ears, tails and wings. Root every
@@ -178,15 +180,15 @@ bpy.ops.object.modifier_apply(modifier=dt.name)
 
 ## 6. Armatures, skinning, shape keys and NLA glTF export
 
-| Constraint                 | Web budget / rule                                      | Why                                           |
-| -------------------------- | ------------------------------------------------------ | --------------------------------------------- |
-| Bone count                 | ≤ 64 hero character/fauna; ≤ 24 background             | Fits mobile/WebGPU uniform skinning buffers   |
-| Weights per vertex         | Strictly ≤ 4 (`JOINTS_0` / `WEIGHTS_0`)                | Standard glTF single-set GPU skinning limit   |
-| Bind transforms            | Apply rotation & scale `(1, 1, 1)` on armature + mesh  | Non-uniform bind scale shears skinned normals |
-| Shape keys (morph targets) | ≤ 8–16 active targets per mesh                         | Morph buffers multiply vertex footprint       |
-| Clip organization          | One named NLA track per action (`Idle`, `Walk`, `Run`) | Clean multi-clip `animations[]` array in glTF |
+Inspect joint and morph support in the intended loader, shaders and device limits. A
+runtime reading only `JOINTS_0` and `WEIGHTS_0` receives up to four influences per vertex.
+Other pipelines can accept additional sets. Choose joint and morph budgets by the extreme
+deformations, visible instances, vertex traffic and actual buffer limits. Compare joint
+volume, silhouettes and seams after export. Keep bind transforms and inverse binds
+consistent. Verify a known rest pose and a loaded one.
 
-Normalize and clamp skin weights before export:
+For a single-set target, the following example reduces and normalizes weights. Preserve
+the original rig and inspect the deformation error before adopting the reduction.
 
 ```python
 bpy.context.view_layer.objects.active = skinned_mesh
@@ -201,24 +203,25 @@ None` so the active action does not duplicate a strip. Export with:
 ```python
 bpy.ops.export_scene.gltf(
     filepath=out_glb, export_format='GLB', export_yup=True,
-    export_apply=False,                         # MUST be False to keep skins & shape keys
+    export_apply=False,
     export_skins=True, export_morph=True, export_morph_normal=True,
     export_animations=True, export_animation_mode='NLA_TRACKS', export_nla_strips=True,
     export_force_sampling=True, export_optimize_animation_size=True,
     export_draco_mesh_compression_enable=True,
-    export_draco_position_quantization=14,      # 14 bits prevents seam cracks during bending
+    export_draco_position_quantization=14,
     export_draco_normal_quantization=10, export_draco_texcoord_quantization=10,
 )
 ```
 
-- **Never set `export_apply=True` on skinned or shape-key meshes**: applying modifiers freezes the
-  armature deformation into rest geometry and strips every shape key. Apply non-deforming modifiers
-  (Bevel, Mirror, DataTransfer) in Python before parenting to the armature, leaving only `ARMATURE`.
-- **Compression caveats**: raise Draco position quantization to `14` on skinned characters/fauna so
-  mirrored center seams do not crack during animation, or prefer Meshopt (`EXT_meshopt_compression`)
-  when shipping morph targets (Draco skips morph target delta compression and can re-order vertices
-  if misused). Keep `export_force_sampling=True` whenever bones use IK or constraints so baked
-  world transforms match Blender at 24/30/60 fps in the runtime.
+- **Modifier handling** — In this Blender profile, `export_apply=False` protects shape
+  keys. Applying modifiers can remove them or change vertex correspondence. Prepare
+  compatible static modifiers before rigging and inspect actual skin and morph channels
+  after export.
+- **Compression** — Measure separation at welded or mirrored seams across the animation.
+  The example bit count assumes particular object bounds. When morphs, IK or constraints
+  matter, verify vertex correspondence and sampled transforms at a demanding pose and
+  between keys.
+
 - **Runtime playback, retargeting & IK hand-off**: once exported, wire deterministic
   `AnimationMixer` stepping, `SkeletonUtils.clone()` / `retargetClip()`, locomotion state machines,
   2-bone foot IK, and disposal via sibling skill `vitrine-threejs-webgpu`

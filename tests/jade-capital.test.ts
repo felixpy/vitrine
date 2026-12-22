@@ -280,6 +280,7 @@ it('joins both kinds of crossing to a terrace at each end, including rotated pre
   }
 });
 
+// Building every detail level and probing the full city can exceed five seconds on shared runners.
 it('checks sight lines, step heights and headroom on the lit high-detail meshes', () => {
   const raw = gunzipSync(readFileSync('public/assets/three-jade-capital/shade.bin'));
   const tables = readShade(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
@@ -434,7 +435,7 @@ it('checks sight lines, step heights and headroom on the lit high-detail meshes'
     disposables.dispose();
     m.dispose();
   }
-});
+}, 15_000);
 
 it('faces the four painted bands toward the open passage at Wangyue', () => {
   const geometry = part('moon', 1);

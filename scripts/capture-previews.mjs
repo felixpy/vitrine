@@ -25,6 +25,35 @@ const VIEWPORT_H = socialOnly ? 630 : 600;
 
 const SCENE_SCRIPTS = [
   {
+    id: 'three-jade-capital',
+    bitrate: '1520k',
+    durationMs: 8400,
+    posterDelayMs: 180,
+    readyCheckJs: "window.__STAGE__.actions().includes('getCapital')",
+    timeline: [
+      {
+        atMs: 0,
+        js: `(async()=>{
+          const s=window.__STAGE__;
+          s.setManualLoop(true);
+          s.reset();
+          for(let i=0;i<26;i++)await s.stepFrame(1/60);
+        })()`,
+      },
+    ],
+    frameJs: (t, dt) => `(async()=>{
+      const s=window.__STAGE__;
+      const view=${t < 0.375 ? 1 : t < 0.71 ? 2 : 3};
+      if(s.call('getCamera').shot!==view){
+        s.call('setShot',view);
+        const lead=view===2?37:44;
+        for(let i=0;i<lead;i++)await s.stepFrame(.1);
+        for(let i=0;i<16;i++)await s.stepFrame(0);
+      }
+      await s.stepFrame(${dt});
+    })()`,
+  },
+  {
     id: 'three-stormglass',
     bitrate: '1280k',
     durationMs: 7200,

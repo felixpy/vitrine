@@ -14,6 +14,7 @@ export type SoundEffectType =
   | 'metallicRicochet'
   | 'cannonBoom'
   | 'artilleryThud'
+  | 'templeBell'
   | 'shrineChime'
   | 'fireCrack';
 

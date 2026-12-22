@@ -274,6 +274,38 @@ export function triggerFoleyEffect(
       break;
     }
 
+    case 'templeBell': {
+      // Close mode pairs give a large casting its slow beating decay.
+      const modes = [
+        [68.9, 0.163, 5.67],
+        [69.38, 0.097, 5.21],
+        [139.21, 0.137, 5.81],
+        [140.02, 0.113, 5.43],
+        [184.7, 0.076, 3.25],
+        [260.68, 0.072, 3.64],
+        [291.12, 0.077, 3.22],
+        [379.6, 0.032, 2.16],
+        [524.61, 0.036, 1.716],
+        [735.1, 0.023, 1.43],
+        [992.3, 0.024, 0.97],
+        [1247.8, 0.021, 0.318],
+      ] as const;
+      for (const [frequency, amplitude, decay] of modes) {
+        const voice = ctx.createOscillator();
+        const env = ctx.createGain();
+        voice.frequency.value = frequency * pitch;
+        env.gain.setValueAtTime(0, now);
+        const peak = amplitude * gainAmount;
+        env.gain.linearRampToValueAtTime(peak, now + 0.007 * decay);
+        env.gain.exponentialRampToValueAtTime(peak * 0.106, now + 0.573 * decay);
+        env.gain.exponentialRampToValueAtTime(0.00001, now + decay);
+        voice.connect(env).connect(out.input);
+        voice.start(now);
+        voice.stop(now + decay + 0.01);
+      }
+      break;
+    }
+
     case 'shrineChime': {
       const tap = ctx.createBufferSource();
       tap.buffer = host.getNoiseBuffer('white');
@@ -335,7 +367,10 @@ export function triggerFoleyEffect(
     }
   }
 
-  host.scheduleTimeout(() => {
-    out.disconnect();
-  }, 2600);
+  host.scheduleTimeout(
+    () => {
+      out.disconnect();
+    },
+    type === 'templeBell' ? 6100 : 2600,
+  );
 }

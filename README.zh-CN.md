@@ -24,11 +24,14 @@
 
 | 预览                                                                                                                                                                     | 作品                                                                                                                  | 一句话介绍                                                       |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| [<img src="docs/previews/three-jade-capital.webp" width="220" alt="云海上的白玉天阶" />](https://felixpy.com/vitrine/scenes/three-jade-capital)                          | [**Jade Capital（天宫）**](https://felixpy.com/vitrine/scenes/three-jade-capital)                                     | 从十一处远景看五座宫城、天阶上的行人与云中的飞瀑。               |
 | [<img src="docs/previews/three-stormglass.webp" width="220" alt="风暴中的灯塔灯室" />](https://felixpy.com/vitrine/scenes/three-stormglass)                              | [**Stormglass**](https://felixpy.com/vitrine/scenes/three-stormglass)                                                 | 在灯室绕着菲涅耳透镜走一圈，或操控无人机看月光下的海浪撞上礁石。 |
 | [<img src="docs/previews/three-cirrus-flight.webp" width="220" alt="阿尔卑斯山飞行实机预览" />](https://felixpy.com/vitrine/scenes/three-cirrus-flight)                  | [**Cirrus SR22T G7 — Real-Earth Flight**](https://felixpy.com/vitrine/scenes/three-cirrus-flight)                     | 驾驶西锐 SR22T G7，沿少女峰上空的观景航线巡航，或飞向无尽海洋。  |
 | [<img src="docs/previews/three-leopard-battlefield.webp" width="220" alt="战火断街 · 豹 2A7V 动态预览" />](https://felixpy.com/vitrine/scenes/three-leopard-battlefield) | [**Leopard 2A7V — Urban Combat（战火断街 · 豹 2A7V）**](https://felixpy.com/vitrine/scenes/three-leopard-battlefield) | 夜色断街十字路口，装甲跳弹、120mm 主炮后坐力与钠灯光束交织。     |
 | [<img src="docs/previews/three-impossible-portals.webp" width="220" alt="不可能之门：未知駅 动态预览" />](https://felixpy.com/vitrine/scenes/three-impossible-portals)   | [**Impossible Portal Station（不可能之门：未知駅）**](https://felixpy.com/vitrine/scenes/three-impossible-portals)    | 雨夜无人站台中央，缓慢旋转的青铜双面门连通雨夜东京与金秋京都。   |
 | [<img src="docs/previews/three-snowy-river.webp" width="220" alt="独钓寒江雪 动态预览" />](https://felixpy.com/vitrine/scenes/three-snowy-river)                         | [**Solitary Angler on Snowy River（独钓寒江雪）**](https://felixpy.com/vitrine/scenes/three-snowy-river)              | 孤舟垂钓的大熊猫漂泊在澄澈寒江上，岸边是灯火江南木屋与雪松悬崖。 |
+
+**Jade Capital（天宫）** 从汉白玉长廊望出去。按 `R` 后接着按 `2`，看鲲从天阶左侧的云中探头。按 `3` 看仙鹤飞过月门，按 `R` 后接着按 `0` 看尾鳍沉入云海。按住鼠标左键拖动可环顾四周，松手停在当前角度。重选当前机位即可回正。前十个机位按 `1`–`9`、`0` 顺序排列。按 `P` 到松台，透过松枝远望太微殿。按 `←` / `→`、双击或左右滑动切换机位。按 `T` 开关每十秒换一景的轮播。按 `C` 可分别调节风速、鲲身的星光和通透度。素材来源和烘焙流程见[制作笔记](studio/three-jade-capital/README.md)。
 
 **阿尔卑斯山飞行 Demo** 从少女峰东南方的 12,000 米高空开始。飞机会沿七个航点自动巡航。轻点 `A` / `D` 微调，长按逐渐压坡度，松开后机翼自动回平。`Q` / `E` 控制方向舵。两组按键都能接管飞行。`W` / `S` 调速，`P` 切换自动驾驶，`1`–`5` 切换视角，`2` 进入驾驶舱。
 
@@ -63,7 +66,7 @@ pnpm install
 pnpm dev
 ```
 
-在支持 WebGPU 的浏览器中打开 `http://localhost:5173/`（Chrome / Edge / Safari Technology Preview，不支持时自动降级 WebGL2）。
+在支持 WebGPU 的浏览器中打开 `http://localhost:5173/`（Chrome / Edge / Safari Technology Preview）。Jade Capital 需要 WebGPU。支持 WebGL2 的场景会在必要时自动降级。
 
 ```sh
 pnpm format:check   # Oxfmt 格式校验

@@ -1,13 +1,17 @@
+import { sceneRedirect } from '@app/scene-redirect';
 import { getSceneById } from '@app/scene-registry';
 import { SceneShell } from '@components/SceneShell';
 import { Button } from '@ui-sdk/react/button';
-import { useNavigate, useParams } from 'react-router';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 
 export function SceneRoutePage() {
   const { sceneId } = useParams<{ sceneId: string }>();
   const navigate = useNavigate();
-  const scene = getSceneById(sceneId);
+  const { pathname, search, hash } = useLocation();
+  const redirect = sceneRedirect(pathname);
+  if (redirect) return <Navigate to={{ pathname: redirect, search, hash }} replace />;
 
+  const scene = getSceneById(sceneId);
   if (!scene) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] p-6 text-[var(--ink-primary)]">

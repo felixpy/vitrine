@@ -119,6 +119,20 @@ describe('Cloudflare Worker routing & asset headers', () => {
     },
   );
 
+  it.each(['GET', 'HEAD'])(
+    'serves the canonical Jade Capital URL directly on %s',
+    async (method) => {
+      const { env, fetchMock } = createMockEnv();
+      const origin = 'https://vitrine.felixpy.com';
+      const path = '/scenes/three-jade-capital?shot=3&clean=1';
+      const response = await worker.fetch(new Request(origin + '/vitrine' + path, { method }), env);
+      expect(response.status).toBe(200);
+      expect(response.headers.has('Location')).toBe(false);
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(fetchMock.mock.calls[0]?.[0].url).toBe(origin + path);
+    },
+  );
+
   it('handles CORS preflight OPTIONS requests for static assets with 204', async () => {
     const { env, fetchMock } = createMockEnv();
 

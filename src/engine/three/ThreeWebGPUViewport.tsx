@@ -46,6 +46,8 @@ export function createCappedHdrRenderTarget(
 }
 
 export interface ThreeWebGPUContext {
+  /** Aborts as soon as the viewport unmounts, including during async setup. */
+  readonly signal: AbortSignal;
   readonly container: HTMLDivElement;
   readonly canvas: HTMLCanvasElement;
   readonly renderer: THREE.WebGPURenderer;
@@ -83,6 +85,7 @@ export interface ThreeWebGPUViewportProps {
   maxDpr?: number;
   antialias?: boolean;
   alpha?: boolean;
+  reversedDepthBuffer?: boolean;
   toneMapping?: THREE.ToneMapping;
   toneMappingExposure?: number;
   cameraFov?: number;
@@ -102,6 +105,7 @@ export function ThreeWebGPUViewport({
   maxDpr = 2,
   antialias = true,
   alpha = false,
+  reversedDepthBuffer = false,
   toneMapping = THREE.ACESFilmicToneMapping,
   toneMappingExposure = 1.0,
   cameraFov = 46,
@@ -120,6 +124,7 @@ export function ThreeWebGPUViewport({
     const container = containerRef.current;
     if (!container) return;
 
+    const lifetime = new AbortController();
     let cancelled = false;
     let initialized = false;
     let rafId = 0;
@@ -141,6 +146,7 @@ export function ThreeWebGPUViewport({
     const renderer = new THREE.WebGPURenderer({
       antialias,
       alpha,
+      reversedDepthBuffer,
       powerPreference: 'high-performance',
     });
 
@@ -229,6 +235,7 @@ export function ThreeWebGPUViewport({
         }
 
         const ctx: ThreeWebGPUContext = {
+          signal: lifetime.signal,
           container,
           canvas,
           renderer,
@@ -356,6 +363,7 @@ export function ThreeWebGPUViewport({
 
     return () => {
       cancelled = true;
+      lifetime.abort();
       cancelAnimationFrame(rafId);
 
       const teardown = () => {
@@ -385,6 +393,7 @@ export function ThreeWebGPUViewport({
     cameraNear,
     maxDpr,
     pauseWhenHidden,
+    reversedDepthBuffer,
     telemetry,
     toneMapping,
     toneMappingExposure,

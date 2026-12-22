@@ -6,7 +6,7 @@ import { AgXToneMapping } from 'three/webgpu';
 import { NEAR, FAR, DEFAULT_PARAMS, type SceneParams } from './config/constants';
 import { cameraMenu } from './config/shots';
 import { createScene } from './scene';
-import { CameraSwitcher } from './ui/CameraSwitcher';
+import { CameraSwitcher } from '@components/CameraSwitcher';
 
 export default function Stormglass() {
   const runtime = useSceneRuntime();
@@ -224,7 +224,7 @@ export default function Stormglass() {
         toneMapping={AgXToneMapping}
       />
       <SceneHud>
-        <CameraSwitcher active={view} onSelect={selectView} />
+        <CameraSwitcher views={cameraMenu} active={view} onSelect={selectView} />
       </SceneHud>
     </>
   );

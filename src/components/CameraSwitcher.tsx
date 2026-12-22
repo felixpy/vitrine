@@ -2,28 +2,41 @@ import { useMediaQuery } from '@app/use-media-query';
 import { Button } from '@ui-sdk/react/button';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover';
 import { Camera, Check, ChevronDown } from 'lucide-react';
-import { cameraMenu } from '../config/shots';
+
+interface CameraView {
+  number: number;
+  title: string;
+  shortcut: string;
+  detail: boolean;
+}
 
 interface CameraSwitcherProps {
+  views: readonly CameraView[];
+  moreLabel?: string;
   active: number | null;
   onSelect: (number: number) => void;
 }
 
-const primary = cameraMenu.filter((view) => !view.detail);
-const details = cameraMenu.filter((view) => view.detail);
 const segment =
   'flex h-8 cursor-pointer items-center justify-center gap-2 rounded-full px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white hover:bg-white/10 hover:text-white aria-pressed:bg-[#e4edf7] aria-pressed:text-[#151b23]';
 const keycap =
   'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] border border-current/25 font-mono text-[10px] font-medium opacity-80';
 
-export function CameraSwitcher({ active, onSelect }: CameraSwitcherProps) {
+export function CameraSwitcher({
+  views,
+  moreLabel = 'Details',
+  active,
+  onSelect,
+}: CameraSwitcherProps) {
   const compact = useMediaQuery('(max-width: 1023px)');
-  const current = cameraMenu.find((view) => view.number === active);
+  const current = views.find((view) => view.number === active);
+  const primary = views.filter((view) => !view.detail);
+  const details = views.filter((view) => view.detail);
   const triggerTitle = compact
     ? (current?.title ?? 'Views')
     : current?.detail
       ? current.title
-      : 'Details';
+      : moreLabel;
 
   return (
     <fieldset
@@ -69,7 +82,7 @@ export function CameraSwitcher({ active, onSelect }: CameraSwitcherProps) {
           aria-label="Choose camera view"
           className="z-40 grid max-h-[calc(100dvh-6rem)] w-[calc(100vw-24px)] grid-cols-2 gap-1 overflow-y-auto rounded-2xl border border-white/[0.14] bg-[#0b0e14]/90 p-1.5 text-[#dce3ef] shadow-[0_16px_44px_rgba(0,0,0,0.42)] backdrop-blur-xl min-[480px]:w-[336px]"
         >
-          {(compact ? cameraMenu : details).map(({ title, number, shortcut }) => (
+          {(compact ? views : details).map(({ title, number, shortcut }) => (
             <PopoverClose
               key={number}
               className="flex h-11 cursor-pointer items-center gap-2 rounded-[10px] px-2 text-left text-xs font-medium transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-1 focus-visible:outline-white aria-pressed:bg-white/15 aria-pressed:text-white max-[360px]:gap-1 max-[360px]:px-1.5 md:h-9"

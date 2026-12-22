@@ -1,3 +1,4 @@
+import { sceneRedirect } from '../src/app/scene-redirect';
 import {
   BASE_PREFIX,
   isCrossOriginAssetPath,
@@ -24,11 +25,11 @@ export default {
 
     // The asset binding canonicalizes HTML paths relative to its own root,
     // which would drop the public mount point when followed through the proxy.
-    const scene = /^\/scenes\/([a-z0-9-]+)(?:\/|\.html)$/.exec(strippedPath);
-    if (scene && (request.method === 'GET' || request.method === 'HEAD')) {
+    const redirect = sceneRedirect(strippedPath);
+    if (redirect && (request.method === 'GET' || request.method === 'HEAD')) {
       return new Response(null, {
         status: 308,
-        headers: { Location: BASE_PREFIX + '/scenes/' + scene[1] + url.search },
+        headers: { Location: BASE_PREFIX + redirect + url.search },
       });
     }
 

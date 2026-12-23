@@ -23,9 +23,8 @@ a mechanism weight. A quiet background can make the contact easier to hear.
   from local excitations at edges and openings. Condition both on the same airflow, with
   appropriate delays and bandwidth. Listen for a loop period and unrelated modulation.
 
-Compare identical movement commands on a clear path and against a wall. At the stop,
-footfalls and any step-driven camera motion should cease together. Then open a passage to a
-stationary source and listen for a change in arrival direction without moving the source.
+With an embodied listener, compare the same command on a clear path and against a wall.
+At the stop, new footfalls and step-driven camera motion should cease together.
 
 ## Propagation and perspective
 
@@ -37,10 +36,11 @@ arrivals smoothly as visibility changes. A single ray may switch abruptly at an 
 For propagation in air near room temperature, `pathLength / 343` seconds is a starting delay
 in metres. Avoid duplicating a delay already in a recording or impulse response.
 
-Hold the source fixed and cross a boundary in both directions. Check apparent direction,
-direct-to-reverberant balance, high-frequency loss and continuity of the tail. A listener
-cut can change the received signal without retriggering the source. Check the mix from the
-actual camera or listener position, at rest and during the loudest interaction.
+Hold the source fixed. Turn in place, then move across an opening and back. Separate a
+change of bearing from a change in the acoustic path. For an extended source, listen
+near both ends. The nearest audible section can be far from the object's center. A cut
+can change what reaches the listener without retriggering the source. For events already
+in flight see [arrival timing](references/web-audio-profile.md#listen-across-a-cut).
 
 ## Playback and delivery
 

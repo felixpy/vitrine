@@ -39,6 +39,53 @@ For matched live experiments see [controlled comparisons](controlled-comparisons
 operator sightlines. Check secondary paths before deprioritizing a defect found by a debug
 camera. Its shadow, reflection or transmitted image may appear in the delivered view.
 
+**Readable details** — Follow a claim on a gauge, map or inscription back to the world
+it describes. Check units, orientation and legibility from the intended position. A live
+reading may change with the mechanism while the engraved rating and a past entry in a
+log stay fixed.
+
+### Test the opportunity to see
+
+A selected frame proves that a composition exists. To test whether it reaches the viewer,
+start from the actual entry point with controls visible. Watch once without steering
+toward the known detail. When is there enough information to recognize the action?
+Compare the interval when the subject is on screen with the interval when it is readable.
+A fast pan, backlight, nearby movement or label can consume most of the second interval.
+
+For an event behind a foreground edge, follow a distinguishing feature through approach,
+occlusion and exit. Inspect the moment it becomes recognizable at normal speed. Shift
+the entry time or aspect ratio. If the action happened but the cue disappeared, try a
+change in placement, timing or competing motion before enlarging the subject. For an
+intentional surprise, check that the quiet view also holds up on its own.
+
+For a still composition, try covering the point of interest, then uncover it. If the eye
+follows the same competing edge both times, examine the contrast hierarchy.
+
+An informed reviewer can locate a cue that a newcomer misses or interprets differently.
+Where a fresh response is available, ask what happened before naming the intended effect.
+Otherwise report what the picture makes possible and where another reading remains plausible.
+Audience retention needs its own evidence.
+
+### Review a revision
+
+For a choice between directions, experience each as intended under the same delivery
+constraints. For a claim about cause, match the other plausible drivers or qualify the
+claim. If a new cut feels more imposing, try the old picture with the new sound before
+crediting the lens. Watch the whole passage again after the diagnostic comparison.
+
+Locate the requested change relative to a stable landmark or event. Compare with the
+take that showed the problem and, if different, the one that best preserved a valued
+quality. A brighter panel may make a hand legible and erase a reflected face that
+explains the gesture. Check both readings as the hand moves. A pixel difference can
+locate the change. Judging its value depends on whose action the scene is about.
+
+Choose a condition likely to overturn the verdict. Independent motions can align long
+after the opening. Inspect a crossing, a near miss and the return to rest where relevant.
+Shift a controllable state or the viewer's arrival to expose a different overlap.
+When a brief permits temporary concealment, judge what remains understandable through it.
+If the change affects a shared source, trace which views or edits inherit it. A repair
+in a cut establishes only what changed in that cut.
+
 ---
 
 ## 2. Lens Optics & Subject-Driven Framing
@@ -141,6 +188,13 @@ The opening can establish the subject in a single deliberate hold or reveal a re
 motion. Watch the first delivered frames at speed. Check that startup artifacts are gone, the
 eye has time to find the subject and the next view preserves the intended sense of movement.
 For a seamless loop, inspect the wrap as closely as a cut.
+
+For a demonstration, compare the cut with the uninterrupted action. Let a change of
+light, a moving edge or a sound carry attention into the next view when it helps. Check
+the last readable state on one side and the first on the other with titles hidden.
+If a comparison shows a technical layer, align pose, lens, time and crop. Distinguish an
+actual intermediate buffer from an illustrative overlay or a reconstructed early state.
+Restore the intended type, sound and controls for the final viewing.
 
 ### Joint shutter and aperture integration
 

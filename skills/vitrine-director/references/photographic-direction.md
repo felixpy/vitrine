@@ -64,6 +64,39 @@ a distant object. One aperture layout can serve all three. It may need different
 in each use. Preserve legibility at the receiver even if the holes are individually invisible
 to the eye. With a changed design, inspect the transmitted pattern as well as the object.
 
+## Stage a discovery
+
+Find what someone familiar with the subject would recognize without a label. In a
+print shop, the gap in a row of type, the inverted letters on the block and the fresh
+impression can describe the same act. An overhead view might make the reversal obvious.
+A low view might reveal the shallow relief through ink catching the light. Try the view
+that changes what the viewer understands, even if another shows more of the model.
+
+For a vast or invented place, find a believable route through the picture. Let the eye
+follow a familiar interval as it recedes, disappears behind an obstruction and returns.
+Check the implied size against something independent such as the travel time of a moving
+object. If the place reads as a miniature, test the spacing, perspective, relative speeds
+and atmospheric separation separately. Keep deliberate distortions that serve the work.
+A close view can show how the same structure is made. A distant one may be the only place
+where its purpose is clear.
+
+For a fleeting event, watch a fresh arrival with no advance knowledge of where to look.
+Then enter late, wait through a quiet interval or look away and return. Distinguish a
+missed cue from an event that never occurred. An earlier shadow, an opening in the
+composition or a trace left behind can make an event legible without extending it.
+If the encounter is deliberately rare, judge what sustains the scene during its absence.
+
+For a group in motion, watch the gaps between silhouettes at speed. What moves together
+and what has a reason to differ? A row of sails can show a gust passing along a quay
+through the order in which they fill. Giving each sail an unrelated random phase would
+lose that direction. A single slack sail in the lee of a building can reveal its shelter.
+
+When several views share a world, consider what each reveals that the others conceal.
+A first entrance can be staged. Once the viewer has witnessed an action, switching views
+midway should give the intended next observation. Replaying the start on every cut makes
+an ongoing event feel like a button. Independent studies, explicit replays and editorial
+time jumps can have a different relationship to time.
+
 ## Distinguish plausible causes
 
 Pick an inexpensive observation that would give different answers for competing causes.

@@ -57,10 +57,12 @@ export async function createRenderer(
 }
 ```
 
-- Always guard async unmount with a `cancelled` flag, chain `initPromise.finally(teardown)`, and
-  call `renderer.dispose()` **only** if `init()` resolved.
+- Handle unmount during initialization. Prevent late attachment and release owned resources
+  on settlement, including the failure path. Dispose a successfully initialized renderer
+  once, after its last use.
 - Detect WebGPU strictly via `backend.isWebGPUBackend` after `init()` (never `'gpu' in navigator`).
-  Gate compute shaders and storage buffers behind `isWebGPU` with a reduced fallback.
+  Verify the features needed by the selected path. If the host permits another backend,
+  check the fallback explicitly. Report an unmet backend requirement when applicable.
 
 ## 2. Shared Deterministic Clock & `ResizeObserver`
 
@@ -112,7 +114,7 @@ mat.roughnessNode = mix(float(0.85), float(0.18), uWet);
 mat.metalnessNode = float(0);
 const height = mx_fractal_noise_float(positionLocal.mul(40.0), 3, 2.0, 0.5);
 mat.normalNode = proceduralBumpNormal(height, 0.004); // see tsl-surface-and-bump.md
-// Vertex displacement: read positionLocal (never positionWorld) inside positionNode
+// The final model transform still applies to the displaced local position.
 const sway = positionLocal.x.add(uElapsed).sin().mul(0.02).mul(positionLocal.y);
 mat.positionNode = positionLocal.add(vec3(sway, 0, 0));
 mat.emissiveNode = color('#ff8a3c').mul(2.5); // linear HDR > 1 before tone mapping

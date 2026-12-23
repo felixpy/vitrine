@@ -41,15 +41,47 @@ delivery and hardware requirements.
 **unverified**, run static checks (`lint`, `typecheck`, `build`, asset audits, `image_audit.py` on
 provided frames), and identify the missing evidence.
 
+## Turn a fix into a regression test
+
+Reproduce the fault with the shortest meaningful change of state. Prefer an observation
+that would fail on the earlier work, even if a new implementation removes the original
+code path. If the earlier version is unavailable, introduce a harmless offset in a local
+test or use a known counterexample to see whether the check can detect it.
+
+- **Clipping at a particular aspect** — Vary the viewport through the layout change.
+  Project the landmarks that define the subject using the final camera and compare them
+  with the actual visible area and control bounds. An anchor inside the frame can still
+  be hidden. Check occlusion in the delivered image. Try a buffer resize without a layout
+  change to distinguish an aspect error from a quality adjustment.
+- **Lost contact** — Across the loaded interval, measure a point on the moving object
+  relative to the support it touches. Check the resolved geometry independently of the
+  intended path. A non-slipping contact and an unobstructed release require different
+  observations. Check a reverse approach or a different object size.
+- **A pop under pressure** — Repeat the same motion with a short stall, sustained load
+  and recovery. Check the first changed frame at each boundary. Compare the live path
+  with each quality setting held fixed where possible. Include timing, apparent position
+  and the response of an unaffected feature.
+
+Start with the suspected boundary and narrow the failing interval. Inspect a neighborhood
+on either side, including combinations such as a turn during a quality change. Derive
+tolerances from the scale of the actual defect, repeat variation and the consequences
+of missing it. Keep art judgments in the visual comparison. A new design can change
+composition, part counts or even the appropriate test.
+
 ## Deterministic capture and example deliverables
 
-For frame-exact work use `window.__STAGE__`. Match output pixels, wait for the actual stage and
+With `window.__STAGE__`, match output pixels, wait for the actual stage and
 its assets, enter manual mode, await reset and apply the initial camera and controls. Count any
 positive-time warm-up in the timeline. Use `stepFrame(0)` for a redraw when appropriate. Check
 which histories still accumulate. Drive animation, audio cues and active simulation from stepped
 time with reproducible inputs. Inspect the first **delivered** frame for loading artifacts.
 
-Common delivery profiles follow. Match the requested medium, framing and pacing.
+Report the resolution of the rendered image separately from the encoded frame size.
+Check a moving fine edge in the working image and the decoded deliverable. Compare an
+adaptive pass at its lowest observed resolution with the reference. If an offline path
+uses extra samples or a different lens, say which observations apply to the live scene.
+
+The profiles below are examples. Choose the format and framing for the requested medium.
 
 | Deliverable        | Spec                                                                                                                                               |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |

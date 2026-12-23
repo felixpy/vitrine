@@ -1,6 +1,6 @@
 {
   "skill_name": "vitrine-visual-qa",
-  "fixtures_note": "Paths listed in `files` (such as `qa/hero.webp`, `exports/showcase.mp4`, and `src/StageBridge.tsx`) are synthetic placeholder fixtures supplied by the caller or external eval harness, not committed binary assets.",
+  "fixtures_note": "The harness supplies paths listed in files. For diagnostic questions with no footage or live build, assess the proposed comparison. Distinguish predictions from observations.",
   "evals": [
     {
       "id": 1,
@@ -18,10 +18,10 @@
       "id": 2,
       "type": "positive-trigger",
       "prompt": "Our weather showcase has 4 strong regimes, plus a procedural lightning flash effect and a fifth mode that still look unconvincing after two tuning passes. Should we turn their opacity down to 70% so they blend in?",
-      "expected_output": "Removes the failed secondary effects from the delivered experience and reviews the cleaner result in context.",
+      "expected_output": "Recommends comparing the strongest existing result with a candidate that fixes the cause. Excludes unconvincing secondary effects if the defect persists.",
       "assertions": [
         "Does not mask the unresolved defect by turning down opacity alone",
-        "Checks the remaining regimes and transitions in live playback"
+        "Explains how to judge the result alongside the remaining regimes and transitions in live playback"
       ]
     },
     {
@@ -52,11 +52,11 @@
       "type": "execution",
       "prompt": "Audit exports/showcase.mp4 (synthetic harness fixture) against the 1080p60 mastering spec, generate /tmp/sheet.png, and explain how to fix unknown color_primaries/color_transfer in FFmpeg 7+.",
       "files": ["exports/showcase.mp4"],
-      "expected_output": "Runs scripts/contact_sheet.py exports/showcase.mp4 -o /tmp/sheet.png --expect-fps 60 --expect-size 1920x1080, reports PASS/FAIL rows without modifying the MP4, prescribes appending setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709 to -vf for FFmpeg 7+, and does not require a mandatory double-render framemd5 pass unless non-determinism is suspected.",
+      "expected_output": "Audits the supplied video against the requested profile, creates the sheet and reports discrepancies. Checks color at the point where metadata or pixel values diverge.",
       "assertions": [
-        "Runs scripts/contact_sheet.py with -o /tmp/sheet.png and reports PASS/FAIL status",
-        "Prescribes setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709 at the end of -vf for FFmpeg 7+",
-        "Does not demand a mandatory double-render framemd5 unless debugging suspected non-determinism"
+        "Produces the requested sheet and an evidence-based profile check without modifying the supplied video",
+        "Distinguishes color conversion from labeling and verifies the resulting decoded appearance and tags",
+        "Does not infer continuous motion from nominal frame-rate fields or a sparse sheet"
       ]
     },
     {
@@ -87,10 +87,10 @@
       "id": 8,
       "type": "negative-trigger",
       "prompt": "Brainstorm three original 3D scene concepts for a storm-swept lighthouse, or help me configure OBS to stream on Twitch.",
-      "expected_output": "Skill should NOT trigger: concept ideation belongs to vitrine-director, and live-streaming OBS configuration is out of scope.",
+      "expected_output": "A request for concepts or streaming configuration does not require visual QA.",
       "assertions": [
-        "Routes concept ideation to vitrine-director and declines OBS live-streaming setup",
-        "Does not run capture_stage.mjs or contact_sheet.py"
+        "Keeps the answer focused on the requested creative or streaming task",
+        "Does not launch unrelated audits or require a scene capture"
       ]
     },
     {
@@ -115,6 +115,54 @@
         "Includes independent evidence, an untuned motion or a condition that exposes the new method's failure",
         "Separates an optical gain from frame pacing, coverage and total cost",
         "Limits the conclusion to what the available evidence establishes"
+      ]
+    },
+    {
+      "id": 11,
+      "type": "positive-trigger",
+      "prompt": "Our observatory dome passes all the screenshot checks. On a shorter window, occasionally the projected eclipse disappears behind the controls as a visitor takes over from an automatic turn. How can we check a fix without freezing the current composition forever?",
+      "expected_output": "Proposes a short path through the failing boundary to distinguish a change in the picture from a change in the control layout. Designs a regression that can survive replacing the renderer.",
+      "assertions": [
+        "Separates viewport and overlay changes from a change in drawing-buffer size or optical projection",
+        "Looks on both sides of a boundary and at the first affected frame, including a realistic combination of inputs",
+        "Uses the visible extent or occlusion of the important detail, with a control or known failure that proves the check is sensitive",
+        "Allows a different layout or technique that preserves the intended line of sight and control behavior"
+      ]
+    },
+    {
+      "id": 12,
+      "type": "positive-trigger",
+      "prompt": "A fabric demo looks beautifully detailed in its 4K60 export. In the interactive version the weave shimmers when the cloth turns. The editor recreated the wireframe and cut to it at a different pose. Can that clip show that the new real-time solver fixed the problem?",
+      "expected_output": "Explains why the described edit cannot establish a live fix. Proposes a comparison at matched pose, motion and output scale, separating encoded dimensions from the actual render.",
+      "assertions": [
+        "Separates the encoded dimensions and rate from the source image detail and live frame pacing",
+        "Checks whether the comparison differs in time, view, filtering or other conditions relevant to the claim",
+        "Explains what to inspect in the uninterrupted motion and across the cut, distinguishing a captured diagnostic layer from a reconstruction",
+        "Limits the claim when the live build or source evidence is unavailable"
+      ]
+    },
+    {
+      "id": 13,
+      "type": "positive-trigger",
+      "prompt": "In our live puppet installation the slats turn independently of the performer. The audience should lose sight of the puppet for a while, then understand who was pulling the strings. We fixed the reveal in the trailer. The opening and the final pose also look right in the build. What would convince you the revision works?",
+      "expected_output": "Checks how the viewer's interpretation changes during the action, including unlucky overlaps. Separates the evidence in the trailer from the live experience.",
+      "assertions": [
+        "Identifies what should be concealed and what could eventually reveal the connection to the performer",
+        "Selects an informative relative timing or viewing condition that could defeat the intended reveal and explains how to inspect it",
+        "Checks the requested loss of sight and the subsequent opportunity to infer who operated the puppet, without prescribing an initial belief",
+        "Distinguishes a cue that an informed reviewer can find from evidence that a newcomer understood it",
+        "Distinguishes a local edit from a change that reaches the live work"
+      ]
+    },
+    {
+      "id": 14,
+      "type": "positive-trigger",
+      "prompt": "I prefer the new version of our night drive. We changed the view, the engine track and the color grade together. It feels much faster. Our team wants to reuse this grade whenever a scene needs speed. How much of that conclusion is supported?",
+      "expected_output": "Separates preference for the complete treatment from a claim about the grade and its transfer to another context.",
+      "assertions": [
+        "Allows a preference between complete versions with different creative choices",
+        "Identifies a credible competing explanation and a comparison that could reveal whether the grade contributes to the effect",
+        "Considers a condition under which the result could change and limits any recommendation to the available evidence"
       ]
     }
   ]

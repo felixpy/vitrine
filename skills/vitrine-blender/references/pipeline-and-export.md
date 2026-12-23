@@ -164,6 +164,22 @@ def height_to_normal(h, strength=4.0):  # wrap-around Sobel, OpenGL +Y-up (flip 
     return n / np.linalg.norm(n, axis=2, keepdims=True) * 0.5 + 0.5
 ```
 
+### Check the decoded correspondence
+
+An external array indexed by vertex depends on the final vertex order. An export can split
+vertices at texture seams, a simplifier can merge them and a compressor can reorder them.
+Use the intended decoder. Compare an asymmetric landmark on each side of a seam, especially
+where two coincident positions have different normals, UVs or motion. Check a painted test
+value at the rendered receiver. A byte count or a bounds check misses a reordered array.
+
+Carry the data through the same transformation as the mesh, transfer with a verified map,
+or bake against the final decoded layout. A join on position alone loses the distinction
+between overlapping skins. For a spatial field, check origin, extent, sample centers and
+the transform of the actual instance. Move one distinctive feature in a test build. If
+contact, visibility or wear stays behind, find which derived asset still uses the old
+inputs. Regenerate the affected set together. Stable identifiers or input fingerprints
+help when independent builds can serve incompatible versions.
+
 ## 6. `.blend` Save & Single-Codec GLB Export
 
 ```python

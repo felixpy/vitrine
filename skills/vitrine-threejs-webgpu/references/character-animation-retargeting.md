@@ -5,9 +5,9 @@ source rigs and NLA clips in Blender via `vitrine-blender` (`characters-fauna-an
 
 ## 1. Deterministic `AnimationMixer` & Stage Protocol `reset()`
 
-Advance `mixer.update(dt)` strictly from the clamped stepped `dt` (never `Clock.getDelta()` or
-`performance.now()`). Inside `stage.reset()`, call `mixer.update(0)` after playing the initial clip
-so frame-0 bone transforms overwrite stale previous-frame poses immediately:
+Advance animation by the simulation time actually consumed. A separate wall clock or a
+second delta clamp can put a gait out of phase with the ground. In this example,
+`mixer.update(0)` evaluates the initial pose immediately after reset.
 
 ```ts
 export function resetMixer(
@@ -54,8 +54,9 @@ action.setLoop(THREE.LoopRepeat, Infinity).reset().setEffectiveWeight(0.75).play
 ## 3. Multi-Instance Cloning & Runtime Retargeting (`SkeletonUtils`)
 
 Standard `gltf.scene.clone()` leaves cloned `SkinnedMesh`es bound to the **original** skeleton.
-Always clone rigs via `SkeletonUtils.clone(gltf.scene)` (shares Geometry/Material, clones
-Bones/Skeleton, re-calls `mesh.bind()`).
+For independent poses, `SkeletonUtils.clone(gltf.scene)` shares geometry and materials,
+clones bones and skeletons, and rebinds the meshes. Include the bones under the cloned
+root. Move one instance and verify the original pose stays put.
 
 ### `SkeletonUtils.retargetClip` (`three@0.187.0` exact contract)
 
@@ -101,10 +102,18 @@ targetMesh.skeleton.pose(); // restore bind pose after sampling
 
 ## 4. Analytical 2-Bone Foot IK (Law of Cosines + Pole Vector)
 
-Run **after** `mixer.update(dt)` and `root.updateMatrixWorld(true)`, before `renderer.render()`.
-Lower pelvis by `min(leftDeltaY, rightDeltaY)` (clamped `<= 0.35 m`) **before** solving both legs on
-stairs so the lower leg never hyperextends past `a + b`. Raycast downward from `(ankle.x, ankle.y + 0.5, ankle.z)`
-(`maxDist = 1.1 m`, excluding character mesh) and add `ankleHeight` (`~0.09 m`).
+Evaluate the animated pose and its world transforms before the solve. Distinguish a
+planted contact from a swinging foot. On touchdown, record the loaded part of the sole
+relative to its support. Carry it with that support until transfer or roll-off. A fresh
+ray under the animated ankle each frame can slide down a slope or select the next step.
+Check the sole offset and orientation against the actual support surface.
+
+Compare hip-to-target distance against the reach of each leg. Adjust the pelvis, stance
+or planned foothold if the constraints disagree. A reach clamp protects the solver but
+can leave a foot visibly floating. For the free foot, check heel and toe clearance over
+the whole swing. A straight interpolation between valid endpoints can cross an obstacle.
+Inspect both travel directions, a turn and a change of gradient. Track drift in the
+support frame while loaded and compare the final skinned pose with the target.
 
 ```ts
 // Reuse module-level scratch Vector3 / Quaternion instances in production to avoid GC.
@@ -163,13 +172,14 @@ export function solveTwoBoneIK(
 }
 ```
 
-## 5. Damped Head & Neck Gaze Look-At (`<= 45°` Clamp)
+## 5. Damped head and neck gaze
 
-Run **after** `mixer.update(dt)` and `root.updateMatrixWorld(true)`:
+This example assumes a particular range of motion and local axes. Fit the limits and
+distribution to the rig. Evaluate the base pose before applying the gaze.
 
 1. **Prevent unbounded drift on clips missing Neck/Head tracks:** cache `baseNeck` / `baseHead`
    quaternions and update them only when `!hasApplied || bone.quaternion.angleTo(appliedQuat) > 1e-5`.
-2. Transform `lookTargetWorld` and `headPos` into `chestBone` local space (`chestBone.matrixWorld.invert()`),
+2. Transform `lookTargetWorld` and `headPos` into `chestBone` local space (`scratch.copy(chestBone.matrixWorld).invert()`),
    compute `rawYaw = atan2(dx, dz)` and `rawPitch = atan2(dy, max(1e-4, hypot(dx, dz)))`.
 3. Fade gaze back to forward when target moves behind shoulders:
    `behindWeight = 1 - smoothstep(|rawYaw|, 65°, 105°)`. Clamp yaw `±45°`, pitch `±30°` (negate pitch
@@ -187,5 +197,5 @@ Run **after** `mixer.update(dt)` and `root.updateMatrixWorld(true)`:
    `previousBoneTexture` `DataTexture`s under WebGL2 and under WebGPU rigs exceeding the UBO bone
    limit `bones * 64 > getUniformBufferLimit()`, ~256 bones WebGL2 / ~1024 WebGPU; standard UBO-backed
    WebGPU rigs upload `boneMatrices` via UBOs, so don't expect bone entries in `renderer.info.memory.textures`).
-3. Dispose geometries, materials, and textures per `vitrine-threejs-webgpu` §3; verify `3×` remounts
-   return GPU memory and JS heap to baseline.
+3. Release owned resources after their last use, including geometry, materials and textures.
+   Check repeated remounts for growth. Keep assets used by other instances alive.

@@ -12,24 +12,23 @@ blender --background --factory-startup --python-exit-code 1 \
   --renders /tmp/<scene>-preflight
 ```
 
-- **Determinism:** `--factory-startup` ignores user add-ons; `--python-exit-code 1` fails non-zero
-  on uncaught exceptions. Reset via `bpy.ops.wm.read_factory_settings(use_empty=True)`, use
-  positional hash noise (not stateful RNG) for scatter, iterate sorted lists, and name objects
-  deterministically.
+- **Reproducibility** — The command requests factory startup and a failure status on
+  uncaught script errors. A seeded stream repeats for a fixed draw order. Key independent
+  variation to stable parts when inserting one object should leave its neighbors unchanged.
 - **Metric scale:** `1 Blender unit = 1 m` (`scene.unit_settings.scale_length = 1.0`). Author true
   dimensions from the start. If scale changes, recheck physical inputs and animation.
 - **Axis conjugation:** Blender is Z-up; glTF (`export_yup=True`) is Y-up: Blender `(x, y, z)` →
   glTF `(x, z, -y)` (**−Y faces glTF +Z**). Convert full 4×4 matrices by conjugation
-  `C @ M @ C.inverted()` (never remap Euler angles). See [pipeline and export](pipeline-and-export.md) `1–`2.
+  `C @ M @ C.inverted()`. See the axis example in [pipeline and export](pipeline-and-export.md).
 
 ## 2. 4-View Headless EEVEE Pre-Flight (`--renders`)
 
 Anchor dimensions to measured details or schematics. Use reference photos for how parts meet,
 how light catches an edge and what is visible through a gap. A neutral **4-view EEVEE pre-flight**
 (`3/4 hero`, `profile`, `plan`, `macro`) via `--renders <dir>` is one starting point. Pick the
-angles that expose the construction. Compare the result beside your references. Remove temporary preflight cameras, lights, and worlds before saving
-`.blend` or exporting GLB. Probe `scene.render.bl_rna.properties['engine'].enum_items` for
-`BLENDER_EEVEE_NEXT` vs `BLENDER_EEVEE` ([pipeline and export](pipeline-and-export.md) `3).
+angles that expose the construction. Compare the result beside your references. Keep
+diagnostic cameras, lights and worlds out of the delivered model. Check the available
+engine names before using the [preflight example](pipeline-and-export.md).
 
 Check what survives export. With the camera matched, compare the live asset to a source render.
 A lost silhouette suggests geometry, units, LOD or projection. A changed highlight can expose a
@@ -67,24 +66,28 @@ highlight as well as the source image.
 
 ## 4. Export Invariants, Budgets & Verification
 
-- Save `scene.blend` next to `build.py` (outside `--out` so it never ships). For a single GLB, choose a geometry
+- Keep editable sources outside the shipping directory. For a single GLB, choose a geometry
   codec supported by the runtime, e.g. Draco or Meshopt. Probe `bpy.ops.export_scene.gltf.get_rna_type().properties`
-  before passing version-specific flags ([pipeline and export](pipeline-and-export.md) `6).
+  before passing version-specific flags. See [pipeline and export](pipeline-and-export.md).
 - **Skinned rigs & shape keys:** `export_apply=False` (apply static modifiers before armature
   parenting) and measure the decoded pose at the extremes of motion.
 - **Instancing & tight bounds:** link shared meshes (`obj.data = shared_mesh`) under an Empty for
   `EXT_mesh_gpu_instancing` (`export_gpu_instances=True`), and keep per-object transforms separate
   to reduce the quantized extent. Check decoded error against the actual tolerances.
 
-| Preset (`--preset`) | Scope                                      | Total Budget | Hero Maps      | Secondary Maps | PNG/JPG Warn |
-| ------------------- | ------------------------------------------ | ------------ | -------------- | -------------- | ------------ |
-| `diorama`           | Compact diorama or standalone prop         | `<= 3.5 MB`  | `1024 px`      | `512–1024 px`  | `256 KB`     |
-| `hero` _(default)_  | Close-up hero vehicle, cockpit, or product | `<= 10.0 MB` | `2048–4096 px` | `1024 px`      | `1024 KB`    |
-| `world`             | Walkable multi-room interior or large set  | `<= 15.0 MB` | `2048 px`      | `1024–2048 px` | `1024 KB`    |
+The bundled audit measures totals in MiB and the PNG/JPG limit in KiB. Exceeding
+either limit is an error. Map dimensions are examples. For a custom 3 MiB ceiling
+use `--limit-mb 3`. The diorama preset allows 3.5 MiB.
 
-The following examples use Vitrine file conventions and sample audit tolerances. Gitignore `*.blend*`, `raw-textures/`,
-and `__pycache__/`. Print per-file KB and total MB at the end of `build.py` and exit non-zero on
-budget overflow, then select the relevant audits. In a standalone installation resolve the commands against the skill directory.
+| Preset (`--preset`) | Scope                                      | Total Budget  | Hero Maps      | Secondary Maps | PNG/JPG limit |
+| ------------------- | ------------------------------------------ | ------------- | -------------- | -------------- | ------------- |
+| `diorama`           | Compact diorama or standalone prop         | `<= 3.5 MiB`  | `1024 px`      | `512–1024 px`  | `256 KiB`     |
+| `hero` _(default)_  | Close-up hero vehicle, cockpit, or product | `<= 10.0 MiB` | `2048–4096 px` | `1024 px`      | `1024 KiB`    |
+| `world`             | Walkable multi-room interior or large set  | `<= 15.0 MiB` | `2048 px`      | `1024–2048 px` | `1024 KiB`    |
+
+The commands below use Vitrine paths and example tolerances. Choose audits for the asset
+and inspect any files the checker ignored. For a standalone installation resolve the
+commands against the skill directory.
 
 ```bash
 python3 skills/vitrine-blender/scripts/check_glb_budget.py public/assets/<scene> --preset hero

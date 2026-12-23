@@ -19,8 +19,8 @@ eval runners, not committed binaries).
 
 ## Choose a skill
 
-- [Direction](vitrine-director/SKILL.md) — develop a concept, frame the experience and decide
-  where a visible improvement is possible.
+- [Direction](vitrine-director/SKILL.md) — develop a concept, frame the experience and revise
+  the art direction in response to critique.
 - [Blender](vitrine-blender/SKILL.md) — construct the asset, bake surface information, protect
   precision and diagnose export loss.
 - [Three.js WebGPU](vitrine-threejs-webgpu/SKILL.md) — choose and implement representations for
@@ -47,6 +47,20 @@ visual questions intact.
   cover detail across scales, inverse queries, contact forces and marks.
 - [Controlled comparisons](vitrine-visual-qa/references/controlled-comparisons.md) covers
   matched baselines, independent reference images, timing, tracked regions and repeat drift.
+
+## When the parts work better than the whole
+
+- **The last fix lost something.** [Revisit the creative decision](vitrine-director/references/creative-iteration.md)
+  and [check what changed beyond the edit](vitrine-visual-qa/references/perceptual-qa-and-lenses.md#review-a-revision).
+- **A striking still is hard to find in use.** Compare [how the moment is staged](vitrine-director/references/photographic-direction.md#stage-a-discovery)
+  with [when a viewer can recognize it](vitrine-visual-qa/references/perceptual-qa-and-lenses.md#test-the-opportunity-to-see).
+- **The source looks right but the assembled scene fails.** Inspect [joins and clearance](vitrine-blender/references/terrain-cutaways-and-hard-surface.md#inspect-the-assembled-run)
+  and [where the decoded data lands](vitrine-blender/references/pipeline-and-export.md#check-the-decoded-correspondence).
+- **The illusion breaks on a turn or cut.** Trace [detail across scales and views](vitrine-threejs-webgpu/references/detail-and-continuity.md),
+  [sound in flight](vitrine-soundscape/references/web-audio-profile.md#listen-across-a-cut)
+  or [the transition that exposed the fault](vitrine-visual-qa/references/capture-profile.md#turn-a-fix-into-a-regression-test).
+
+## Implementation profiles
 
 The [r187 notes](vitrine-threejs-webgpu/references/three-r187.md),
 [Blender 5.x profile](vitrine-blender/references/blender-5-profile.md),

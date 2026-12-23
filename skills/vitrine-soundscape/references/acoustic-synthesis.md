@@ -1,7 +1,8 @@
 # Acoustic Synthesis & Hybrid Routing Recipes
 
-All Web Audio helpers target `BaseAudioContext` so live playback and offline `OfflineAudioContext`
-renders share the exact same mix graph.
+These examples illustrate particular sources and spaces. Fit the timings and spectra to
+what moves and what reaches the listener. `BaseAudioContext` helpers can share processing
+between live and offline playback. Account separately for live streams and scheduling.
 
 ## 1. Seeded PRNG, Envelopes & Shared `buildMasterChain`
 

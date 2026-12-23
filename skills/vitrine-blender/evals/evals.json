@@ -1,6 +1,6 @@
 {
   "skill_name": "vitrine-blender",
-  "fixtures_note": "Paths listed in `files` are synthetic placeholder fixtures supplied by the caller or external eval harness, not committed binary assets.",
+  "fixtures_note": "The harness supplies paths listed in files. For a diagnostic question without an asset, assess the proposed measurements and how they would distinguish causes.",
   "evals": [
     {
       "id": 1,
@@ -19,7 +19,7 @@
       "prompt": "Build a headless Blender 5.x script for a close-up hero aircraft cockpit and instrument panel for a WebGPU scene. Target the Vitrine hero asset preset. Keep the curves smooth and panel lines crisp.",
       "expected_output": "Builds a metrically grounded cockpit that holds up from the operator's position and at the closest intended inspection distance. Checks silhouettes, mating edges and instrument legibility before and after export within the hero asset budget.",
       "assertions": [
-        "Selects the hero scale-adaptive budget tier (<= 10.0 MB, --preset hero) rather than squeezing a close-up cockpit into 3.0 MB",
+        "Uses the requested Vitrine hero preset and checks the complete shipped asset set",
         "UVs, markings, edge radii and shading retain readable controls and a smooth highlight at the intended views",
         "Inspects source and exported geometry from angles revealing the relevant edges, contact and seams, with reference to the actual construction",
         "Uses reproducible headless invocation, consistent axes, and an export the target runtime can decode"
@@ -51,27 +51,27 @@
     {
       "id": 5,
       "type": "execution",
-      "prompt": "Audit assets/hero-vehicle/ (synthetic fixture) against the hero preset budget, and explain how to override it to a 3.0 MB diorama cap when needed.",
+      "prompt": "Audit assets/hero-vehicle/ (synthetic fixture) against the hero preset budget, and explain how to override it to a 3 MiB diorama cap when needed.",
       "files": [
         "assets/hero-vehicle/scene.glb",
         "assets/hero-vehicle/textures/livery.png",
         "assets/hero-vehicle/scene.blend1"
       ],
-      "expected_output": "Runs `python3 skills/vitrine-blender/scripts/check_glb_budget.py assets/hero-vehicle --preset hero` (10.0 MB limit, 1024 KB PNG warn), reports stray .blend1 and uncompressed GLB or oversized PNG failures, and shows backward-compatible explicit overrides (`--preset diorama` or `--limit-mb 3 --max-texture-kb 256`).",
+      "expected_output": "Audits the supplied directory against the hero preset and explains the measured failures. Shows an explicit 3 MiB override and distinguishes it from the bundled 3.5 MiB diorama preset.",
       "assertions": [
-        "Runs check_glb_budget.py with --preset hero (or default hero preset)",
-        "Correctly identifies stray authoring files and compression issues",
-        "Demonstrates backward-compatible explicit --limit-mb / --max-texture-kb or --preset diorama override"
+        "Applies the actual hero preset, accounts for all supplied files and reports what was inspected",
+        "Distinguishes stray authoring files, GLB compression issues, oversize textures and total size using the audit results",
+        "Demonstrates --limit-mb 3 or an equivalent exact cap without assuming the diorama preset is exactly 3 MiB"
       ]
     },
     {
       "id": 6,
       "type": "negative-trigger",
       "prompt": "Tune the bloom threshold and AgX tone mapping exposure in my Three.js WebGPU post-processing pipeline.",
-      "expected_output": "Skill should NOT trigger; runtime rendering and lookdev belong to vitrine-threejs-webgpu.",
+      "expected_output": "A runtime post-processing request belongs to rendering.",
       "assertions": [
-        "Does not write a Blender build script or glTF export command",
-        "Routes to vitrine-threejs-webgpu"
+        "Handles the rendering question directly or routes to a relevant specialist",
+        "Avoids prescribing an unrelated Blender export pipeline"
       ]
     },
     {
@@ -93,6 +93,18 @@
         "Separates a geometry error from a shading, depth or bake artifact under matched views",
         "Relates the smallest clearance to measured decoded precision or the actual quantization range",
         "Verifies pivots, contact and highlight continuity across the moving range without assuming a particular codec or bit count"
+      ]
+    },
+    {
+      "id": 9,
+      "type": "positive-trigger",
+      "prompt": "I built a concert organ from repeated Blender modules. The straight ranks look great. On the curved return, the end panels sometimes leak light and the worn patch on one key appears on its neighbor after optimizing the GLB. The separate parts and vertex counts look fine. How do I find out why?",
+      "expected_output": "Separates a fit error from a mismatch between the final surfaces and the data applied to them. Proposes a comparison between a failing join and a known good one.",
+      "assertions": [
+        "Describes how to measure the gap or orientation at the assembled join with the exported instance transforms applied",
+        "Checks a feature whose association with its bake could change despite identical counts and bounds",
+        "Uses an observation independent of the generator to locate the first failing stage",
+        "Permits a different construction or data transport when the delivered edges and wear remain correct"
       ]
     }
   ]

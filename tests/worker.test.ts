@@ -41,6 +41,9 @@ describe('Cloudflare Worker asset classification helpers', () => {
   it('classifies top-level Vite hashed assets vs unhashed scene assets and previews', () => {
     expect(isHashedBuildAssetPath('/assets/vendor-three-DlP53TQb.js')).toBe(true);
     expect(isHashedBuildAssetPath('/assets/draco_decoder-Z1_iN-Ht.wasm')).toBe(true);
+    expect(isHashedBuildAssetPath('/assets/build/masonry.worker-6APO8i4m.js')).toBe(true);
+    expect(isHashedBuildAssetPath('/assets/build/unhashed.js')).toBe(false);
+    expect(isHashedBuildAssetPath('/assets/three-example/file-AbcDef12.js')).toBe(false);
     expect(isHashedBuildAssetPath('/assets/three-cirrus-flight/scene.glb')).toBe(false);
     expect(isHashedBuildAssetPath('/previews/three-cirrus-flight.webp')).toBe(false);
     expect(isHashedBuildAssetPath('/draco/draco_decoder.wasm')).toBe(false);
@@ -174,6 +177,51 @@ describe('Cloudflare Worker routing & asset headers', () => {
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
     expect(res.headers.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
     expect(res.headers.get('Timing-Allow-Origin')).toBe('*');
+  });
+
+  it.each([
+    ['three-example-C6bkQhBJ.js', 'text/javascript', 'gzip, deflate, br', 'br'],
+    ['masonry.worker-6APO8i4m.js', 'text/javascript', 'gzip', 'gzip'],
+    ['index-DIKAPRcT.css', 'text/css', 'identity', null],
+    ['draco_decoder-Z1_iN-Ht.wasm', 'application/wasm', 'gzip, br, zstd', 'zstd'],
+  ] as const)(
+    'keeps %s immutable in browsers without sharing encoded responses at the rewrite',
+    async (name, type, accepted, encoding) => {
+      const { env } = createMockEnv((request) => {
+        expect(request.headers.get('Accept-Encoding')).toBe(accepted);
+        const headers = new Headers({ 'Content-Type': type, Vary: 'Origin' });
+        if (encoding) headers.set('Content-Encoding', encoding);
+        return new Response('payload', { headers });
+      });
+      const request = new Request(`https://vitrine.felixpy.com/vitrine/assets/build/${name}`, {
+        headers: { 'Accept-Encoding': accepted },
+      });
+      const response = await worker.fetch(request, env);
+      expect(response.headers.get('Cache-Control')).toBe(IMMUTABLE_CACHE_CONTROL);
+      expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('no-store');
+      expect(response.headers.get('Vary')).toBe('Origin, Accept-Encoding');
+      expect(response.headers.get('Content-Encoding')).toBe(encoding);
+      expect(await response.text()).toBe('payload');
+    },
+  );
+
+  it('preserves existing encoding variation on a revalidated bundle', async () => {
+    const { env } = createMockEnv(
+      () =>
+        new Response(null, {
+          status: 304,
+          headers: { Vary: 'accept-encoding, Origin', ETag: '"v1"' },
+        }),
+    );
+    const response = await worker.fetch(
+      new Request('https://vitrine.felixpy.com/vitrine/assets/build/vendor-three-DlP53TQb.js'),
+      env,
+    );
+    expect(response.status).toBe(304);
+    expect(response.headers.get('Vary')).toBe('accept-encoding, Origin');
+    expect(response.headers.get('ETag')).toBe('"v1"');
+    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('no-store');
+    expect(response.body).toBeNull();
   });
 
   it('serves unhashed scene assets and previews with REVALIDATED_ASSET_CACHE_CONTROL and CORS', async () => {

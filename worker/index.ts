@@ -2,6 +2,7 @@ import { sceneRedirect } from '../src/app/scene-redirect';
 import {
   BASE_PREFIX,
   isCrossOriginAssetPath,
+  isHashedBuildAssetPath,
   resolveAssetCacheControl,
   stripBasePrefix,
 } from './asset-policy';
@@ -51,18 +52,26 @@ export default {
     const assetRequest = new Request(assetUrl.toString(), request);
     const response = await env.ASSETS.fetch(assetRequest);
 
-    // Apply differentiated edge cache + CORS headers so `felixpy.com/vitrine` can fetch
-    // static 3D assets directly from Cloudflare Edge without a Vercel proxy hop:
-    // - Vite content-hashed build assets (`/assets/<name>-<hash>.<ext>`) are cached immutably.
-    // - Unhashed scene assets (`/assets/<slug>/...`) and previews (`/previews/...`) use SWR.
     const cacheControl = resolveAssetCacheControl(strippedPath);
     if (
-      response.ok &&
+      (response.ok || response.status === 304) &&
       cacheControl !== null &&
       !(response.headers.get('content-type') ?? '').includes('text/html')
     ) {
       const headers = new Headers(response.headers);
       headers.set('Cache-Control', cacheControl);
+      if (isHashedBuildAssetPath(strippedPath)) {
+        // The external rewrite can replay a cached zstd bundle to clients that only accept br/gzip.
+        // Leave compression to Cloudflare and keep the browser's immutable cache.
+        headers.set('Vercel-CDN-Cache-Control', 'no-store');
+        const vary = headers
+          .get('Vary')
+          ?.split(',')
+          .map((field) => field.trim().toLowerCase());
+        if (!vary?.includes('*') && !vary?.includes('accept-encoding')) {
+          headers.append('Vary', 'Accept-Encoding');
+        }
+      }
       headers.set('Access-Control-Allow-Origin', '*');
       headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
       headers.set('Timing-Allow-Origin', '*');

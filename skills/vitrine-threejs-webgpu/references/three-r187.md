@@ -12,19 +12,24 @@ examples are in [renderer bootstrap](renderer-bootstrap.md).
 
 - **Async `init()` and backend check** — `await renderer.init()` before `render()`, `compute()`,
   `hasFeature()`, `initTexture()`, or `ktx2Loader.detectSupport(renderer)`. Detect WebGPU via
-  `backend.isWebGPUBackend` (never `'gpu' in navigator`). Guard unmount with `cancelled`, chain
-  `initPromise.finally(teardown)`, and call `renderer.dispose()` only if `init()` resolved.
+  `backend.isWebGPUBackend` after initialization. The presence of `navigator.gpu` alone
+  cannot establish the active backend. Handle unmount during initialization.
 - **Sync post-init calls** — `renderAsync()`, `hasFeatureAsync()`, `initTextureAsync()` are deprecated
   since r181. Never call `computeAsync()` in frame loops; `await init()` once, then sync `render()` / `compute()`.
-- **Stepped capture** — Use shared `uElapsed = uniform(0)` for manually stepped shaders. The
-  example clock limits a large frame delta to 0.1 s. Use a fixed-step accumulator when a
-  simulation must preserve elapsed time.
-- **Atomic resize** — use `ResizeObserver` + `renderer.setDrawingBufferSize(w, h, computePixelBudgetDpr(...))`
-  (never `setPixelRatio` + `setSize`), resize RTs in place, and pause when `document.hidden`.
-- **WGSL pipeline sharing** — Avoid baking per-object seeds as TSL `float(seed)` literals
-  in loops (compiles separate pipelines, freezes cold start). Share one `NodeMaterial` via
-  `InstancedMesh` + `instanceIndex` / `instancedBufferAttribute` or `uniform()`. Read `positionLocal`
-  (never `positionWorld`) inside `positionNode`.
+- **Stepped capture** — Drive shader time from the same timeline as the simulation.
+  The live example caps a large delta. For exact playback, consume the requested
+  interval in suitable steps and check the time actually reached.
+- **Atomic resize** — `renderer.setDrawingBufferSize(w, h, dpr)` can avoid two reallocations.
+  Distinguish a change to the framing from a change in sample density. Check the projection,
+  dependent targets and validity of old history after either change.
+- **Pipeline sharing** — Per-object literals can specialize the shader. Compare pipeline
+  counts and startup time with shared materials, uniforms or instance attributes.
+- **Vertex coordinates** — In this version `NodeMaterial` assigns the result of
+  `positionNode` to `positionLocal` after skinning, batching and instancing. A world
+  position can drive a distance or wind sample. Return the result in the local space
+  expected at that stage. For a world-space offset, transform the vector by the inverse
+  linear part of the remaining model transform. Translation applies to points. Test a
+  rotated, translated and nonuniformly scaled copy to catch a second transform.
 
 ## 2. Output and data
 
@@ -81,9 +86,11 @@ node <skill-dir>/scripts/check_webgpu.mjs src --strict
 ### High-Impact Pitfalls
 
 - **WGSL `smoothstep(low, high, x)` UB:** strictly enforce `low < high`; invert with `.oneMinus()`.
-- **Flat procedural bump:** `bumpMap()` only offsets texture UVs; use Mikkelsen `dFdx`/`dFdy`
-  `proceduralBumpNormal` ([procedural bump](tsl-surface-and-bump.md)).
-- **Mirrored reflections:** custom `reflector.uvNode` must start from `screenUV.flipX()`.
+- **Flat procedural bump** — UV offsets leave a position-only field unchanged. One
+  solution uses a [surface gradient](tsl-surface-and-bump.md).
+- **Mirrored reflections** — For this reflector, overriding the default UV with
+  `screenUV` loses the horizontal flip. Preserve the default or account for its
+  orientation exactly once. Check an asymmetric landmark in the reflected view.
 - **Cold-start stalls** — Share materials, measure noise generation and overlap fetches with
   PMREM. If compilation mutates the active target or scene, serialize compilation per target.
 - **Jank.** Isolate CPU work, GPU passes and compositing before cutting detail. Compare at

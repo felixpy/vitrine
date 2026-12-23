@@ -48,11 +48,15 @@ brief. The numerical examples below apply to a particular style of direct manipu
   heading, altitude, gauges, indicator LEDs) inside the 3D cockpit/console when visible, and group
   secondary flight/simulation controls into a compact, non-blocking dock or folded Studio Inspector
   so the viewport stays visually clean (especially at wide/short desktop ratios like `1440×700`).
-- **Camera mode switching:** blend smoothly across interior POV, exterior orbit, and preset
-  inspection shots with critically damped transitions (or crisp cuts when crossing occluding walls),
-  preserving user look offsets without fighting input.
-- **Motion continuity** — Preserve velocity and constraints for continuous motion. A cut or
-  mapped teleport can be appropriate for changing viewpoints or reducing discomfort.
+- **View changes** — Choose a move when the route itself teaches the layout. Use a cut
+  when the intervening space would distract, clip or disorient. If the camera holds a
+  composition, distinguish looking around, returning to the original framing and moving
+  to another position. Check what the viewer can still recognize after the change.
+- **Control handoff** — Decide what direct input interrupts and what continues on release.
+  Try taking control just as an automatic move is due. Check the first two frames,
+  the selected view indicator and the next automatic deadline. An old timer can steal
+  control back. Release captured inputs on cancellation or lost focus. Verify that using
+  a panel leaves the view alone unless that control deliberately changes it.
 
 ---
 
@@ -113,11 +117,11 @@ repeat almost exactly. A second impact on a displaced surface may have a differe
 - **Orbit & zoom limits:** clamp polar angles and near/far distances to prevent clipping through
   geometry, floors, or backdrop seams; in open worlds, prevent camera penetration below terrain or
   inside opaque hulls.
-- **Look-ahead (vehicles & games):** offset camera target 10–20% along velocity or turn rate via a
-  critically damped spring.
-- **Trauma shake:** `trauma ∈ [0, 1]` decays linearly (~1.5/s); offset =
-  `maxOffset · trauma² · smoothNoise(t · freq)` (never white random per frame). Cap rotational shake
-  at `<= 1–2°`. Reserve for genuine physical impacts, turbulence, or recoil.
+- **Look-ahead** — For moving subjects, try aiming along the projected path. Check a
+  sudden stop and reversal. Too much lead pulls the subject out of the useful frame.
+- **Impact motion** — If the observer feels a jolt, test a short correlated displacement
+  that decays with the support's response. Check whether the point of contact remains
+  legible. A steady camera often shows the force more clearly.
 - **Camera handoff.** When manual and automatic motion share a view, preserve the actual
   displayed pose and projection at handoff. A rig with a hidden pivot or spring velocity may
   jump on the next frame. Check both directions during movement, including at a travel limit.

@@ -1,6 +1,6 @@
 {
   "skill_name": "vitrine-soundscape",
-  "fixtures_note": "Paths listed in `files` are synthetic placeholder source targets supplied by the caller or external eval harness.",
+  "fixtures_note": "The harness supplies paths listed in files. For listening predictions, assess the audible result under stated assumptions. Require measurements only when the task and available audio support them.",
   "evals": [
     {
       "id": 1,
@@ -31,10 +31,10 @@
       "prompt": "My 3D scene has a cozy rain-soaked diner with an in-world tabletop radio. Can I mix procedural Web Audio rain/wind beds with a real external HTTPS audio stream or audio clip coming from the radio, without breaking mute, offline fallback, or disposal?",
       "expected_output": "Routes synthesis and the radio through the same audible controls. Handles activation, resource access, stream failure, offline substitution and teardown.",
       "assertions": [
-        "Allows combining procedural synthesis with an external audio clip or live HTTPS stream rather than rejecting external audio dogmatically",
-        "Routes the external audio through the shared master bus / mute ramp contract (with crossOrigin = 'anonymous' for MediaElementAudioSourceNode)",
-        "Provides graceful offline/CORS error fallback and handles OfflineAudioContext cleanly",
-        "Pauses, detaches src, and disconnects the media element source on disposal"
+        "Preserves the local ambience and spatial radio through the same user controls and output protection",
+        "Handles resource access and activation for the chosen source, including cross-origin playback where applicable",
+        "Explains behavior when a stream is unavailable or an offline render lacks live input",
+        "Releases the owned media resources on teardown without disrupting a shared source"
       ]
     },
     {
@@ -71,14 +71,13 @@
       "id": 7,
       "type": "execution",
       "prompt": "Write the dispose() method in src/audio/SoundscapeController.ts for a controller that owns an AudioContext, a shared master chain (glue compressor, high-shelf, peak-protection compressor, post-compressor trim gain, convolver, master gain), looping noise sources, LFO oscillators, optional HTMLAudioElement streams, and stochastic setTimeout schedulers.",
-      "expected_output": "dispose sets a disposed flag first, clears every tracked timeout, pauses/detaches any media elements, stops and disconnects all active layer sources/LFOs inside try/catch, disconnects every master-chain node before closing the AudioContext, clears maps/caches, and nulls references; idempotent.",
+      "expected_output": "Implements repeatable disposal of the supplied controller. Prevents callbacks from bringing back sound during shutdown and releases owned resources even if a source already ended.",
       "files": ["src/audio/SoundscapeController.ts"],
       "assertions": [
-        "Code returns early if already disposed (idempotent)",
-        "Code calls clearTimeout for every tracked timeout id",
-        "Code stops and disconnects layer sources/LFOs inside try/catch and cleanly pauses/detaches any HTMLAudioElement stream",
-        "Code disconnects every master-chain node (glue compressor, high-shelf, peak protector, trim gain, convolver, master gain) before calling ctx.close()",
-        "Code sets the AudioContext and master-chain references to null"
+        "Repeated disposal is safe, including while asynchronous shutdown is pending",
+        "Stops pending timers and prevents stale callbacks from scheduling new work",
+        "Stops owned sources and modulation, detaches owned streams and releases the routing graph",
+        "Closes the owned context and removes retained references without depending on one particular cleanup pattern"
       ]
     },
     {
@@ -101,6 +100,18 @@
         "Distinguishes requested movement from resolved contact and motion relative to the support",
         "Predicts which sounds persist after blocking or release and tests an unaffected control",
         "Explains a plausible change in direction, level and timbre around an opening without forcing a single propagation algorithm"
+      ]
+    },
+    {
+      "id": 10,
+      "type": "positive-trigger",
+      "prompt": "A quarry blast happens once in our Web Audio scene. The camera carries the listener. I start 680 m away, cut to a viewpoint 34 m away half a second after the flash, then return at one second. There is a sharp report and a long decay. What should I hear, and what if I first enable sound during the cut?",
+      "expected_output": "On a direct path at about 343 m/s, the near attack has passed by the cut at 0.5 s. Its decay may still be audible. After returning at 1 s the far attack is still due at about 1.98 s. Explains the effect of late activation.",
+      "assertions": [
+        "Separates source time, travel time and audible arrival using plausible distances and consistent units",
+        "Predicts the audible state in both positions and compares with staying at each position through the event",
+        "Distinguishes the pending distant onset from a stale replay of the nearby attack",
+        "Addresses mute and re-entry without prescribing a particular queue, scheduler or mixing architecture"
       ]
     }
   ]

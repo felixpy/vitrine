@@ -28,6 +28,11 @@ geometry, light, material and motion before choosing an implementation.
   variance, opacity and optical depth answer different questions. Compare to a finer
   spatial or temporal integration until the disputed feature stabilizes.
 
+When an isolated effect looks right but the scene fails in motion, follow a recognizable
+feature into its other representations. Where do the visible edge, its reflection, its
+support and the next frame first disagree? [Detail and continuity](references/detail-and-continuity.md)
+covers changes in scale, visibility, repeated geometry, cached views and adaptive quality.
+
 For a difficult detail, try the most informative small comparison. Hold the camera and tone
 curve fixed, isolate a path or disable an approximation, and inspect both a predicted change
 and an unaffected region. Test the result on a view, light or motion withheld from tuning.
@@ -59,8 +64,8 @@ and delivery cost. Reconsider which shortcut, bake or resource can now be remove
   large coordinates, architectural views and product close-ups.
 - [Rigid bodies and controllers](references/physics-rapier.md) — Rapier integration,
   colliders, stepping, continuous collision and lifetime.
-- [Character animation](references/character-animation-retargeting.md) — skeletal animation,
-  transitions, retargeting and IK.
+- [Character animation](references/character-animation-retargeting.md) — retargeting,
+  transitions, planted contacts, swing clearance and IK.
 
 ## Adapt to the installed runtime
 

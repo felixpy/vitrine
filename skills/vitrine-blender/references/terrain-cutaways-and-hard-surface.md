@@ -75,6 +75,9 @@ def section_cut(bm, plane_co, plane_no):
 
 ## 5. Architectural Proportions & Edge Bevels
 
+The dimensions below are modeling examples. Use measurements and construction references
+for the place, era and purpose of the subject.
+
 | Element                | Metric value                                                                                                                          |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Stair riser / tread    | `15–18 cm` / `28–30 cm` (`2R + T = 60–65 cm`); nosing `20–30 mm`                                                                      |
@@ -89,6 +92,27 @@ the curvature and projected error along its largest view. For a circular arc of 
 and angular step `Δθ` the maximum chord deviation is `R(1 − cos(Δθ/2))`. Project that
 error to the display, then inspect the reflected line. A faceted highlight may be visible
 before the silhouette fails. Check for collapsed bevels around short edges and fasteners.
+
+### Inspect the assembled run
+
+Choose where the repetition starts and how it ends. If a run of length `L` takes `n` full
+pitches of length `p`, the remaining `L − n p` needs a physical explanation. Compare a cut
+piece, a change in spacing or a purpose-built return with the construction reference. A
+continuous trim and a series of fixed-width panels can solve the same corner differently.
+On a bend, inside and outside runs have different lengths. Check the mating edges as well
+as the centers. Follow a grazing highlight through the join.
+
+Check the actual assembly after placement and export. Transform corresponding points on
+both parts into the same frame. Project their difference onto the joint normal to measure
+the intended gap, and onto the tangent plane to reveal sideways slip. Check several points
+across a wide joint to catch rotation. Follow the last join of a loop and any mirrored
+copies. Two identical modules can face opposite ways and expose an unfinished back.
+
+Use an independent observation for the feature at risk. A path sampled from the same curve
+as the builder can agree with itself while a projecting bracket blocks the opening. Sweep
+the moving part's envelope against the decoded surfaces or inspect a section at the tight
+spot. Check what should stay empty as carefully as what should support a load. A ray can
+establish line of sight. Clearance needs the width and height of what passes through.
 
 ## 6. Catmull-Clark SubD & Mechanical Fasteners
 

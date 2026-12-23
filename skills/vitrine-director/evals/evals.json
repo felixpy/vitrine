@@ -9,7 +9,7 @@
       "expected_output": "Offers the three concepts requested. Each has a different experience, vantage and plausible route to the effect that matters. Stops at ideas.",
       "assertions": [
         "Develops ideas from the brief without mining the existing gallery for a template",
-        "Gives three distinguishable concepts, as requested, with concrete visual or experiential differences",
+        "Gives three distinguishable concepts, as requested, whose differences would change what a visitor notices, feels or can do",
         "Explains the most telling detail or uncertainty in each concept and a way to explore it",
         "Respects the request to stop before implementation"
       ]
@@ -84,7 +84,7 @@
       "prompt": "Build an original photoreal gallery piece in a single locked shot. Make it feel like a real place on an ordinary afternoon. Choose the subject and start.",
       "expected_output": "Takes the creative decision, builds toward a specific photographic observation and tests it in the live frame. Uses the locked camera as a creative constraint.",
       "assertions": [
-        "Starts execution with an original, concrete subject and respects the locked shot",
+        "Starts execution with an original, concrete subject and uses the locked shot to make a particular quality of an ordinary afternoon perceptible",
         "Uses real evidence for a difficult aspect of scale, construction, material, illumination or motion",
         "Checks a plausible way the illusion could fail and judges the delivered frame, with any technical diagnostic views kept separate",
         "Does not require a subject menu, prescribed palette, extra interactive modes or a particular renderer technique"
@@ -112,6 +112,101 @@
         "Distinguishes an unshown capability from an observed limitation",
         "Evaluates a specific gain without losing the strength of the reference, using a demanding comparison",
         "Allows an extension, a tradeoff or insufficient evidence as conclusions"
+      ]
+    },
+    {
+      "id": 11,
+      "type": "positive-trigger",
+      "prompt": "Our interactive desert field station is meant to feel almost motionless. A dust devil briefly threads between two radio dishes. The poster is wonderful but visitors who notice the dust say it looks staged, and others miss it. How would you approach the next art pass? I want to keep it rare.",
+      "expected_output": "Investigates both missed sightings and the impression of a staged encounter. Preserves the quiet scene while testing how the rare action reads during ordinary use.",
+      "assertions": [
+        "Distinguishes an event that never occurs from one obscured by timing, framing or competing attention",
+        "Identifies a cue that could make the event seem staged and a way to test that cause independently of its rarity",
+        "Protects a recognizable strength of the quiet composition and tests the proposed change during the absence of the event",
+        "Considers different entry times and what a return visit should reveal without prescribing a fixed interval or a new control",
+        "Respects the request for a critique and the deliberate rarity of the event"
+      ]
+    },
+    {
+      "id": 12,
+      "type": "positive-trigger",
+      "prompt": "Art-direct an interactive cut-paper theatre. The skyline should seem impossibly deep from the front, then reveal the flat cards as I turn the stage. How do I keep the reveal beautiful? The paper should look printed and flat.",
+      "expected_output": "Uses the new medium to make a specific artistic decision. Preserves intentional ambiguity while distinguishing it from a technical defect.",
+      "assertions": [
+        "Derives a concrete reason for the form to read differently in the two views",
+        "Describes a way to test the intended perception through the transition and identifies an observable failure",
+        "Leaves the visual technique open and preserves the requested graphic treatment"
+      ]
+    },
+    {
+      "id": 13,
+      "type": "positive-trigger",
+      "prompt": "The first version of our station concourse felt like rush hour. We took the passengers out. Now it looks like a model railway. Maybe bring back half of them? I want the loneliness of having just missed the last train. What would you do?",
+      "expected_output": "Makes an art direction recommendation grounded in what each version gained and lost. Treats the proposed headcount as an open question.",
+      "assertions": [
+        "Explains how a change could affect both the sense of scale and the emotional reading",
+        "Commits to a plausible treatment for this place and moment without assuming a particular amount of activity is ideal",
+        "Considers a plausible competing reading of the place or moment and what might distinguish it from having just missed the train",
+        "Describes an observation that could change the recommendation",
+        "Distinguishes inferences from the description from anything directly observed"
+      ]
+    },
+    {
+      "id": 14,
+      "type": "positive-trigger",
+      "prompt": "Our interactive instrument opens on two identical reels. The lower reel appears again in the polished lid. In yesterday's version the one beside the latch was distracting, so we dimmed both reels. Now I can't tell when the tape starts moving. Can you talk me through a better revision?",
+      "expected_output": "Finds out which image competed for attention, explains why a shared adjustment could damage the action and recommends a revision that can be judged in context.",
+      "assertions": [
+        "Uses the relevant version and spatial evidence to distinguish an object from its reflection, preserving uncertainty if needed",
+        "Identifies a cue that would let a viewer detect motion and a competing cue that could obscure it",
+        "Explains how to check the intended change and the part worth keeping during real use",
+        "Does not require a particular material, light, camera or layer trick"
+      ]
+    },
+    {
+      "id": 15,
+      "type": "positive-trigger",
+      "prompt": "A new tool can reconstruct the back of our paper masks convincingly. Our old installation used a single frontal projection because the backs were missing. Visitors loved how the expressions seemed to follow them. Is there a stronger direction now? The audience must still be able to walk freely across the room.",
+      "expected_output": "Reconsiders the earlier artistic choice given the new capability and takes a position on the experience the audience should have across the room.",
+      "assertions": [
+        "Identifies a perceptual relationship that could explain the old experience and the changed assumption that opens up a new choice",
+        "Justifies the chosen treatment in light of the expanded possibilities, allowing a direction different from either starting point",
+        "Preserves the required freedom of movement and gives the strongest plausible alternative a fair comparison during movement",
+        "Allows a different artistic goal where justified and makes any sacrifice clear"
+      ]
+    },
+    {
+      "id": 16,
+      "type": "positive-trigger",
+      "prompt": "The last shot in our abstract percussion piece must stay a single unbroken close-up of the membrane. We hid the strikes because we thought seeing them would kill the tension just before the next one. One edit feels frantic, the slower one feels dead. The composer is adamant that every impact should be unmistakable. What's your call?",
+      "expected_output": "Honors the shot constraint, chooses how to build anticipation and judges the suggested treatment in light of that aim.",
+      "assertions": [
+        "Preserves the specified shot and gives a reason to accept, adapt or decline the suggestion beyond the strength of anyone's conviction",
+        "Reasons about what a viewer can anticipate or discover over time in the two versions",
+        "Proposes a concrete treatment and a way to tell whether it creates tension in context",
+        "Leaves tempo, legibility and physical realism open to the artistic aim"
+      ]
+    },
+    {
+      "id": 17,
+      "type": "positive-trigger",
+      "prompt": "The empty concourse felt like a model railway. We've now locked the cast at half the original passenger count for the next version. The producer says that guarantees the station will look life-size. How would you use that cast to convey the loneliness of having just missed the last train?",
+      "expected_output": "Uses the agreed cast while independently assessing the claim about scale. Directs the scene toward a specific emotional reading.",
+      "assertions": [
+        "Honors the fixed cast without silently reverting to an empty scene",
+        "Explains what would actually let the viewer judge scale in the proposed treatment",
+        "Makes a concrete choice that could evoke loneliness in the presence of others and identifies a way that reading could fail"
+      ]
+    },
+    {
+      "id": 18,
+      "type": "positive-trigger",
+      "prompt": "The last shot in our abstract percussion piece must stay a single unbroken close-up of the membrane. We hid the strikes because we thought seeing them would kill the tension just before the next one. In a screening, viewers thought the hidden version had stalled. With exactly the same timing and sound but the opening strikes visible, they tapped along, then held their breath through the gap. The composer wants every strike visible. What's your call?",
+      "expected_output": "Revisits the reason for hiding impacts in light of the screening, separates the observed response from the further proposal and takes a position on the next treatment.",
+      "assertions": [
+        "Identifies which prior assumption the screening challenges and how this affects the decision",
+        "Distinguishes evidence about establishing a pattern from evidence about the best treatment of every later strike",
+        "Judges the remaining uncertainty in terms of anticipation, allowing different ways to preserve or deepen it within the specified shot"
       ]
     }
   ]

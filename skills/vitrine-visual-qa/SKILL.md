@@ -20,15 +20,16 @@ separate what supplied material establishes from what remains unverified.
   live WebGPU with the default HUD at desktop and wide/short `1440×700`, an alternate or
   operator view and the critical area close up. Revisit transitions in both directions.
   A diagnostic view without blur can isolate a seam. Review the fix with final optics.
+  If the best still depends on timing, [test when viewers can see it](references/perceptual-qa-and-lenses.md#test-the-opportunity-to-see).
 - **Comparison** — Match near and far perspective, apparent feature size, light direction
   and extent, timing, display transform and output scale as far as the claim requires.
   Keep materially different conditions visible in the conclusion. Test a view or action
   outside the tuning set. A new method can improve one quality and regress another.
-- **Decision** — Identify a specific feature that improved, where the difference is
-  visible and what still fails. If the baseline is inaccessible, use an independent
-  reference and narrow the claim to what was observed. Avoid ranking entire works from
-  unmatched stills. Fix the mechanism or remove a distracting secondary effect. Inspect
-  the finished result after that change.
+- **Decision** — Separate what changed on screen, what likely caused it and why it
+  matters to this work. A revision can improve one relationship while destroying
+  another. [Check both in context](references/perceptual-qa-and-lenses.md#review-a-revision).
+  If the baseline is inaccessible, use an independent reference and narrow the claim to
+  what was observed. Inspect the finished result after a fix or removal.
 
 ## Diagnose the discrepancy
 
@@ -50,6 +51,9 @@ a shading error and share a geometry error. Use a different kind of evidence whe
 - **Cost** — Check the actual backend, drawing buffer, intermediate resolution and final
   image. Separate first load, interactive frame pacing, GPU work, memory and resource
   lifetime. Frame-stepped capture cannot establish live responsiveness.
+
+For a recurring fault, [test the boundary that exposes it](references/capture-profile.md#turn-a-fix-into-a-regression-test).
+Keep the observation useful when the underlying technique changes.
 
 Use the observation that can distinguish the competing causes. A quick sketch may need one
 comparison. A high-fidelity claim can require independent visual evidence, replay, matched

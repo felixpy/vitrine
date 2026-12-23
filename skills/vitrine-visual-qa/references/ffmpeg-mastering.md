@@ -1,7 +1,8 @@
 # FFmpeg Mastering
 
-Purpose: verified commands to turn stepped PNG frames into platform-safe 60 fps masters, hover
-previews, and posters, plus the `ffprobe` values that prove each spec.
+This example targets an SDR 1080p60 H.264 deliverable, a hover clip and a poster. Match
+the codec, level, color pipeline and data rate to the actual destination. The same limits
+do not transfer automatically to a higher resolution, HDR or a different capture path.
 
 ## Contents
 
@@ -11,7 +12,7 @@ previews, and posters, plus the `ffprobe` values that prove each spec.
 4. Audio muxing
 5. 9:16 vertical deliverable (`1080×1920`)
 6. VP9 hover preview and WebP poster
-7. Why never GIF
+7. Preview format
 8. Verification (`ffprobe` table, atom order, opt-in `framemd5`)
 
 ---
@@ -31,15 +32,15 @@ From numbered files instead of a pipe: `-framerate 60 -i frames/%05d.png` (same 
 `-framerate` on the input produces CFR; never use `-r` on the output to "fix" a variable-rate
 capture — it duplicates or drops frames.
 
-| Flag                           | Why                                                                                     |
-| ------------------------------ | --------------------------------------------------------------------------------------- |
-| `-profile:v high -level:v 4.2` | Universal hardware decode; `4.2` is the lowest level allowing `1080p60`                 |
-| `-preset slow`                 | `≈ 8–12%` smaller than `medium` at equal quality; `veryslow` saves `≈ 3%` for `2×` time |
-| `-crf 16`                      | Visually lossless for gradients/fog; platforms re-encode, so feed them headroom         |
-| `-maxrate 16M -bufsize 32M`    | Caps bitrate spikes (particles, foliage) within social ingest limits                    |
-| `-g 120` (`fps × 2`)           | 2 s GOP: fast seeking, matches platform segmenters                                      |
-| `-pix_fmt yuv420p`             | `4:4:4`, `4:2:2`, or 10-bit fail on many mobile players and browsers                    |
-| `+faststart`                   | Places `moov` before `mdat` so playback starts before full download                     |
+| Flag                           | Why                                                                              |
+| ------------------------------ | -------------------------------------------------------------------------------- |
+| `-profile:v high -level:v 4.2` | Matches the example player target. Check playback on the intended device         |
+| `-preset slow`                 | Spends more time on compression. Compare the actual file size and visible result |
+| `-crf 16`                      | Starting point. Inspect gradients and fine moving structure after decoding       |
+| `-maxrate 16M -bufsize 32M`    | Example rate constraint. Inspect the busiest interval for lost detail            |
+| `-g 120` (`fps × 2`)           | 2 s GOP: fast seeking, matches platform segmenters                               |
+| `-pix_fmt yuv420p`             | `4:4:4`, `4:2:2`, or 10-bit fail on many mobile players and browsers             |
+| `+faststart`                   | Places `moov` before `mdat` so playback starts before full download              |
 
 CRF guide (1080p60 3D renders): `14` archival, **`16` showcase**, `18` web embed, `20–23` drafts.
 Each `+6` CRF roughly halves bitrate. For fast drafts, capture JPEG quality 98 with
@@ -49,8 +50,10 @@ Each `+6` CRF roughly halves bitrate. For fast drafts, capture JPEG quality 98 w
 
 ## 2. Color: Why TV Range and Explicit BT.709 Tags
 
-Browser screenshots are full-range sRGB RGB. Video players expect limited ("TV", `16–235` luma) YUV
-with an explicit color matrix.
+This recipe assumes full-range RGB with the intended display appearance already chosen.
+The output target uses limited-range YUV with BT.709 tags. Verify the input transfer
+function. Tags describe values. They cannot transform sRGB, log or linear values to a
+different transfer function. Apply any required conversion before labeling the result.
 
 - **Matrix:** `scale=out_color_matrix=bt709` converts RGB → YUV with BT.709 coefficients. Without
   it, `swscale` defaults to BT.601 and reds/greens shift hue.
@@ -58,10 +61,9 @@ with an explicit color matrix.
   **crushed**; TV-range files flagged as full look **washed out**. Pixels and metadata must agree.
 - **Tags:** primaries, transfer, and matrix must all read `bt709`; untagged files are guessed
   inconsistently across Safari, Chrome, QuickTime, and mobile galleries.
-- **FFmpeg 7+ pitfall:** frames leaving the filter graph carry per-frame color properties, and
-  untouched properties stay `unknown` — overriding output flags `-color_primaries` / `-color_trc`.
-  Always append `setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709` at the
-  end of `-vf` (and keep the output flags for older builds).
+- **Missing tags** — Check both frame properties leaving the filter graph and output
+  metadata. The example sets both explicitly. Compare a decoded ramp, a neutral patch
+  and saturated colors against the intended appearance under the same display transform.
 
 ---
 
@@ -69,9 +71,8 @@ with an explicit color matrix.
 
 - One-pass CRF + VBV (`maxrate`/`bufsize`) is right for showcase masters; use two-pass ABR only
   when an exact file size is required (`-b:v 12M -pass 1 -f null /dev/null`, then `-pass 2`).
-- Social re-encoders punish 1080p60 masters below `≈ 8 Mb/s` (visible blocking in fog, water,
-  particles); above `≈ 20 Mb/s` some uploaders reject or re-encode aggressively.
-- Keep `bufsize = 2 × maxrate`.
+- Select the rate and buffer for the actual delivery limits. Compare a busy moving
+  interval and a quiet gradient after the destination's transcode when available.
 - Optional closed-GOP loop tuning: `-x264-params keyint=120:min-keyint=120:scenecut=0` starts every
   segment on an I-frame.
 
@@ -89,7 +90,8 @@ ffmpeg -y -i master-1080p60.mp4 -i soundtrack.wav \
 
 - `-c:v copy` keeps the video stream bit-exact.
 - `48 kHz` is the video standard (`44.1 kHz` sources get resampled by platforms).
-- `-shortest` trims to the shorter stream so the tail is never frozen or black.
+- `-shortest` can cut the last frames or a sound decay. Use it only when the shorter
+  stream defines the desired end. Verify the final picture and sound together.
 - Loudness target: `-af loudnorm=I=-14:TP=-1.5:LRA=11` for social/music masters; ambient beds sit
   cleanly at `−24` to `−18 LUFS` integrated (`<= -1.0 dBTP`).
 - Fade edges to prevent clicks: `-af "afade=t=in:d=0.3,afade=t=out:st=14.6:d=0.4"`.
@@ -145,11 +147,11 @@ Many FFmpeg builds lack `libwebp`; `cwebp` or Chrome's
 
 ---
 
-## 7. Why Never GIF
+## 7. Preview format
 
-GIF is 256-color, 1-bit alpha with weak inter-frame compression: a 5 s `960 × 600` clip is 10–30×
-larger than VP9 and bands every sky, fog, and water gradient. Use VP9/WebM (or H.264 MP4) with
-`muted autoplay loop playsinline`.
+For a gallery with soft gradients and motion, compare a muted looping video with the
+available image formats at the actual size and transfer budget. Inspect the loop seam,
+color banding and the transition from the poster.
 
 ---
 
@@ -170,14 +172,16 @@ ffprobe -v error -select_streams v:0 -show_entries \
 | `codec_name` / `profile` / `level`       | `h264` / `High` / `42`                    |
 | `pix_fmt`                                | `yuv420p`                                 |
 | `width × height`                         | `1920 × 1080` (or `1080 × 1920` for 9:16) |
-| `r_frame_rate` & `avg_frame_rate`        | `60/1` (equal ⇒ CFR)                      |
+| `r_frame_rate` & `avg_frame_rate`        | `60/1` as an initial check                |
 | `nb_frames`                              | `duration × 60` (± 1)                     |
 | `color_range`                            | `tv`                                      |
 | `color_space` / `primaries` / `transfer` | `bt709` / `bt709` / `bt709`               |
 | audio `codec_name` / `sample_rate`       | `aac` / `48000`                           |
 
-Faststart: top-level MP4 atoms must order `ftyp`, `moov`, ..., `mdat` (verified automatically by
-`contact_sheet.py`).
+The bundled audit checks the example profile, including the position of `moov` before
+`mdat`. Matching rate fields can conceal uneven presentation intervals. For a cadence
+problem inspect successive presentation timestamps and the motion between decoded frames.
+Duplicate pictures can have perfectly regular timestamps.
 
 ### Opt-in determinism debug (`framemd5`)
 
@@ -190,4 +194,5 @@ ffmpeg -v error -i take-b.mp4 -map 0:v -f framemd5 b.md5
 diff a.md5 b.md5 && echo DETERMINISTIC || diff a.md5 b.md5 | head -4
 ```
 
-The first differing frame pinpoints the exact frame where non-deterministic state entered.
+The first different decoded frame tells you where the output first differs. Inspect
+the unencoded frames and earlier state to separate simulation, rendering and encoder drift.

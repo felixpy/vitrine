@@ -26,6 +26,9 @@ runtime behavior when choosing different methods or versions.
 - Separate shared fabrication from individual history. Split trim where the stock changes,
   orient grain to the cut and place labels or fasteners where installation allows. Compare
   a protected region to an exposed one. Pristine objects still have joins and optical depth.
+- A clean part can fail in a run of instances. Check the [assembled interfaces](references/terrain-cutaways-and-hard-surface.md#inspect-the-assembled-run)
+  at a bend, end or change of support in the delivered geometry. Try passing a moving
+  part or a sightline through the opening it depends on.
 
 ## Preserve the response through baking
 
@@ -34,6 +37,9 @@ use. Store albedo separately from lighting for relightable parts. Decide whether
 irradiance, outgoing color, occlusion, a directional response or a material attribute. A
 baked shadow under a moving part remains after the part moves. Inspect that position with
 the occluder removed. Keep contact and visibility live where relative poses change.
+
+When exporting [data tied to a particular mesh](references/pipeline-and-export.md#check-the-decoded-correspondence),
+check which surface receives it after decoding. A matching count can hide a permutation.
 
 For high-to-low transfer inspect cage hits at thin walls and concave returns. Bake normals
 with a tangent basis compatible with the final triangulation, splits and mirrored islands.
@@ -66,7 +72,7 @@ including a profile or the extremes of mechanism travel. Isolate one conversion 
 - [Pipeline and export](references/pipeline-and-export.md) covers headless scripting,
   axis conversion, mesh checks, AO and GLB.
 - [Terrain and hard surfaces](references/terrain-cutaways-and-hard-surface.md) covers SubD,
-  bevels, architecture, weathering and cutaways.
+  bevels, architecture, modular assembly, weathering and cutaways.
 - [Organic forms and botanicals](references/organic-and-botanicals.md) covers branching,
   foliage, rocks and ground cover.
 - [Characters, bakes and animation](references/characters-fauna-and-animation.md) covers

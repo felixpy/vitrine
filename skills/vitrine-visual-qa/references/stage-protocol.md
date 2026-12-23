@@ -1,7 +1,8 @@
 # Stage Protocol
 
-Portable contract (`window.__STAGE__` by default) letting any headless driver frame-step, direct,
-audit, and deterministically record a real-time 3D scene independent of engine or framework.
+The bundled driver uses `window.__STAGE__` by default. Preserve the capabilities the
+caller needs when adapting a different engine or capture path. The timing conventions
+below describe these examples. Verify the effective clock and the frame actually returned.
 
 > **Quick QA stills, perf & remount audits:** run `node skills/vitrine-visual-qa/scripts/capture_stage.mjs`
 > directly instead of hand-writing CDP scripts. Use the loop in §7 when piping a multi-cue stepped
@@ -38,20 +39,23 @@ export function installStage(stage: StageController, globalKey = '__STAGE__'): (
 
 ## 2. Method Semantics
 
-| Method                    | Must                                                                                                                                                       | Must not                                                  |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `getRenderer?()`          | Return live renderer instance for `trackTimestamp` p95 & `renderer.info.memory` audits                                                                     | Allocate a renderer or mutate render state                |
-| `setManualLoop(true)`     | Cancel rAF / `setAnimationLoop`; keep all state                                                                                                            | Reset elapsed time or reallocate resources                |
-| `setManualLoop(false)`    | Reset wall-clock reference (`last = performance.now()`) then restart loop                                                                                  | Apply paused gap as one huge `dt`                         |
-| `stepFrame(dt)`           | Clamp `dt` to `[0, 0.1]`, run `update(dt · timeScale)` then `render()`, then await one rAF (WebGPU: optionally `await device.queue.onSubmittedWorkDone()`) | Read wall-clock time; skip rendering when paused          |
-| `setTimeScale(s)`         | Scale simulation `dt` only                                                                                                                                 | Scale camera director tracks driven by the capture script |
-| `setPaused(p)`            | Pass `dt = 0` to simulation, still render                                                                                                                  | Stop rendering (screenshots go stale)                     |
-| `setParticlesVisible?(v)` | Toggle transient particle layers (snow, rain, sparks) for clean temporal flicker scans                                                                     | Dispose GPU particle buffers or alter lights              |
-| `reset()`                 | Return to exact frame-0 state (elapsed = 0, PRNG reseeded, Shot 1)                                                                                         | Re-download assets                                        |
-| `call(name, ...args)`     | Route to action map; return `undefined` on unknown names                                                                                                   | Throw on unknown names                                    |
+| Method                    | Intended behavior in this example                                                          | Failure to avoid                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| `getRenderer?()`          | Return live renderer instance for `trackTimestamp` p95 & `renderer.info.memory` audits     | Allocate a renderer or mutate render state                |
+| `setManualLoop(true)`     | Cancel rAF / `setAnimationLoop`; keep all state                                            | Reset elapsed time or reallocate resources                |
+| `setManualLoop(false)`    | Reset wall-clock reference (`last = performance.now()`) then restart loop                  | Apply paused gap as one huge `dt`                         |
+| `stepFrame(dt)`           | Advance by the agreed interval, render and signal when the requested image can be captured | Use wall time for simulation or leave a paused view stale |
+| `setTimeScale(s)`         | Scale simulation `dt` only                                                                 | Scale camera director tracks driven by the capture script |
+| `setPaused(p)`            | Pass `dt = 0` to simulation, still render                                                  | Stop rendering (screenshots go stale)                     |
+| `setParticlesVisible?(v)` | Toggle transient particle layers (snow, rain, sparks) for clean temporal flicker scans     | Dispose GPU particle buffers or alter lights              |
+| `reset()`                 | Return to exact frame-0 state (elapsed = 0, PRNG reseeded, Shot 1)                         | Re-download assets                                        |
+| `call(name, ...args)`     | Route to action map; return `undefined` on unknown names                                   | Throw on unknown names                                    |
 
-**Why await one rAF after rendering:** `Page.captureScreenshot` captures the composited surface;
-resolving before presentation captures the previous frame and shifts every cue by one frame.
+The sample adapters clamp the input to 0.1 s. Split larger intervals if elapsed time
+matters. Check simulation time directly when the host changes playback rate or pauses.
+A scheduled callback or a completed GPU submission alone cannot establish which frame
+the compositor captured. Toggle a visible marker at a known step in a diagnostic take
+and verify its first appearance in the retrieved frames.
 
 For existing adapters, verify what a reset actually restores. A UI reset may leave an elapsed
 clock, PRNG, simulation buffer, asynchronous work or camera damping alive. The optional
@@ -155,9 +159,9 @@ export function mountStage(opts: {
 }
 ```
 
-For a custom rAF loop without Three.js, store `raf = requestAnimationFrame(tick)` + `manual` flag,
-cancel rAF when `setManualLoop(true)`, and set `last = 0` on resume so the first resumed frame uses
-`dt = 0` rather than the paused gap.
+For a custom loop, cancel the pending callback on entry to manual mode. On resume,
+rebase the clock to the current time or treat the next timestamp as the new origin.
+Subtracting a zero timestamp from an absolute timestamp can create a large first step.
 
 ## 6. Adapter: React Three Fiber
 
@@ -218,10 +222,12 @@ Inside `useFrame((state, delta) => ...)`, read only `delta` / `state.clock.elaps
 
 ## 7. Headless Video Recording Driver (CDP + FFmpeg Pipe)
 
-Launch Chromium with `--enable-unsafe-webgpu --ignore-gpu-blocklist --force-device-scale-factor=1 --hide-scrollbars --mute-audio --window-size=W,H`,
-set viewport `{ width: W, height: H, deviceScaleFactor: 1 }`, navigate to `?clean=1&shot=<initialShot>`,
-run the §3 handshake + 12 warm-up steps, then pipe `Page.captureScreenshot` PNGs straight to FFmpeg
-stdin (see `references/ffmpeg-mastering.md` for exact BT.709 H.264 args):
+Use the target browser and verify the active backend. For this example, set the viewport
+to `{ width: W, height: H, deviceScaleFactor: 1 }`, open `?clean=1&shot=<initialShot>`
+and run the readiness handshake in §3. Warm up only what needs to converge. This loop
+captures after each step, so its first image is one step beyond the initial time at unit
+speed. For an opening image at time zero, draw at zero first and adjust cue timing.
+Pipe the PNGs to FFmpeg as in the [mastering example](ffmpeg-mastering.md).
 
 ```js
 const cdp = await page.createCDPSession(); // Playwright: page.context().newCDPSession(page)
@@ -243,4 +249,5 @@ for (let f = 0; f < totalFrames; f++) {
 ff.stdin.end();
 ```
 
-Draft previews: `format: 'jpeg', quality: 98` is ≈ 4× faster; always use lossless PNG for final masters.
+JPEG can accelerate previews. Match the final path to the required precision and color
+range. A composited 8-bit screenshot cannot recover scene-linear highlights.

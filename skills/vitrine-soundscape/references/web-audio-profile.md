@@ -70,6 +70,27 @@ gain.gain.setTargetAtTime(Math.max(0.0001, target), now, rampSeconds / 3); // �
   `disconnect()` every source/LFO/layer/master node → clear maps/caches & remove listeners →
   `await ctx.close()`. Verify `3×` remounts clean.
 
+## Listen across a cut
+
+Decide whether the listener stays in the world, moves with the eye or follows a separate
+mix. Turning a camera changes none of the source events. For a listener turning in place,
+check a fixed off-axis pulse. Its bearing should move with respect to the head. A delay
+change needs a change in path length or processing.
+
+For a distant strike, keep the emission time and place separate from the scheduled
+arrival. In a uniform medium, a stationary listener on a direct path hears the onset at
+`tEmit + distance / c`. At `c = 343 m/s`, a listener 343 m away receives it one second
+later. A cut halfway through to a listener 34.3 m away lands **after** that listener's
+onset. A lingering resonance may be audible there. Starting a fresh attack on the cut or
+leaving the first listener's attack queued would tell a different story.
+
+For a moving listener, compare path length to the distance propagated by reception time.
+For cuts, evaluate the destination's sound at the shared time or make an intentional mix
+transition. A later cut to a distant listener can legitimately hear a later arrival of
+the same event. Compare each side with continuous playback at its own listening position.
+Check a reset or mute while an attack is pending. A queued callback from the prior run
+can survive a visual reset. A delayed first unlock can replay a backlog of expired hits.
+
 ## Offline Deterministic Capture & References
 
 Capture video muted, render audio offline via `OfflineAudioContext(2, Math.ceil(48000 * duration), 48000)`

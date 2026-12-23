@@ -168,22 +168,22 @@ export function createAssetLoader(renderer: THREE.WebGPURenderer) {
    **Never** `Promise.all([renderer.compileAsync(...), ...])` on one renderer (single-slot state;
    already parallelizes up to 16 pipelines internally). For offscreen/portal scenes, bind the target first:
    `renderer.setRenderTarget(rt); try { await renderer.compileAsync(destScene, destCam); } finally { renderer.setRenderTarget(null); }`.
-5. **Edge caching & hover prefetch:** serve content-hashed Vite build assets (`/assets/<name>-<hash>.<ext>`)
-   as `public, max-age=31536000, immutable`, and unhashed public scene assets (`/assets/<slug>/...`,
-   `/previews/...`) with `public, max-age=300, stale-while-revalidate=86400` plus CORS (`ACAO: *`,
-   `CORP: cross-origin`). Prefetch on card hover after `120–150 ms` without pulling Three.js into the
-   gallery entry chunk.
+5. **Caching and prefetch** — Match retention to content identity and the host's cache policy.
+   A gallery hint should name a resource the selected work actually consumes. Check the
+   network trace from a cold card through entry, including fast pointer passes over other
+   cards. A missing file, a second fetch with incompatible request options or an eager
+   engine import can cost more than the intended saving.
 
 ## 5. `LOD`, GPU `InstancedMesh` Wind & `AnimationMixer`
 
-- **`LOD`:** `lod.addLevel(hero, 0)` (`0–18 m`), `mid` (`~35%` tris, `~120 px` span), `impostorCard`
-  (`~35 px` span).
-- **GPU-animated instancing:** write base matrices once, attach `InstancedBufferAttribute` (or use
-  `hash(instanceIndex.toFloat())`), and displace in `positionNode` via `uElapsed` masked by
-  `smoothstep(0.05, 0.85, positionLocal.y)` so roots stay pinned.
-- **Skinned GLTFs:** always clone with `SkeletonUtils.clone(gltf.scene)` (never `Object3D.clone()`),
-  advance `mixer.update(dt)` with clamped stepped `dt`, and tear down with `stopAllAction()` +
-  `uncacheClip()` + `uncacheRoot()` + `skeleton.dispose()`.
+- **LOD** — Derive changeovers from projected error in the views that matter. See
+  [detail and continuity](detail-and-continuity.md) for repeated patterns, visibility
+  and adaptive quality. A distance threshold also depends on lens and display scale.
+- **GPU-animated instances** — A rooted plant can use a bend weight in local coordinates
+  with wind sampled at its world position. Check the shadow and expand culling bounds for
+  the full sway. Use an instance index for persistent variation only while ordering is stable.
+- **Skinned instances** — Check independent poses, shared geometry and ownership at
+  teardown. See [character animation](character-animation-retargeting.md).
 
 ## 6. Disposal, Pass Budgets & Perf Triage Ladder
 

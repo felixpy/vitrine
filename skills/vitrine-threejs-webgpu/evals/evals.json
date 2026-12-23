@@ -1,18 +1,17 @@
 {
   "skill_name": "vitrine-threejs-webgpu",
-  "fixtures_note": "Files are synthetic targets for an external harness. Version-specific cases test the named runtime. In open cases judge observable behavior and technical correctness, allowing equivalent implementations.",
+  "fixtures_note": "The harness supplies paths listed in files. Version-specific cases test the named runtime. In open cases allow equivalent implementations. For diagnostic questions without a build, assess predicted observations and the proposed comparison.",
   "evals": [
     {
       "id": 1,
       "type": "positive-trigger",
       "prompt": "My Three.js r187 WebGPURenderer scene feeds a TSL positionWorld noise height into bumpMap(), but the rock surface renders completely flat. Also my smoothstep(float(12), float(3), camDist) throws a WGSL validation error. How do I fix both?",
-      "expected_output": "Explains that bumpMap() only offsets texture UVs and yields zero perturbation on procedural positionWorld height, provides a screen-space derivative (dFdx/dFdy, Mikkelsen) proceduralBumpNormal function returning a view-space normal for material.normalNode with metric relief and slope clamping, and rewrites the inverted smoothstep to smoothstep(float(3), float(12), camDist).oneMinus() because WGSL requires strictly low < high.",
+      "expected_output": "Diagnoses the r187 UV offset assumption for a position-only height field. Gives a working procedural relief method and preserves the requested falling smooth transition with valid WGSL.",
       "assertions": [
-        "Response states that bumpMap() produces zero perturbation for procedural positionWorld/positionLocal height",
-        "Response code uses dFdx and dFdy from three/tsl and assigns the result to material.normalNode",
-        "Response exposes a relief amplitude in meters and clamps steep slopes",
-        "Response rewrites smoothstep(float(12), float(3), camDist) to strictly low < high with .oneMinus() (or float(1).sub(...))",
-        "Response imports only from 'three/tsl' and/or 'three/webgpu', with no project-specific aliases"
+        "Explains why changing UVs leaves the supplied position-only height unchanged",
+        "Produces a valid shading normal from the height variation in a consistent space, with a test under changing light",
+        "Treats relief strength and numerical stability explicitly, including a flat-height control",
+        "Preserves the direction and endpoints of the transition with valid bounds and checks r187 compatibility"
       ]
     },
     {
@@ -21,7 +20,7 @@
       "prompt": "Add a clear reflective pond with real refraction and underwater caustics to my three/webgpu scene on r187. Right now my reflection is mirrored left-to-right after setting reflector.uvNode = screenUV.",
       "expected_output": "Corrects the custom reflector orientation. Accounts for the water boundary, transmission into the scene, attenuation along the optical path, caustic illumination of the receiver and occlusion at shallow angles. Tests motion near the edge of the view.",
       "assertions": [
-        "Response uses screenUV.flipX() when setting reflector.uvNode",
+        "Restores the intended facing using the r187 reflector convention or an equivalent corrected path and verifies an asymmetric feature",
         "Uses resolutionScale if configuring reflector resolution, avoiding the obsolete resolution option",
         "Explains what is sampled through the interface and how the optical path affects the transmitted light",
         "Responds to the receiver's diffuse or specular material when redistributing the incident light",
@@ -72,12 +71,12 @@
       "expected_output": "Builds the requested r187 pipeline with a single output transform. Uses a threshold-free linear scattering operator and verifies normalization beyond the sum of mip weights. Explains the AO scope, output quantization and resource lifetime.",
       "files": ["src/scene.ts"],
       "assertions": [
-        "Code uses RenderPipeline (not deprecated PostProcessing) with outputColorTransform = false",
-        "Code creates pass(scene, camera, { samples: 0 }) (disabling MSAA for TRAA) and mrt() with output, normalView, and velocity",
+        "Uses the requested r187 RenderPipeline and applies the display transform once",
+        "Supplies the requested color, view normal and velocity outputs, depth and sample settings compatible with the temporal pass",
         "Uses compatible AO, temporal antialiasing and scatter passes with the appropriate inputs, explaining whether AO also darkens direct or emissive pixels",
         "Bypasses thresholding, including any residual dark-value gate, mixes at 1-4% and tests constant fields and integrated emitter response before claiming energy preservation",
         "TPDF +/-1 LSB dither is applied AFTER renderOutput() in display-encoded space, not inside linear scene.backgroundNode",
-        "Teardown disposes renderPipeline, scenePass, and each display pass node"
+        "Releases owned targets and pass resources without invalidating shared ones"
       ]
     },
     {
@@ -85,12 +84,12 @@
       "type": "execution",
       "prompt": "Create a cel-shaded TSL material with hue-shifted cool shadows, fwidth anti-aliased diffuse steps, and an outline strategy (toonOutlinePass or distance-stabilized inverted hull) for a low-poly floating sky island in three@0.187.0.",
       "files": [],
-      "expected_output": "Uses references/npr-and-stylized.md: fwidth-smoothed stepped diffuse ramp with strictly low < high smoothstep bounds, cool hue-shifted shadow color rather than muddy gray multiply, Fresnel rim gated to the lit hemisphere, and either toonOutlinePass (on MeshToonNodeMaterial) or a BackSide inverted-hull outline reading baked _smoothnormal for sharp low-poly corners.",
+      "expected_output": "Delivers the requested version-compatible cel material with stable stepped shading, cool shadows and an outline that holds up through camera motion.",
       "assertions": [
-        "Uses fwidth anti-aliased stepped diffuse bands with strictly low < high smoothstep bounds",
-        "Shifts shadow hue (e.g. cool cobalt/violet) instead of multiplying by flat gray",
-        "Implements toonOutlinePass or a BackSide distance-scaled inverted-hull outline using verified three/tsl and three/webgpu symbols",
-        "Notes smooth averaged normals on sharp low-poly edges to avoid split outline corners"
+        "Uses the requested derivative filtering, including flat regions where the derivative can vanish",
+        "Preserves the cool hue change through the output transform",
+        "Implements one of the requested outline approaches with symbols available in the specified release",
+        "Checks intended outline width and corner continuity on a moving low-poly silhouette"
       ]
     },
     {
@@ -125,14 +124,14 @@
       "type": "execution",
       "prompt": "Write a TypeScript module `src/character.ts` in `three@0.187.0` (`three/webgpu`) that clones a rigged GLB NPC safely, retargets Mixamo Idle/Walk/Run clips onto it with `SkeletonUtils.retargetClip`, drives a capsule-speed locomotion state machine without cross-fade thrashing or broken warp, solves 2-bone analytical foot IK after `mixer.update(dt)`, and disposes all animation and skeleton resources cleanly.",
       "files": [],
-      "expected_output": "Uses references/character-animation-retargeting.md: clones skinned rigs with SkeletonUtils.clone(), passes a THREE.SkinnedMesh (with .skeleton, not a bare Group) to SkeletonUtils.retargetClip with target->source names, source hip, hip-height scale ratio, and hipInfluence Vector3(0, 1, 0), binds AnimationMixer (or clipAction optionalRoot) directly to that SkinnedMesh, applies hysteresis around locomotion thresholds and skips setEffectiveTimeScale() while crossFadeTo(..., warp = true) is active, solves 2-bone analytical foot IK after mixer.update(dt) and root.updateMatrixWorld(true), and disposes via stopAllAction(), uncacheClip() for each clip, uncacheRoot(), and skeleton.dispose() (noting WebGPU UBO boneMatrices vs. boneTexture fallback).",
+      "expected_output": "Implements the requested r187 retargeting and two-bone leg solve. Preserves independent poses, stable locomotion and contact through a speed change, and releases owned resources.",
       "assertions": [
-        "Uses SkeletonUtils.clone() instead of Object3D.clone() when instantiating skinned rigs",
-        "Passes a THREE.SkinnedMesh (not a bare Group) as target to SkeletonUtils.retargetClip and binds AnimationMixer (or clipAction optionalRoot) to that SkinnedMesh",
-        "Sets names (target -> source), source hip, targetHipHeight / sourceHipHeight scale, and hipInfluence Vector3(0, 1, 0) for capsule-driven locomotion",
-        "Applies speed hysteresis around locomotion transitions and avoids calling setEffectiveTimeScale() while an active crossFadeTo(..., warp = true) warp is running",
-        "Runs analytical 2-bone foot IK (law of cosines + pole vector, clamping reach inside (|a - b|, a + b)) after mixer.update(dt) and root.updateMatrixWorld(true)",
-        "dispose() calls mixer.stopAllAction(), mixer.uncacheClip(clip) for every clip, mixer.uncacheRoot(root), and skinnedMesh.skeleton.dispose() (noting WebGPU UBO boneMatrices vs. boneTexture fallback)"
+        "Moving one skinned instance leaves other instances and the source pose independent",
+        "Uses the requested retargetClip with a compatible skeleton, bone mapping and mixer binding",
+        "Resolves root motion, stride length and capsule movement consistently, including through transitions",
+        "Avoids repeated state changes at a speed boundary and conflicting time warps",
+        "Evaluates the requested analytical two-bone solve against current world transforms after animation, including bend direction and unreachable targets",
+        "Checks planted contact and swing clearance on a change of support, then frees the owned animation and skeleton resources"
       ]
     },
     {
@@ -204,6 +203,30 @@
         "Tests a moving asymmetric feature, an off-screen contributor or a disocclusion relevant to the shot",
         "Compares equivalent conditions and permits replacing the previous helper if the newer path is better supported",
         "Avoids changing the project version to match an example or claiming an unobserved improvement"
+      ]
+    },
+    {
+      "id": 17,
+      "type": "positive-trigger",
+      "prompt": "In our WebGPU textile installation a row of pleats looks excellent up close. As the camera retreats the bright ribbon disappears, then it flashes in the mirrored floor when frame rate recovers. I can switch our adaptive rendering off. How would you isolate this?",
+      "expected_output": "Separates sampling of repeated detail from changes of representation and adaptation to load. Tests the feature on its actual path through more than one view.",
+      "assertions": [
+        "Examines the projected spacing, orientation and highlight or coverage response at the resolution where each view is rendered",
+        "Distinguishes a bad endpoint from a bad transition with a reproducible comparison",
+        "Checks a reflection or cast pattern independently of the main view",
+        "Verifies framing, stability and the return to full quality without assuming a particular LOD count, distance or render graph"
+      ]
+    },
+    {
+      "id": 18,
+      "type": "positive-trigger",
+      "prompt": "The copper pendulums in our Three.js gallery swing correctly in a still camera. After batching, a scratch changes places when I pan past the end of a row. The wall shadow also pauses when its pendulum moves off screen. Can I keep the performance gain?",
+      "expected_output": "Investigates whether visibility or a change of storage order modifies persistent scene state, then tests which result should survive on return.",
+      "assertions": [
+        "Distinguishes physical identity from transient draw or storage order",
+        "Tests continuity of the offscreen contribution at the same world time, including an observation after re-entry",
+        "Distinguishes a legitimately changed illumination or view from an unintended phase or material change",
+        "Allows culling, analytic reconstruction, direct evaluation or another solution that preserves the claimed result"
       ]
     }
   ]

@@ -1,7 +1,7 @@
 # Rigid-Body Physics & Collisions (Rapier3D WASM)
 
-Deterministic, leak-free rigid-body physics, static terrain collision, kinematic character
-controllers, and impulse-driven destruction/vehicles in Three.js WebGPU (`three@0.187.0`) using
+Examples of rigid-body simulation, static terrain collision, kinematic character
+controllers and impulse-driven motion in Three.js WebGPU (`three@0.187.0`) using
 `@dimforge/rapier3d-compat` (`0.14.x` baseline; `1 unit = 1 m`, `g = -9.81 m/s²`).
 
 - The `@dimforge/rapier3d-compat` build packages WASM for convenient offline use. For
@@ -30,14 +30,17 @@ export async function createPhysicsWorld(gravity = { x: 0, y: -9.81, z: 0 }, fix
 }
 ```
 
-Author meshes and colliders strictly in **meters** (`1 unit = 1 m` — a `10×` oversized world creates
-slow-mo gravity `t = sqrt(2h / g)` and breaks sleep thresholds). Never reuse a `RAPIER.World` across
-remounts or `stage.reset()`.
+This example uses metres. Match collision geometry, gravity, speeds, margins and sleep
+thresholds to the same unit system. Check a known drop from rest against
+`t = sqrt(2h / |g|)` without drag. Separate the lifetime of a shared simulation from the
+views that observe it.
 
 ## 2. Fixed-Timestep Accumulator, Visual Interpolation & Determinism
 
-Never call `world.step()` with variable `dt`. Step at locked `FIXED_DT = 1 / 60` (`maxSubsteps = 4`)
-and visually interpolate between `prev` and `curr` transforms (`alpha = acc / fixedDt`):
+This live example bounds catch-up work and interpolates the last two solved states. It
+discards time beyond the cap and displays motion one tick behind the simulation. Allow
+for that offset when matching an impact to sound. For exact elapsed-time replay, consume
+all requested time, subdividing as needed. Choose a step by testing an actual fast contact.
 
 ```ts
 export class FixedStepPhysics {
@@ -60,7 +63,7 @@ export class FixedStepPhysics {
   update(dt: number, beforeStep?: (stepDt: number) => void) {
     this.acc += Math.min(Math.max(dt, 0), this.fixedDt * this.maxSubsteps);
     let steps = 0;
-    // +1e-9 epsilon ensures 60 fps stepFrame(1/60) runs exactly 1 step with alpha = 0 (bit-exact)
+    // Absorb roundoff near a tick boundary.
     while (this.acc + 1e-9 >= this.fixedDt && steps < this.maxSubsteps) {
       for (const b of this.bodies) {
         b.p0.copy(b.p1);
@@ -117,8 +120,9 @@ checking motion blur, rendering history or frame hashes.
 
 ## 4. Kinematic Character Controller (Stairs, Slopes & Wall Sliding)
 
-Never drive walking players as dynamic bodies. Use `kinematicPositionBased()` + capsule +
-`world.createCharacterController(0.02)` (`0.02 m` skin width avoids coplanar wall precision snags):
+For precise commanded motion, this example uses a capsule and a kinematic controller.
+Choose the contact offset for the scale of the geometry. If passive impacts or moving
+supports dominate, compare a dynamic controller on the same path.
 
 ```ts
 const radius = 0.3,

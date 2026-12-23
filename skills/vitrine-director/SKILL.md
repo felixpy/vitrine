@@ -1,18 +1,27 @@
 ---
 name: vitrine-director
-description: 'Develop original real-time 3D experiences and direct production across modeling, rendering, interaction, sound and visual review. Use for open concepts, ambitious photoreal scenes, art direction or planning a complete build.'
+description: 'Direct original real-time 3D experiences. Use for concept development, visual critique, revising art direction after feedback, staging across views and time, or coordinating modeling, rendering, interaction, sound and review.'
 ---
 
 # Direct a real-time 3D work
 
-Identify the experience the brief promises and the conditions under which the viewer will
-encounter it. For an existing work, inspect it directly. For new ideas, derive the subject,
-vantage and gesture from the brief. Use supplied references to understand specific qualities.
-Leave room for a different visual language, workflow or technology.
+Decide what is worth experiencing here. A viewer encounters light, sound and the
+consequences of actions over time. What could they infer or feel from those cues at
+the scale, pace and degree of control they have? Choose which expectations to satisfy,
+which to unsettle and what to leave open. Clarity, realism and surprise can each help
+or hurt that choice.
 
-When asked for concepts, give genuinely distinct experiences and explain what could make each
-convincing. When asked to build, own the open creative choices. Ask only when a missing
-decision materially changes the work and lacks a reasonable default.
+Inspect existing work directly. Read supplied references for specific qualities.
+Where the design is open, seek evidence that could change it. A building section, a
+maker's account or a measured sample can reveal how parts belong together even in an
+invented world. Decide which relationships to preserve and where to take liberties.
+
+For an open brief, [find a reason to look](references/creative-iteration.md#find-the-reason-to-look).
+Question a familiar assumption about the subject or the viewer's role. What becomes
+possible if it changes? When asked for concepts, give genuinely distinct experiences
+and explain what could make each convincing. When asked to build, own the open creative
+choices. Ask only when a missing decision materially changes the work and lacks a
+reasonable default.
 
 ## Direct attention at the intended scale
 
@@ -21,15 +30,17 @@ Consider what makes it work, what the new medium adds and how to test the result
 losing the original strength. For photographic targets, [read the visual evidence](references/photographic-direction.md)
 to separate construction, optics and style.
 
-A scene may turn on a single extraordinary relationship. A slight movement
-can reveal the thickness of a piece, a reflection from outside the frame and the fit of the
-parts through one changing highlight. Restraint elsewhere makes that observation readable.
+When a technically strong scene feels interchangeable, find a relationship particular to
+this subject. Try changing the vantage, light or timing enough to reveal it. Compare with
+the strongest existing composition. A discovery that depends on a lucky instant calls for
+[staging across views and time](references/photographic-direction.md#stage-a-discovery).
 
 Judge the first glance at delivery size. What attracts the eye, what gives the subject scale,
-and what becomes legible as the viewer stays or approaches? Check the least forgiving view
-the work actually allows, including the reverse side, shadow and reflection. For a fixed
-composition, a diagnostic angle can expose a fault without becoming a new user-facing mode.
-For expressive work use the intended visual logic as the reference.
+and what changes as the viewer stays or approaches? An initially mistaken reading may
+make the next discovery more powerful. Check the least forgiving view the work actually
+allows, including any visible reverse side, shadow or reflection. For a fixed composition,
+a diagnostic angle can expose a fault without becoming a new user-facing mode. For
+expressive work use the intended visual logic as the reference.
 
 ## Decide where to invest
 
@@ -51,13 +62,18 @@ current project asset and runtime checks. A standalone project may have differen
 Evaluate geometric detail, texture fidelity, light transport, motion and audio against their
 visible or audible contribution, including time to first usable frame.
 
-## Work at the depth the task needs
+## Revise the direction
 
-For a sketch, test the idea directly with a small live build. For a finished experience,
-inspect it against relevant evidence through the viewer's range of motion. Revisit the
-largest remaining discrepancy. Validate the final composition, interaction and delivery
-after the fix. Remove distracting elements that fail at presentation size. Preserve a strong
-result through a change of method by keeping useful reference observations and comparisons.
+For a sketch, test the idea directly. For a revision, locate the feedback in the version,
+view and moment that prompted it. Respect explicit choices. Treat explanations and
+suggested fixes, including your own, as hypotheses. What would you expect to see if a
+different explanation were right?
+
+When feedback pulls in different directions or polish has stopped helping,
+[reconsider the composition](references/creative-iteration.md). Give a promising departure
+room to work on its own terms. Compare it with the strongest relevant take in actual use.
+Explain which observation tips the decision and what the chosen version gives up.
+Revisit the strongest moment and the weakest reachable one affected by the change.
 
 ## Specialist resources
 

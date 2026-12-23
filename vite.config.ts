@@ -34,6 +34,8 @@ export default defineConfig(({ command }) => {
     assetsInclude: ['**/*.glb', '**/*.gltf', '**/*.hdr', '**/*.exr', '**/*.ktx2', '**/*.basis'],
     build: {
       target: 'es2022',
+      // Older immutable URLs may still serve a compressed variant cached for another browser.
+      assetsDir: 'assets/build',
       sourcemap: false,
       chunkSizeWarningLimit: 1500,
       rolldownOptions: {

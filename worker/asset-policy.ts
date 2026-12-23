@@ -1,5 +1,5 @@
 export const BASE_PREFIX = '/vitrine';
-const HASHED_BUILD_ASSET_RE = /^\/assets\/[^/]+-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/;
+const HASHED_BUILD_ASSET_RE = /^\/assets\/(?:build\/)?[^/]+-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/;
 
 export const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 export const REVALIDATED_ASSET_CACHE_CONTROL = 'public, max-age=300, stale-while-revalidate=86400';

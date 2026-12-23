@@ -1,4 +1,5 @@
 import { type ComponentType, lazy } from 'react';
+import { SceneModuleError } from './scene-module-error';
 import type { RegisteredScene, SceneEngine, SceneMeta } from './scene-types';
 
 interface MetaModule {
@@ -52,7 +53,13 @@ function buildRegistry(): readonly RegisteredScene[] {
     entries.push({
       meta,
       route: `/scenes/${meta.id}`,
-      Component: lazy(loader),
+      Component: lazy(async () => {
+        try {
+          return await loader();
+        } catch (cause) {
+          throw new SceneModuleError(cause);
+        }
+      }),
     });
   }
 

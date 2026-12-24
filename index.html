@@ -55,6 +55,8 @@
     <link
       href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
     />
   </head>
   <body class="antialiased">
@@ -62,6 +64,13 @@
     <script type="module" src="/src/main.tsx"></script>
     <script>
       (() => {
+        const poster = document.querySelector('[data-scene-poster]');
+        if (poster) {
+          const taps = (poster.openingTaps = []);
+          poster.addEventListener('click', (event) => {
+            if (taps.length < 8) taps.push(event.timeStamp);
+          });
+        }
         try {
           const host = location.hostname;
           if (

@@ -1,4 +1,4 @@
-import type { ComponentType, LazyExoticComponent } from 'react';
+import type { ComponentType } from 'react';
 
 export type SceneEngine = 'three' | 'pixi';
 
@@ -28,6 +28,8 @@ export interface SceneMeta {
   readonly previewVideo?: string;
   /** Crisp WebP still frame shown before hover playback */
   readonly previewPoster?: string;
+  /** Reuse the opening shot while the live viewport initializes. */
+  readonly openingPoster?: { wide: string; tall: string };
   /** Optional scene-matched backdrop color shown behind the canvas during progressive load */
   readonly backdropColor?: string;
   /** Primary rendering engine */
@@ -56,5 +58,5 @@ export interface SceneMeta {
 export interface RegisteredScene {
   readonly meta: SceneMeta;
   readonly route: string;
-  readonly Component: LazyExoticComponent<ComponentType>;
+  readonly load: () => Promise<{ default: ComponentType }>;
 }

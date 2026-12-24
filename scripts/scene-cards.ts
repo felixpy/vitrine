@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Plugin } from 'vite';
 import type { SceneMeta } from '../src/app/scene-types';
+import { openingPoster } from '../src/app/scene-poster';
 
 function escape(text: string) {
   return text
@@ -14,7 +15,7 @@ function escape(text: string) {
 
 export function sceneHead(
   html: string,
-  meta: Pick<SceneMeta, 'id' | 'title' | 'subtitle' | 'siteName'>,
+  meta: Pick<SceneMeta, 'id' | 'title' | 'subtitle' | 'siteName' | 'openingPoster'>,
   base: string,
 ) {
   const root = new URL(base, 'https://felixpy.com/');
@@ -33,6 +34,17 @@ export function sceneHead(
     'twitter:image': image,
     'og:url': url,
   };
+  const poster = openingPoster(meta, base);
+  if (poster) {
+    html = html.replace('<div id="root"></div>', () =>
+      [
+        '<div id="root"><picture>',
+        `<source media="${poster.media}" srcset="${escape(poster.tall)}" />`,
+        `<img data-scene-poster src="${escape(poster.wide)}" alt="" draggable="false" fetchpriority="high" />`,
+        '</picture></div>',
+      ].join(''),
+    );
+  }
   return html
     .replace(/<meta\s+(name|property)="([^"]+)"\s+content="[^"]*"\s*\/?>/g, (tag, attr, key) => {
       const value = Object.hasOwn(fields, key) ? fields[key] : undefined;
@@ -48,7 +60,29 @@ export function sceneHead(
     );
 }
 
-// Link unfurlers request a route once and normally never run the React application.
+// Direct links know the selected scene before React runs. Keep optional imports lazy.
+export function preloadScene(
+  html: string,
+  base: string,
+  entry: string,
+  bundle: Record<string, { type: 'chunk'; imports: readonly string[] } | { type: 'asset' }>,
+) {
+  const seen = new Set<string>();
+  const links: string[] = [];
+  function visit(name: string) {
+    if (seen.has(name)) return;
+    seen.add(name);
+    const chunk = bundle[name];
+    if (chunk?.type !== 'chunk') return;
+    const url = escape(base + name);
+    if (!html.includes('"' + url + '"'))
+      links.push('<link rel="modulepreload" crossorigin href="' + url + '" />');
+    for (const dependency of chunk.imports) visit(dependency);
+  }
+  visit(entry);
+  return html.replace('</head>', () => '  ' + links.join('\n    ') + '\n  </head>');
+}
+
 export function sceneCards(base: string): Plugin {
   const scenes = resolve('src/scenes');
   async function page(html: string, slug: string) {
@@ -73,12 +107,19 @@ export function sceneCards(base: string): Plugin {
       const index = bundle['index.html'];
       if (index?.type !== 'asset') return;
       const html = String(index.source);
+      const entries = new Map<string, string>();
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk' || !chunk.facadeModuleId) continue;
+        entries.set(resolve(chunk.facadeModuleId), chunk.fileName);
+      }
       for (const slug of readdirSync(scenes)) {
         if (!existsSync(resolve(scenes, slug, 'meta.ts'))) continue;
+        const entry = entries.get(resolve(scenes, slug, 'index.tsx'));
+        const shell = entry ? preloadScene(html, base, entry, bundle) : html;
         this.emitFile({
           type: 'asset',
           fileName: 'scenes/' + slug + '.html',
-          source: await page(html, slug),
+          source: await page(shell, slug),
         });
       }
     },

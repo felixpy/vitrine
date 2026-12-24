@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { smooth } from '../clock';
+import { prepareEffect } from '../impact';
 import { turn } from './workshop';
 
 export function shower(
@@ -17,13 +18,13 @@ export function shower(
   const group = new THREE.InstancedMesh(shape, material, count);
   parent.add(group);
   group.geometry.addEventListener('dispose', () => group.dispose());
-  group.frustumCulled = false;
-  group.visible = false;
+  const setCount = prepareEffect(group);
   const piece = new THREE.Object3D();
   for (let i = 0; i < count; i++) group.setColorAt(i, new THREE.Color(colors[i % colors.length]!));
   return (elapsed: number) => {
-    group.visible = elapsed > 0 && elapsed < 1.94;
-    if (!group.visible) return;
+    const active = elapsed > 0 && elapsed < 1.94;
+    setCount(active ? count : 0);
+    if (!active) return;
     for (let i = 0; i < count; i++) {
       const a = turn * i * 0.618;
       const t = Math.max(0, elapsed - 0.011 * i - 0.064);

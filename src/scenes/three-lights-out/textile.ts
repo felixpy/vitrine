@@ -73,6 +73,38 @@ interface ClothSample {
   grip?: number;
 }
 
+// All cloth poses share one indexed grid. Accumulate area-weighted normals directly in
+// its packed buffers so each fold can skip a temporary geometry and per-vertex accessors.
+function clothNormals(index: THREE.TypedArray, p: THREE.TypedArray) {
+  const normals = new Float32Array(p.length);
+  const add = (i: number, x: number, y: number, z: number) => {
+    normals[i] = normals[i]! + x;
+    normals[i + 1] = normals[i + 1]! + y;
+    normals[i + 2] = normals[i + 2]! + z;
+  };
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i]! * 3;
+    const b = index[i + 1]! * 3;
+    const c = index[i + 2]! * 3;
+    const ax = p[a]! - p[b]!,
+      ay = p[a + 1]! - p[b + 1]!,
+      az = p[a + 2]! - p[b + 2]!;
+    const cx = p[c]! - p[b]!,
+      cy = p[c + 1]! - p[b + 1]!,
+      cz = p[c + 2]! - p[b + 2]!;
+    const x = cy * az - cz * ay,
+      y = cz * ax - cx * az,
+      z = cx * ay - cy * ax;
+    add(a, x, y, z);
+    add(b, x, y, z);
+    add(c, x, y, z);
+  }
+  const n = new THREE.Vector3();
+  for (let i = 0; i < normals.length; i += 3)
+    n.fromArray(normals, i).normalize().toArray(normals, i);
+  return new THREE.BufferAttribute(normals, 3);
+}
+
 /** Keep the normals on displaced folds in step with the positions, including in shadow passes. */
 export function cloth(
   material: THREE.Material,
@@ -108,21 +140,18 @@ export function cloth(
     uv.setXY(i, (u * width) / 0.152, (v * length) / 0.152);
   }
   geometry.setAttribute('color', colors);
-  geometry.computeVertexNormals();
-  const normal = geometry.getAttribute('normal');
+  const index = geometry.index!.array;
+  const normal = clothNormals(index, position.array);
+  geometry.setAttribute('normal', normal);
   geometry.morphAttributes.position = [];
   geometry.morphAttributes.normal = [];
   for (const [k, offset] of offsets.entries()) {
-    const target = new THREE.BufferGeometry();
-    target.setIndex(geometry.index);
     const displaced = position.clone();
     const channel = axis === 'y' && k !== 4 ? 1 : 2;
     for (let i = 0; i < position.count; i++) {
       displaced.setComponent(i, channel, position.getComponent(i, channel) + offset[i]!);
     }
-    target.setAttribute('position', displaced);
-    target.computeVertexNormals();
-    const directions = target.getAttribute('normal');
+    const directions = clothNormals(index, displaced.array);
     for (let i = 0; i < displaced.array.length; i++) {
       displaced.array[i] = displaced.array[i]! - position.array[i]!;
       directions.array[i] = directions.array[i]! - normal.array[i]!;

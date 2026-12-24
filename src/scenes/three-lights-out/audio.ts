@@ -63,48 +63,79 @@ export function prepareBedroomAudio(signal: AbortSignal) {
   };
 }
 
+// Chromium can open the default device asynchronously. Its ordinary constructor
+// can otherwise block a pointer event for over 100 ms on macOS.
+function prepareOutput() {
+  const AudioCtor = window.AudioContext;
+  if (!AudioCtor || !('setSinkId' in AudioCtor.prototype)) return;
+  let silent: AudioContext | undefined;
+  try {
+    const options = { sampleRate: 48000, sinkId: { type: 'none' } };
+    silent = new AudioCtor(options);
+    const output = silent as AudioContext & { setSinkId(id: string): Promise<void> };
+    return output.setSinkId('').then(
+      () => output,
+      () => {
+        void output.close();
+        return null;
+      },
+    );
+  } catch {
+    void silent?.close();
+  }
+}
+
 export function createBedroomAudio(locate: Locate) {
   const request = new AbortController();
   const decode = prepareBedroomAudio(request.signal);
   const listeners = new Set<() => void>();
   let context: AudioContext | null = null;
+  const prepared = prepareOutput()?.then((output) => {
+    if (request.signal.aborted) void output?.close();
+    else context = output;
+  });
+  let opening: Promise<boolean> | undefined;
   let mix: ReturnType<typeof createBedroomMix> | undefined;
   let muted = false;
   let paused = false;
 
   const bank: Bank = {};
-  let holiday: Holiday | undefined;
-  let season: AbortController | undefined;
-  function loadHoliday() {
-    season?.abort();
-    bank.holiday = null;
-    if (!holiday || !context || !mix) return;
-    season = new AbortController();
-    const { signal } = season;
-    void prepareHoliday(
-      holiday,
-      signal,
-    )(context).then((buffer) => {
-      if (!signal.aborted) bank.holiday = buffer;
+  let season:
+    | { id: Holiday; request: AbortController; decode: ReturnType<typeof prepareHoliday> }
+    | undefined;
+  function decodeHoliday() {
+    if (!season || !context || !mix) return;
+    const current = season;
+    void current.decode(context).then((buffer) => {
+      if (!current.request.signal.aborted) bank.holiday = buffer;
     });
   }
 
-  async function unlock() {
-    if (request.signal.aborted || muted || navigator.userActivation?.hasBeenActive === false)
-      return false;
+  async function connect() {
     try {
+      if (!context && prepared) await prepared;
+      if (request.signal.aborted || muted) return false;
       context ??= createAudioContext();
       if (!context || !(await startAudioContext(context)) || request.signal.aborted) return false;
       if (muted) return false;
       if (!mix) {
         mix = createBedroomMix(context, bank, locate);
         void decode(context, bank);
-        loadHoliday();
+        decodeHoliday();
       }
       return true;
     } catch {
       return false;
     }
+  }
+
+  async function unlock() {
+    if (request.signal.aborted || muted || navigator.userActivation?.hasBeenActive === false)
+      return false;
+    opening ??= connect().finally(() => {
+      opening = undefined;
+    });
+    return opening;
   }
 
   function setMuted(value: boolean) {
@@ -141,9 +172,15 @@ export function createBedroomAudio(locate: Locate) {
       else clock.advance(dt);
     },
     setHoliday(id?: Holiday) {
-      if (holiday === id) return;
-      holiday = id;
-      loadHoliday();
+      if (season?.id === id) return;
+      season?.request.abort();
+      season = undefined;
+      bank.holiday = null;
+      if (id) {
+        const controller = new AbortController();
+        season = { id, request: controller, decode: prepareHoliday(id, controller.signal) };
+        decodeHoliday();
+      }
     },
     accent(beat: Beat, combo: Combo) {
       if (!paused && !muted && context?.state === 'running') mix?.accent(beat, combo);
@@ -155,7 +192,7 @@ export function createBedroomAudio(locate: Locate) {
     },
     dispose() {
       request.abort();
-      season?.abort();
+      season?.request.abort();
       mix?.quiet();
       mix = undefined;
       listeners.clear();

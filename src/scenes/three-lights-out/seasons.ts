@@ -1,6 +1,6 @@
 import { disposeObject3D } from '@engine/three/dispose';
 import type { ThreeWebGPUContext } from '@engine/three/ThreeWebGPUViewport';
-import type { Group } from 'three/webgpu';
+import { type Group, PointLight } from 'three/webgpu';
 import type { Bedtime } from './clock';
 import type { Combo } from './combo';
 import type { createGreeting } from './seasons/greeting';
@@ -30,11 +30,14 @@ export function createSeasons(
   const initial = calendarMode(new URLSearchParams(location.search).get('holiday'));
   let mode: CalendarMode = initial;
   let current: Occasion | null = null;
+  let lamp: PointLight | undefined;
   let decor: Decoration | undefined;
   let greeting: ReturnType<typeof createGreeting> | undefined;
   let pending = Promise.resolve();
 
   function clear() {
+    lamp?.removeFromParent();
+    lamp = undefined;
     greeting?.dispose();
     greeting = undefined;
     if (!decor) return;
@@ -54,11 +57,15 @@ export function createSeasons(
     setSound(next?.id);
     clear();
     if (!next) return (pending = Promise.resolve());
+    // Adding a light after the first draw would recompile every lit material in the room.
+    const light = new PointLight(next.id === 'spring' ? 0xff4821 : 0xffb056, 0, 0.41);
+    lamp = light;
+    scene.add(light);
     // A slow download can finish after a different preview was chosen or the scene closed.
     pending = Promise.all([load[next.id](), import('./seasons/greeting')])
       .then(([{ decorate }, { createGreeting }]) => {
         if (next !== current) return;
-        decor = decorate(next);
+        decor = decorate(next, light);
         greeting = createGreeting(container, next.id);
         scene.add(decor.root);
       })

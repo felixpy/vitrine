@@ -152,9 +152,11 @@ function streamer(parent: THREE.Group, mat: THREE.Material, r: number) {
   part(parent, mat, geo);
 }
 
-export function decorate(occasion: Occasion): Decoration {
-  const { root, table, drawer, gold, brass, light, lacquer, vanilla, assemble } =
-    ornaments(occasion);
+export function decorate(occasion: Occasion, lamp: THREE.PointLight): Decoration {
+  const { root, table, drawer, gold, brass, light, lacquer, vanilla, assemble } = ornaments(
+    occasion,
+    lamp,
+  );
   const blue = paint(navy, 'glaze');
   const calendar = group(table, 0, 0, -0.052);
   calendar.rotation.y = 0.141;

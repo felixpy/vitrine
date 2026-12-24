@@ -34,13 +34,27 @@ export function starGeometry(r = 1) {
     .scale(r, r, r);
 }
 
+export function prepareEffect(mesh: THREE.Mesh) {
+  // Let WebGPU build the pipeline with zero instances before the first hit.
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  let prepared = false;
+  mesh.onAfterRender = () => {
+    prepared = true;
+  };
+  return (count: number) => {
+    mesh.count = count;
+    mesh.visible = count > 0 || !prepared;
+  };
+}
+
 function pool(ctx: ThreeWebGPUContext, geometry: THREE.BufferGeometry, material: THREE.Material) {
   const mesh = new THREE.InstancedMesh(geometry, material, 48);
-  mesh.frustumCulled = false;
-  mesh.visible = false;
+  const color = new THREE.Color();
+  mesh.setColorAt(0, color);
+  const setCount = prepareEffect(mesh);
   ctx.scene.add(mesh);
   ctx.disposables.add(() => mesh.dispose());
-  const color = new THREE.Color();
   let count = 0;
   return {
     add(pose: THREE.Object3D, tint: number) {
@@ -49,8 +63,7 @@ function pool(ctx: ThreeWebGPUContext, geometry: THREE.BufferGeometry, material:
       mesh.setMatrixAt(count++, pose.matrix);
     },
     commit() {
-      mesh.visible = count > 0;
-      mesh.count = count;
+      setCount(count);
       if (count) {
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

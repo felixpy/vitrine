@@ -12,6 +12,10 @@ export const meta: SceneMeta = {
   status: 'stable',
   previewVideo: '/previews/three-lights-out.webm',
   previewPoster: '/previews/three-lights-out.webp',
+  openingPoster: {
+    wide: '/previews/three-lights-out-wide.webp',
+    tall: '/previews/three-lights-out-tall.webp',
+  },
   createdAt: '2026-12-23',
   inspectorDefaultOpen: false,
   tags: ['Animation', 'Diorama', 'WebGPU'],

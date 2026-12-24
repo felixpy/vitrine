@@ -263,9 +263,11 @@ function parcel(base: THREE.Group, box: THREE.Material, satin: THREE.Material, o
   return lid;
 }
 
-export function decorate(occasion: Occasion): Decoration {
-  const { root, table, gold, lacquer, brass, vanilla, light, drawer, assemble } =
-    ornaments(occasion);
+export function decorate(occasion: Occasion, lamp: THREE.PointLight): Decoration {
+  const { root, table, gold, lacquer, brass, vanilla, light, drawer, assemble } = ornaments(
+    occasion,
+    lamp,
+  );
   const tree = group(table, 0.016, 0, -0.112);
   evergreen(tree, gold, lacquer, light);
   if (occasion.daysUntil <= 2) stocking(drawer, lacquer, vanilla, gold);

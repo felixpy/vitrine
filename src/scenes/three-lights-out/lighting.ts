@@ -21,7 +21,11 @@ import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 export const defaults = { lamp: 1, wash: 1, exposure: 1, shadows: true, pulled: 0, rig: false };
 export type LightSettings = typeof defaults;
 
-export function lightRoom(ctx: ThreeWebGPUContext, params: LightSettings, focus: () => number) {
+export async function lightRoom(
+  ctx: ThreeWebGPUContext,
+  params: LightSettings,
+  focus: () => number,
+) {
   const { scene, camera, renderer, disposables } = ctx;
   scene.background = new THREE.Color('#383036');
   const studio = new RoomEnvironment();
@@ -108,6 +112,17 @@ export function lightRoom(ctx: ThreeWebGPUContext, params: LightSettings, focus:
   for (const resource of [view, ambient, contact, glow, antialias, pipeline])
     disposables.track(resource);
 
+  if (ctx.isWebGPU) {
+    const target = renderer.getRenderTarget();
+    const previousMRT = renderer.getMRT();
+    try {
+      await view.compileAsync(renderer);
+    } catch (error) {
+      renderer.setRenderTarget(target);
+      renderer.setMRT(previousMRT);
+      console.warn('[Lights Out] Compiling remaining materials on first draw.', error);
+    }
+  }
   return () => {
     focalPlane.value = focus();
     lamp.intensity = 1.17 * params.lamp;

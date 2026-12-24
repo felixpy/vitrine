@@ -183,7 +183,7 @@ function lightString(root: THREE.Group, occasion: Occasion, gold: THREE.Material
   return line;
 }
 
-export function ornaments(occasion: Occasion) {
+export function ornaments(occasion: Occasion, lamp: THREE.PointLight) {
   const root = new THREE.Group();
   root.name = occasion.id;
   const table = group(root, 1.023, 0.17, 0);
@@ -195,11 +195,9 @@ export function ornaments(occasion: Occasion) {
   const drawer = group(table, -0.179, -0.166, 0.253);
   const string = occasion.daysUntil <= 2 ? lightString(root, occasion, gold) : undefined;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const lamp = new THREE.PointLight(occasion.id === 'spring' ? 0xff4821 : 0xffb056, 0, 0.41);
   lamp.position.set(1.034, 0.399, 0.042);
   if (occasion.id === 'spring') lamp.position.set(1.039, 0.417, -0.071);
   if (occasion.id === 'new-year') lamp.position.set(1.015, 0.536, -0.08);
-  root.add(lamp);
   function assemble() {
     const bulbs = string ? bake(string) : undefined;
     const glow = bake(table);

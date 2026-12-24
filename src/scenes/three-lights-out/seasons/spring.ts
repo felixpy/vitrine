@@ -3,6 +3,7 @@ import type { Decoration } from '../seasons';
 import type { Occasion } from '../holidays';
 import { group, part, plate, shaft } from '../machine-parts';
 import { pulse, smooth } from '../clock';
+import { prepareEffect } from '../impact';
 import { bake, bead, hangingLoop, paint, ring, ornaments, turn, turned, V, wire } from './workshop';
 import { coin, coinGeometry, luckySlip, silk, tassel, vermilion } from './fortune';
 import { shower } from './shower';
@@ -107,7 +108,7 @@ function openEnvelope(root: THREE.Group, red: THREE.Material, gold: THREE.Materi
   coin(medallion, gold, 0.023);
   bake(pocket);
   const slip = group(hinge);
-  plate(
+  const card = plate(
     slip,
     new THREE.MeshStandardMaterial({ color: 0xffc840, metalness: 0.38, roughness: 0.36 }),
     0.139,
@@ -115,8 +116,9 @@ function openEnvelope(root: THREE.Group, red: THREE.Material, gold: THREE.Materi
     0.085,
     0.0007,
   );
-  part(slip, luckySlip(), new THREE.PlaneGeometry(0.138, 0.079), 0, 0.0009, -0.0025).rotation.x =
-    -PI / 2;
+  const print = part(slip, luckySlip(), new THREE.PlaneGeometry(0.138, 0.079), 0, 0.0009, -0.0025);
+  print.rotation.x = -PI / 2;
+  const setPrintCount = prepareEffect(print);
   return (t: number, close: number) => {
     const reveal = smooth(0, 0.2, t) - smooth(1.48, 1.79, close);
     const draw = smooth(0.18, 0.431, t) - smooth(1.23, 1.515, close);
@@ -128,7 +130,8 @@ function openEnvelope(root: THREE.Group, red: THREE.Material, gold: THREE.Materi
       'YXZ',
     );
     slip.position.z = -0.0455 - 0.085 * draw;
-    slip.visible = draw > 0;
+    card.visible = draw > 0;
+    setPrintCount(draw > 0 ? 1 : 0);
   };
 }
 
@@ -161,8 +164,8 @@ function knot(drawer: THREE.Group, red: THREE.Material, gold: THREE.Material) {
   tassel(group(base, 0, -0.043, 0.003), gold, red);
 }
 
-export function decorate(occasion: Occasion): Decoration {
-  const { root, table, drawer, gold, brass, lacquer, assemble } = ornaments(occasion);
+export function decorate(occasion: Occasion, lamp: THREE.PointLight): Decoration {
+  const { root, table, drawer, gold, brass, lacquer, assemble } = ornaments(occasion, lamp);
   const red = paint(0xd31b19);
   const wood = paint(0x481c18, 'glaze');
   mount(group(table, 0.016, 0, -0.071), wood, gold, brass);

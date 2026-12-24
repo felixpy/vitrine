@@ -19,9 +19,9 @@ vi.mock('@scenes/three-lights-out/phone', () => ({
   },
 }));
 
-it('keeps every joint continuous and the fingers outside the handset through a whole loop', () => {
+it('keeps every joint continuous and the fingers outside the handset through a whole loop', async () => {
   const scene = new THREE.Scene();
-  const play = createPerformance(scene, new THREE.PerspectiveCamera());
+  const play = await createPerformance(scene, new THREE.PerspectiveCamera());
   const clock = new Bedtime();
   const body = scene.getObjectByName('Body') as THREE.SkinnedMesh;
   const phone = scene.getObjectByName('Handset')!;
@@ -97,9 +97,9 @@ it('keeps every joint continuous and the fingers outside the handset through a w
   expect(intrusion).toBeLessThan(0.0001);
 });
 
-it('joins the final grip and the repeated punch without a pose change', () => {
+it('joins the final grip and the repeated punch without a pose change', async () => {
   const scene = new THREE.Scene();
-  const play = createPerformance(scene, new THREE.PerspectiveCamera());
+  const play = await createPerformance(scene, new THREE.PerspectiveCamera());
   const clock = new Bedtime();
   const body = scene.getObjectByName('Body') as THREE.SkinnedMesh;
   const phone = scene.getObjectByName('Handset')!;

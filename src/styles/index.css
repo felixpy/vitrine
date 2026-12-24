@@ -105,6 +105,23 @@
   color: #eef1f6;
 }
 
+[data-scene-poster] {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  touch-action: none;
+  user-select: none;
+}
+
+[data-scene-poster][data-ready='true'] {
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+  pointer-events: none;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Restrained Exhibition Choreography                                         */
 /* -------------------------------------------------------------------------- */

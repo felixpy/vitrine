@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { createNaiwa } from '@scenes/three-lights-out/naiwa';
 import { createBedding } from '@scenes/three-lights-out/bedding';
+import { cloth } from '@scenes/three-lights-out/textile';
 import { createLegs } from '@scenes/three-lights-out/legs';
 import { createRig } from '@scenes/three-lights-out/rig';
 import { createSkin } from '@scenes/three-lights-out/skin';
@@ -21,6 +22,38 @@ function visibleSurface(root: THREE.Object3D, from: THREE.Vector3, direction: TH
 }
 
 describe('Lights Out model', () => {
+  it('matches Three.js normals on the resting and displaced folds', () => {
+    const { geometry } = cloth(new THREE.MeshStandardMaterial(), 8, 5, 1, 1, 'y', (u, v) => ({
+      x: u,
+      y: u * v,
+      z: v,
+      ao: 1,
+      dent: -u * v * 0.1,
+      rise: u * u,
+      kick: v,
+      shift: u - v,
+    }));
+    const reference = new THREE.BufferGeometry();
+    reference.setIndex(geometry.index);
+    const base = geometry.getAttribute('position');
+    const normal = geometry.getAttribute('normal');
+    reference.setAttribute('position', base);
+    reference.computeVertexNormals();
+    expect(normal.array).toEqual(reference.getAttribute('normal').array);
+    for (const [i, delta] of geometry.morphAttributes.position!.entries()) {
+      const moved = base.clone();
+      for (let j = 0; j < moved.array.length; j++)
+        moved.array[j] = base.array[j]! + delta.array[j]!;
+      reference.setAttribute('position', moved);
+      reference.computeVertexNormals();
+      const expected = reference.getAttribute('normal').array;
+      const change = geometry.morphAttributes.normal![i]!.array;
+      for (let j = 0; j < expected.length; j++) {
+        expect(normal.array[j]! + change[j]!).toBeCloseTo(expected[j]!, 6);
+      }
+    }
+  });
+
   it('covers both edges of the scrolling feed all the way to the rounded phone corners', () => {
     const glass = new THREE.Mesh(screenGeometry());
     const ray = new THREE.Raycaster();

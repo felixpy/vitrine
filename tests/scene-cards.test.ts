@@ -1,9 +1,53 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { sceneHead } from '../scripts/scene-cards';
+import { preloadScene, sceneHead } from '../scripts/scene-cards';
 import { describe, it, expect } from 'vitest';
 
 const shell = readFileSync('index.html', 'utf8');
 describe('Static scene sharing cards', () => {
+  it('preloads only the selected scene and its static imports, once per chunk', () => {
+    const html = '<head><script type="module" src="/vitrine/app.js"></script></head>';
+    const chunk = (imports: string[], dynamicImports: string[] = []) => ({
+      type: 'chunk' as const,
+      imports,
+      dynamicImports,
+    });
+    const bundle = {
+      'app.js': chunk([], ['room.js', 'river.js']),
+      'room.js': chunk(['app.js', 'camera.js', 'three.js'], ['holiday.js']),
+      'camera.js': chunk(['three.js', 'room.js']),
+      'three.js': chunk([]),
+      'holiday.js': chunk([]),
+      'river.js': chunk([]),
+    };
+    const result = preloadScene(html, '/vitrine/', 'room.js', bundle);
+    expect(result.match(/href="[^"]+"/g)).toEqual([
+      'href="/vitrine/room.js"',
+      'href="/vitrine/camera.js"',
+      'href="/vitrine/three.js"',
+    ]);
+    expect(result).not.toContain('river.js');
+    expect(result).not.toContain('holiday.js');
+  });
+
+  it('serves one responsive opening shot only on opted-in routes', () => {
+    const meta = { id: 'room', title: 'Room', subtitle: 'An opening shot' };
+    expect(sceneHead(shell, meta, '/')).not.toContain('<picture>');
+    const html = sceneHead(
+      shell,
+      {
+        ...meta,
+        openingPoster: { wide: '/previews/wide.webp', tall: '/previews/tall.webp' },
+      },
+      '/vitrine/',
+    );
+    expect(html).toContain(
+      '<source media="(max-aspect-ratio: 4/3)" srcset="/vitrine/previews/tall.webp"',
+    );
+    expect(html).toContain('<img data-scene-poster src="/vitrine/previews/wide.webp"');
+    expect(html).toContain('fetchpriority="high"');
+    expect(html.indexOf('<picture>')).toBeLessThan(html.indexOf('src="/src/main.tsx"'));
+  });
+
   it('sets both unfurlers before JS runs and preserves the app bootstrap', () => {
     const meta = { id: 'sample', title: 'Morning & "night" <demo>', subtitle: 'A <scene> & $&' };
     const html = sceneHead(shell, meta, '/vitrine/');

@@ -1,11 +1,90 @@
 import { readFileSync } from 'node:fs';
 import { PerspectiveCamera } from 'three/webgpu';
-import { describe, expect, it } from 'vitest';
-import { bedroomListener } from '@scenes/three-lights-out/audio';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bedroomListener, createBedroomAudio } from '@scenes/three-lights-out/audio';
 import { Bedtime, END, PILLOW, PUNCH, REBOUND, SLEEP, WAKE } from '@scenes/three-lights-out/clock';
 import { accents, foley, type Sound } from '@scenes/three-lights-out/foley';
 import { mixState } from '@scenes/three-lights-out/mix';
 import { createScore } from '@scenes/three-lights-out/score';
+
+describe('Lights Out audio startup', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function setup(AudioContext: unknown) {
+    const request = vi.fn(
+      async (_url: string, _options: RequestInit) => new Response(null, { status: 404 }),
+    );
+    const userActivation = { hasBeenActive: false };
+    vi.stubGlobal('fetch', request);
+    vi.stubGlobal('window', { AudioContext });
+    vi.stubGlobal('navigator', { userActivation });
+    const audio = createBedroomAudio(() => ({ pan: 0, gain: 1 }));
+    return { audio, request, userActivation };
+  }
+
+  it('prefetches only the active occasion and cancels a stale download', () => {
+    const { audio, request } = setup(undefined);
+    expect(request).toHaveBeenCalledTimes(4);
+    audio.setHoliday('christmas');
+    audio.setHoliday('christmas');
+    expect(request).toHaveBeenCalledTimes(5);
+    expect(request.mock.lastCall?.[0]).toMatch(/\/christmas\.flac$/);
+    const first = request.mock.lastCall?.[1].signal;
+    audio.setHoliday('spring');
+    expect(first?.aborted).toBe(true);
+    expect(request.mock.lastCall?.[0]).toMatch(/\/spring\.flac$/);
+    audio.dispose();
+    for (const [, init] of request.mock.calls) expect(init.signal?.aborted).toBe(true);
+  });
+
+  it('shares an in-flight device switch and closes it if the scene exits', async () => {
+    const connected = Promise.withResolvers<void>();
+    const resume = vi.fn();
+    const close = vi.fn();
+    const switchDevice = vi.fn(() => connected.promise);
+    class Context {
+      state = 'suspended';
+      resume = resume;
+      close = close;
+      setSinkId(id: string) {
+        expect(id).toBe('');
+        return switchDevice();
+      }
+    }
+    const { audio, userActivation } = setup(Context);
+    expect(switchDevice).toHaveBeenCalledOnce();
+    expect(await audio.soundscape.unlock()).toBe(false);
+    userActivation.hasBeenActive = true;
+    const first = audio.soundscape.unlock();
+    const second = audio.soundscape.unlock();
+    audio.dispose();
+    connected.resolve();
+    expect(await Promise.all([first, second])).toEqual([false, false]);
+    expect(switchDevice).toHaveBeenCalledOnce();
+    expect(resume).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('waits for a gesture on browsers without asynchronous output selection', async () => {
+    const created = vi.fn();
+    const { audio, userActivation } = setup(
+      class {
+        state = 'suspended';
+        constructor() {
+          created();
+        }
+        async resume() {}
+        async close() {}
+      },
+    );
+    expect(await audio.soundscape.unlock()).toBe(false);
+    expect(created).not.toHaveBeenCalled();
+    userActivation.hasBeenActive = true;
+    await audio.soundscape.unlock();
+    expect(created).toHaveBeenCalledOnce();
+    audio.dispose();
+  });
+});
 
 describe('Lights Out sound', () => {
   it.each([

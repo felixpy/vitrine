@@ -1,5 +1,4 @@
-import { type ComponentType, lazy } from 'react';
-import { SceneModuleError } from './scene-module-error';
+import type { ComponentType } from 'react';
 import type { RegisteredScene, SceneEngine, SceneMeta } from './scene-types';
 
 interface MetaModule {
@@ -53,13 +52,7 @@ function buildRegistry(): readonly RegisteredScene[] {
     entries.push({
       meta,
       route: `/scenes/${meta.id}`,
-      Component: lazy(async () => {
-        try {
-          return await loader();
-        } catch (cause) {
-          throw new SceneModuleError(cause);
-        }
-      }),
+      load: loader,
     });
   }
 
@@ -84,7 +77,7 @@ const PRELOADED_SCENES = new Set<string>();
  */
 export function preloadSceneChunk(id: string): void {
   if (!id || PRELOADED_SCENES.has(id)) return;
-  const loader = sceneLoaders[`../scenes/${id}/index.tsx`];
+  const loader = SCENE_MAP.get(id)?.load;
   if (!loader) return;
   PRELOADED_SCENES.add(id);
   void loader().catch(() => {

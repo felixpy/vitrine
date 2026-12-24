@@ -10,6 +10,7 @@ export interface SceneRuntimeContextValue {
   readonly telemetry: TelemetryStore;
   readonly viewportControls: ViewportControlStore;
   readonly inspectorStore: InspectorRegistryStore;
+  readonly openingTaps?: number[];
 }
 
 export const SceneRuntimeContext = createContext<SceneRuntimeContextValue | null>(null);

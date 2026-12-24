@@ -32,7 +32,7 @@ export class SceneModuleError extends Error {
         // A retired bundle can disappear on deploy. The new document supplies its successor.
       }
     }
-    // React.lazy keeps rejected imports for the lifetime of the document.
+    // The browser can cache rejected imports for the lifetime of the document.
     if (window.location.href === href) window.location.reload();
   }
 }

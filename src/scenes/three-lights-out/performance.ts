@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { yieldToMain } from '@engine/three/asset-loader';
 import {
   type Bedtime,
   END,
@@ -331,9 +332,11 @@ function performHands(
   }
 }
 
-export function createPerformance(scene: THREE.Scene, camera: THREE.Camera) {
+export async function createPerformance(scene: THREE.Scene, camera: THREE.Camera) {
   const bed = createRoom(scene);
+  await yieldToMain();
   const { rig, mask, face, legs, relaxShoulders } = createNaiwa(scene);
+  await yieldToMain();
   const body = rig.face;
   const pose = rig.pose;
   const paws = createPaws(rig);

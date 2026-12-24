@@ -90,7 +90,7 @@ export default function LightsOut() {
     ],
   });
   const setup = useCallback(
-    (ctx: ThreeWebGPUContext) => {
+    async (ctx: ThreeWebGPUContext) => {
       const { disposables } = ctx;
       controls.setRenderBudget({ pixels: 2_680_000, minDpr: 0.8, maxDpr: 2 });
       disposables.add(() => controls.setRenderBudget(undefined));
@@ -119,15 +119,19 @@ export default function LightsOut() {
       const camera = createCamera(ctx, tap, setView, () => params.pulled, decorated);
       let wasDecorated = decorated();
       let previousDuvet = params.pulled;
-      const play = createPerformance(ctx.scene, ctx.camera);
+      const play = await createPerformance(ctx.scene, ctx.camera);
       disposables.add(play.dispose);
+      if (ctx.signal.aborted) return {};
       const impact = createImpact(ctx, play.face);
       const pose = () => {
         play(clock, params.pulled, params.rig, combo.count);
         seasons.update(clock, combo);
         impact(clock, combo);
       };
-      const render = lightRoom(ctx, params, camera.focalDistance);
+      // Compile the eyelids and hit effects before the opening pose hides them.
+      const render = await lightRoom(ctx, params, camera.focalDistance);
+      if (ctx.signal.aborted) return {};
+      pose();
       disposables.add(
         controls.registerDirectorActions({
           setShot: camera.select,
@@ -161,9 +165,12 @@ export default function LightsOut() {
           }),
         }),
       );
-      pose();
       return {
         update(dt: number) {
+          if (runtime.openingTaps?.length) {
+            for (const timeStamp of runtime.openingTaps) tap(timeStamp);
+            runtime.openingTaps.length = 0;
+          }
           if (dt > 0) audio.advance(clock, dt, params);
           if (previousDuvet !== params.pulled || wasDecorated !== decorated()) {
             wasDecorated = decorated();

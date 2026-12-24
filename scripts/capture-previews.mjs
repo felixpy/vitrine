@@ -25,6 +25,28 @@ const VIEWPORT_H = socialOnly ? 630 : 600;
 
 const SCENE_SCRIPTS = [
   {
+    id: 'three-lights-out',
+    durationMs: 9800,
+    posterDelayMs: 200,
+    readyCheckJs: "window.__STAGE__.actions().includes('getBedtime')",
+    timeline: [
+      {
+        atMs: 0,
+        js: `(async()=>{
+          const s=window.__STAGE__;
+          s.setManualLoop(true);
+          s.reset();
+          s.call('setLiveClock', false);
+          await s.call('setHoliday', 'off');
+          // Let the new LED and phone textures reach the compositor at the opening pose.
+          await s.stepFrame(0);
+          await s.stepFrame(0);
+        })()`,
+      },
+    ],
+    frameJs: (_t, dt) => `window.__STAGE__.stepFrame(${dt})`,
+  },
+  {
     id: 'three-jade-capital',
     bitrate: '1520k',
     durationMs: 8400,

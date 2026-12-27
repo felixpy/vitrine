@@ -3,7 +3,7 @@ import { openingPoster } from '@app/scene-poster';
 import type { RegisteredScene } from '@app/scene-types';
 import { useIsCompactViewport } from '@app/use-media-query';
 import { InspectorRegistryStore } from '@engine/core/inspector';
-import { SceneHudTarget, SceneRuntimeContext } from '@engine/core/SceneContext';
+import { type ControlHints, SceneHudTarget, SceneRuntimeContext } from '@engine/core/SceneContext';
 import { TelemetryStore } from '@engine/core/telemetry';
 import { useViewportControls, ViewportControlStore } from '@engine/core/viewport-controls';
 import {
@@ -119,6 +119,7 @@ export function SceneShell({ scene }: SceneShellProps) {
     cleanCaptureMode ? false : (meta.inspectorDefaultOpen ?? false),
   );
   const [hudVisible, setHudVisible] = useState(!cleanCaptureMode);
+  const [controlHints, setControlHints] = useState<ControlHints>();
   const [hintVisible, setHintVisible] = useState(!cleanCaptureMode);
   const [hudTarget, setHudTarget] = useState<HTMLDivElement | null>(null);
 
@@ -155,6 +156,7 @@ export function SceneShell({ scene }: SceneShellProps) {
       telemetry,
       viewportControls,
       inspectorStore,
+      setControlHints,
       openingTaps,
     }),
     [meta, telemetry, viewportControls, inspectorStore, openingTaps],
@@ -198,7 +200,7 @@ export function SceneShell({ scene }: SceneShellProps) {
         </div>
 
         <SceneOverlays
-          meta={meta}
+          meta={controlHints ? { ...meta, ...controlHints } : meta}
           accentColor={accentColor}
           telemetry={telemetry}
           cleanCaptureMode={cleanCaptureMode}

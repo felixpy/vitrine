@@ -5,7 +5,10 @@ import type { InspectorRegistryStore } from './inspector';
 import type { TelemetryStore } from './telemetry';
 import type { ViewportControlStore } from './viewport-controls';
 
+export type ControlHints = Pick<SceneMeta, 'controlsHint' | 'compactControlsHint'>;
+
 export interface SceneRuntimeContextValue {
+  readonly setControlHints?: (hints?: ControlHints) => void;
   readonly meta: SceneMeta;
   readonly telemetry: TelemetryStore;
   readonly viewportControls: ViewportControlStore;

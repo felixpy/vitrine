@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { updateFeaturedWorks } from './featured-works.mjs';
 import {
   applyFrameDirector,
   connectCDP,
@@ -24,6 +25,59 @@ const VIEWPORT_W = socialOnly ? 1200 : 960;
 const VIEWPORT_H = socialOnly ? 630 : 600;
 
 const SCENE_SCRIPTS = [
+  {
+    id: 'three-tableaux',
+    bitrate: '1460k',
+    durationMs: 12400,
+    posterDelayMs: 300,
+    readyCheckJs: "window.__STAGE__.call('getPainting')?.ready",
+    timeline: [
+      {
+        atMs: 0,
+        js: `(async()=>{
+          const s=window.__STAGE__;
+          s.setManualLoop(true);
+          s.reset();
+          await s.stepFrame(1/12);
+        })()`,
+      },
+      {
+        atMs: 6600,
+        js: `(async()=>{
+          const s=window.__STAGE__;
+          document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+          for(let i=0;i<160;i++){
+            const work=s.call('getPainting');
+            if(work?.id==='a-bend-in-june'&&work.ready){
+              s.reset();
+              s.call('frameAt',2.83,520,800);
+              await s.stepFrame(0);
+              await new Promise(resolve=>setTimeout(resolve,600));
+              return;
+            }
+            await new Promise(resolve=>setTimeout(resolve,50));
+          }
+          throw new Error('Timed out waiting for the second print');
+        })()`,
+      },
+    ],
+    frameJs: (t, dt) => `(async()=>{
+      const s=window.__STAGE__;
+      const glide=(a,b)=>{
+        const u=Math.min(1,Math.max(0,(${t}-a)/(b-a)));
+        return u*u*u*(u*(6*u-15)+10);
+      };
+      if(s.call('getPainting').id==='a-bend-in-june'){
+        const hold=1-glide(.625,.92);
+        s.call('frameAt',2.83**hold,512+8*hold,512+288*hold);
+      }else{
+        const approach=glide(.018,.399);
+        const zoom=3.89**approach;
+        s.call('frameAt',zoom,531+84*(1-approach),512+500*(1-1/zoom));
+      }
+      await s.stepFrame(${dt});
+    })()`,
+  },
   {
     id: 'three-lights-out',
     durationMs: 9800,
@@ -444,6 +498,7 @@ async function main() {
     for (const spec of targets) {
       await captureScene(cdp, spec);
     }
+    if (!socialOnly) await updateFeaturedWorks(rootDir);
     console.log('\n[capture] All previews generated cleanly!');
   } finally {
     if (chromeProc.pid && chromeProc.exitCode === null && chromeProc.signalCode === null) {

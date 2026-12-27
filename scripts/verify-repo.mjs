@@ -19,6 +19,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { featuredWorks } from './featured-works.mjs';
 import { verifySkillsHygiene } from './verify-repo/skills-hygiene.mjs';
 
 const ROOT = process.cwd();
@@ -305,12 +306,11 @@ for (const skill of diskSkills) {
   }
 }
 
+const wall = await featuredWorks(ROOT);
 for (const readmeName of ['README.md', 'README.zh-CN.md']) {
   const content = fs.readFileSync(path.join(ROOT, readmeName), 'utf8');
-  for (const slug of sceneSlugs) {
-    if (!content.includes(slug)) {
-      fail('sync', `${readmeName} is missing scene "${slug}".`);
-    }
+  if (!content.includes(wall)) {
+    fail('sync', `Refresh the wall in ${readmeName} with node scripts/featured-works.mjs.`);
   }
   for (const skill of diskSkills) {
     if (!content.includes(skill)) {

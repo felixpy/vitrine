@@ -40,19 +40,19 @@
 
 ## Open-source Agent Skills
 
-The craft behind Vitrine is packaged as **5 standalone, repo-agnostic Agent Skills** under [skills/](skills/README.md) — covering clean-room direction, headless Blender 5.x pipelines, Three.js WebGPU + TSL & LookDev, procedural & hybrid Web Audio, and perceptual visual QA with locked 60fps virtual cinematography:
+Vitrine includes [five standalone agent skills](skills/README.md) for real-time 3D. Each helps you decide what to build and how to judge the result. The examples adapt to your tools and delivery requirements.
 
 ```sh
 npx skills add felixpy/vitrine
 ```
 
-| Skill                                                              | Role         | Summary                                                                                            |
-| ------------------------------------------------------------------ | ------------ | -------------------------------------------------------------------------------------------------- |
-| [`vitrine-director`](skills/vitrine-director/SKILL.md)             | Orchestrator | Clean-room ideation, capability-boundary honesty, unconstrained sourcing, and adaptive budgets.    |
-| [`vitrine-blender`](skills/vitrine-blender/SKILL.md)               | Blender 5.x  | Headless Python modeling, 4-view EEVEE pre-flight, Cycles bakes, Draco GLB export, and mesh QA.    |
-| [`vitrine-threejs-webgpu`](skills/vitrine-threejs-webgpu/SKILL.md) | WebGPU + TSL | TSL node materials, calibrated AgX LookDev, optical water, volumetric clouds, NPR, and physics.    |
-| [`vitrine-soundscape`](skills/vitrine-soundscape/SKILL.md)         | Web Audio    | Procedural ambience and foley, hybrid live or external audio, IR reverb, and loudness mastering.   |
-| [`vitrine-visual-qa`](skills/vitrine-visual-qa/SKILL.md)           | QA & Capture | 0.5-second perceptual QA, ruthless subtraction, CDP audits, lens optics, and 60fps BT.709 capture. |
+| Skill                                                              | Role         | Summary                                                                            |
+| ------------------------------------------------------------------ | ------------ | ---------------------------------------------------------------------------------- |
+| [`vitrine-director`](skills/vitrine-director/SKILL.md)             | Direction    | Develop an idea, stage it across views and refine the experience through critique. |
+| [`vitrine-blender`](skills/vitrine-blender/SKILL.md)               | Blender      | Build and bake assets, then check scale, surfaces and motion after export.         |
+| [`vitrine-threejs-webgpu`](skills/vitrine-threejs-webgpu/SKILL.md) | WebGPU + TSL | Choose how to render light, materials and motion within the available GPU budget.  |
+| [`vitrine-soundscape`](skills/vitrine-soundscape/SKILL.md)         | Web Audio    | Design sounds that respond to motion, space and the listener’s point of view.      |
+| [`vitrine-visual-qa`](skills/vitrine-visual-qa/SKILL.md)           | QA & Capture | Compare live views, diagnose visual defects and verify the final recording.        |
 
 Browse online at [felixpy.com/vitrine/skills](https://felixpy.com/vitrine/skills) or read [skills/README.md](skills/README.md) for the routing map and bundled audit scripts.
 

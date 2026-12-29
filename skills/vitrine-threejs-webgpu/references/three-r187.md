@@ -15,7 +15,8 @@ examples are in [renderer bootstrap](renderer-bootstrap.md).
   `backend.isWebGPUBackend` after initialization. The presence of `navigator.gpu` alone
   cannot establish the active backend. Handle unmount during initialization.
 - **Sync post-init calls** — `renderAsync()`, `hasFeatureAsync()`, `initTextureAsync()` are deprecated
-  since r181. Never call `computeAsync()` in frame loops; `await init()` once, then sync `render()` / `compute()`.
+  since r181. In r187 `computeAsync()` initializes if needed and calls `compute()`.
+  Once initialized, `compute()` avoids an extra promise. Measure GPU completion separately.
 - **Stepped capture** — Drive shader time from the same timeline as the simulation.
   The live example caps a large delta. For exact playback, consume the requested
   interval in suitable steps and check the time actually reached.
@@ -54,9 +55,10 @@ release each unique resource once. Look for growth in `renderer.info.memory` acr
 
 Budget from the requested hardware and presentation. At 60 Hz the entire frame interval is
 16.67 ms. Subtract work already on the critical path. For an omnidirectional shadow map,
-account for rendering six cube faces per refresh. The bundled Vitrine checker flags shadowed
-point lights. A localized source may suit a spot shadow or precomputed visibility. Verify
-the actual backend behavior before applying this cost model elsewhere.
+account for six cube faces per refresh. For a static light and static casters,
+[manual shadow updates](https://threejs.org/docs/pages/LightShadow.html) can amortize that
+cost. Check the first shadow, subsequent invalidations and actual passes on the target.
+A new technique may have a different cost model.
 
 With timestamp support, use `{ trackTimestamp: true }` and
 `await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER)` to inspect render-pass
@@ -64,15 +66,19 @@ cost in `renderer.info.render.timestamp`. Check compute and live frame pacing se
 
 ## 4. Static analysis for this profile
 
-This snapshot pairs `three@0.187.0` with matching types. The checker below targets this
-implementation and project conventions. It uses static patterns. On another version inspect
-the implicated code and the installed package before acting on an API diagnostic.
+Run the checker from the project root. Use the installed path to this skill.
 
 ```bash
-node <skill-dir>/scripts/check_webgpu.mjs src --strict
+node <skill-dir>/scripts/check_webgpu.mjs src --json
 ```
 
-| Old / remembered                        | In this profile (`r180–r187`)                              |
+The scanner reads standalone WGSL, recognizable shader literals, direct ESM imports
+and common aliases. It cannot resolve every scope, computed value or generated shader.
+Confirm the emitted source and compiler diagnostics. Cost estimates, possible UV
+dependencies, GLSL portability and r187 migration advice are warnings. Use `--strict`
+when those warnings should also fail the run.
+
+| Old / remembered                        | In this profile (`r187`)                                   |
 | --------------------------------------- | ---------------------------------------------------------- |
 | `tslFn` / `uniforms([...])`             | `Fn` / `uniformArray([...])`                               |
 | `timerLocal()`, `timerGlobal()`         | `time` (exists, but prefer `uElapsed` for determinism)     |
@@ -85,7 +91,12 @@ node <skill-dir>/scripts/check_webgpu.mjs src --strict
 
 ### High-Impact Pitfalls
 
-- **WGSL `smoothstep(low, high, x)` UB:** strictly enforce `low < high`; invert with `.oneMinus()`.
+- **Transition edges** — [WGSL](https://www.w3.org/TR/WGSL/#smoothstep-builtin) defines a
+  falling curve for descending edges. Equal constant edges are a shader creation error.
+  For a [GLSL fallback](https://docs.gl/sl4/smoothstep), use increasing edges and
+  `.oneMinus()` in TSL for a falling curve. The CPU helper
+  [`MathUtils.smoothstep(x, min, max)`](https://threejs.org/docs/pages/MathUtils.html)
+  takes the sample first. Check endpoints and midpoint on each supported backend.
 - **Flat procedural bump** — UV offsets leave a position-only field unchanged. One
   solution uses a [surface gradient](tsl-surface-and-bump.md).
 - **Mirrored reflections** — For this reflector, overriding the default UV with

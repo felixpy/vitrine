@@ -2,9 +2,9 @@
 """Build a timestamped contact sheet from a video and audit it against a mastering spec.
 
 Samples cols x rows frames evenly across the clip (skipping the first and last 2 %), tiles
-them into one PNG with ffmpeg, then runs an ffprobe audit for a social-ready H.264 master:
-codec, profile, level, pix_fmt, TV range, BT.709 tags, constant frame rate, size, and
-`+faststart` (moov atom before mdat, checked by walking the top-level MP4 boxes).
+them into one PNG with ffmpeg. The default audit checks a showcase MP4 profile
+using stream metadata and atom order. The frames profile decodes the video to
+check dimensions and presentation timestamps independently of codec and color.
 
 Exit codes: 0 = all checks PASS, 1 = at least one FAIL (or ffmpeg failed), 2 = usage error.
 Requires ffmpeg and ffprobe on PATH. Python 3.9+, stdlib only.
@@ -45,19 +45,26 @@ class UsageError(Exception):
     pass
 
 
+def frame_rate(value: str) -> Fraction:
+    try:
+        return Fraction(value)
+    except (ValueError, ZeroDivisionError) as exc:
+        raise argparse.ArgumentTypeError("expected a number or fraction") from exc
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="contact_sheet.py",
         description=(
             "Tile evenly sampled, timestamped frames of a video into a contact sheet and "
-            "audit the file against an H.264 High@4.2 / yuv420p / TV-range BT.709 / CFR / "
-            "+faststart mastering spec."
+            "inspect showcase MP4 metadata or decoded frame timing."
         ),
         epilog=(
             "Examples:\n"
             "  contact_sheet.py master.mp4 -o /tmp/sheet.png\n"
             "  contact_sheet.py master.mp4 --cols 5 --rows 3 --width 384\n"
             "  contact_sheet.py master.mp4 --expect-fps 30 --expect-size 1280x720 --json\n"
+            "  contact_sheet.py cut.mov --profile frames --expect-fps 24000/1001 --expect-size 2048x858\n"
             "  contact_sheet.py preview.webm --no-audit\n"
             "  contact_sheet.py master.mp4 --audit-only\n\n"
             "Exit codes: 0 all PASS, 1 any FAIL or ffmpeg error, 2 usage error."
@@ -82,10 +89,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Fraction of duration skipped at head and tail before sampling (default: 0.02).",
     )
     parser.add_argument(
+        "--profile",
+        choices=("showcase", "frames"),
+        default="showcase",
+        help="showcase: H.264 High@4.2 SDR MP4 metadata. frames: size and decoded presentation times.",
+    )
+    parser.add_argument(
         "--expect-fps",
-        type=float,
-        default=60.0,
-        help="Expected constant frame rate (default: 60).",
+        type=frame_rate,
+        default=Fraction(60),
+        help="Expected frames per second as a number or fraction (default: 60).",
     )
     parser.add_argument(
         "--expect-size",
@@ -119,10 +132,14 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     try:
         w, h = args.expect_size.lower().split("x")
         args.expect_w, args.expect_h = int(w), int(h)
+        if args.expect_w <= 0 or args.expect_h <= 0:
+            raise UsageError("Expected dimensions must be positive.")
     except ValueError as err:
         raise UsageError("--expect-size must look like 1920x1080.") from err
     if not os.path.isfile(args.input):
         raise UsageError(f"Input file not found: {args.input}")
+    if args.output and os.path.exists(args.output) and os.path.samefile(args.input, args.output):
+        raise UsageError("Use a separate contact sheet path.")
     return args
 
 
@@ -297,6 +314,50 @@ def frac(value: str | None) -> Fraction | None:
         return None
 
 
+def decoded_frames(path: str, video: dict[str, Any]) -> list[dict[str, Any]]:
+    res = run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            str(video["index"]),
+            "-show_entries",
+            "frame=pts,width,height",
+            "-of",
+            "json",
+            path,
+        ]
+    )
+    if res.returncode or res.stderr.strip():
+        raise RuntimeError(f"frame probe failed: {res.stderr.strip()}")
+    return json.loads(res.stdout).get("frames", [])
+
+
+def frame_timing(
+    frames: list[dict[str, Any]], video: dict[str, Any], fps: Fraction
+) -> tuple[str, bool]:
+    """Compare presentation times to a fixed grid, allowing container timestamp rounding."""
+    tick = frac(video.get("time_base"))
+    if tick is None or tick <= 0:
+        return "missing time base", False
+    if len(frames) < 2:
+        return "fewer than two presented frames", False
+    period = 1 / (fps * tick)
+    first = previous = None
+    for index, frame in enumerate(frames):
+        try:
+            pts = int(frame["pts"])
+        except (KeyError, ValueError, TypeError):
+            return f"missing PTS at frame {index}", False
+        if first is None:
+            first = pts
+        elif pts <= previous or abs((pts - first) - period * index) >= 1:
+            return f"first deviation at frame {index} (PTS {pts}, time base {tick})", False
+        previous = pts
+    return f"{len(frames)} timestamps match within one tick ({tick} s)", True
+
+
 def audit(args: argparse.Namespace, probe: dict[str, Any]) -> list[dict[str, Any]]:
     checks: list[dict[str, Any]] = []
 
@@ -312,6 +373,25 @@ def audit(args: argparse.Namespace, probe: dict[str, Any]) -> list[dict[str, Any
         )
 
     v = video_stream(probe) or {}
+    size = f"{args.expect_w}x{args.expect_h}"
+    if args.profile == "frames":
+        frames = decoded_frames(args.input, v)
+        for index, frame in enumerate(frames):
+            actual = f"{frame.get('width')}x{frame.get('height')}"
+            if actual != size:
+                check("decoded size", size, f"{actual} at frame {index}", False)
+                break
+        else:
+            check(
+                "decoded size",
+                size,
+                f"{size} across {len(frames)} frames" if frames else "no frames",
+                bool(frames),
+            )
+        observed, ok = frame_timing(frames, v, args.expect_fps)
+        check("presentation timestamps", f"{args.expect_fps} fps", observed, ok)
+        return checks
+    check("size", size, f"{v.get('width')}x{v.get('height')}")
     check("codec", "h264", v.get("codec_name"))
     check("profile", "High", v.get("profile"))
     check("level", args.expect_level, v.get("level"))
@@ -320,11 +400,6 @@ def audit(args: argparse.Namespace, probe: dict[str, Any]) -> list[dict[str, Any
     check("color_space", "bt709", v.get("color_space", "unknown"))
     check("color_primaries", "bt709", v.get("color_primaries", "unknown"))
     check("color_transfer", "bt709", v.get("color_transfer", "unknown"))
-    check(
-        "size",
-        f"{args.expect_w:d}x{args.expect_h:d}",
-        f"{v.get('width')}x{v.get('height')}",
-    )
 
     expected_fps = float(args.expect_fps)
     r_rate, avg_rate = frac(v.get("r_frame_rate")), frac(v.get("avg_frame_rate"))
@@ -338,7 +413,7 @@ def audit(args: argparse.Namespace, probe: dict[str, Any]) -> list[dict[str, Any
         and abs(avg_fps - expected_fps) <= 0.02
     )
     check(
-        "cfr (r == avg == expected)",
+        "reported rates (r and avg)",
         f"{expected_fps:.6g} fps",
         f"{v.get('r_frame_rate')} / {v.get('avg_frame_rate')}",
         ok=fps_ok,
@@ -350,14 +425,22 @@ def audit(args: argparse.Namespace, probe: dict[str, Any]) -> list[dict[str, Any
         actual_fps = r_fps if fps_ok and r_fps is not None else expected_fps
         expected_frames = round(dur * actual_fps)
         check(
-            "frame count (no drops)",
+            "reported count vs duration (±1)",
             expected_frames,
             nb,
             ok=abs(int(nb) - expected_frames) <= 1,
         )
 
-    fmt_name = probe.get("format", {}).get("format_name", "")
-    if "mp4" in fmt_name or "mov" in fmt_name:
+    fmt = probe.get("format", {})
+    formats = fmt.get("format_name", "")
+    tags = fmt.get("tags", {})
+    major = tags.get("major_brand", "")
+    compatible = tags.get("compatible_brands", "")
+    # ffprobe uses the same demuxer name for QuickTime, MP4 and 3GP.
+    brands = {compatible[i : i + 4] for i in range(0, len(compatible), 4)} | {major}
+    mp4 = "mp4" in formats.split(",") and bool(brands & {"mp41", "mp42", "isom", "M4V "})
+    check("container", "MP4", f"{formats} ({major or 'no brand'})", mp4)
+    if mp4:
         atoms = top_level_atoms(args.input)
         has_both = "moov" in atoms and "mdat" in atoms
         check(
@@ -390,12 +473,15 @@ def main(argv: list[str]) -> int:
     except UsageError as err:
         print(f"error: {err}", file=sys.stderr)
         return 2
-    for tool in ("ffmpeg", "ffprobe"):
+    for tool in ("ffprobe",) if args.audit_only else ("ffmpeg", "ffprobe"):
         if shutil.which(tool) is None:
             print(f"error: {tool} not found on PATH", file=sys.stderr)
             return 2
 
-    report: dict[str, Any] = {"input": os.path.abspath(args.input)}
+    report: dict[str, Any] = {
+        "input": os.path.abspath(args.input),
+        "profile": None if args.no_audit else args.profile,
+    }
     try:
         probe = ffprobe(args.input)
         vstream = video_stream(probe)
@@ -411,7 +497,7 @@ def main(argv: list[str]) -> int:
             stem = os.path.splitext(os.path.basename(args.input))[0]
             out_path = args.output or os.path.join(os.getcwd(), f"{stem}-contact.png")
             os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-            fps = clip_fps(vstream, args.expect_fps)
+            fps = clip_fps(vstream, float(args.expect_fps))
             times, stamped = build_sheet(args, duration, fps, out_path)
             report["sheet"] = os.path.abspath(out_path)
             report["sample_times_s"] = [round(t, 3) for t in times]

@@ -1,8 +1,8 @@
 # NPR & Stylized Rendering in TSL
 
 Crisp cel-shaded, ink/graphic monochrome, and painterly stylized scenes in Three.js r187
-(`three/webgpu`, `three/tsl`, `three/addons/...`). Keep every `smoothstep(low, high, x)` strictly
-`low < high`, and drive animations from shared `uElapsed = uniform(0)`.
+(`three/webgpu`, `three/tsl`, `three/addons/...`). The examples use ascending edges for
+[shader portability](three-r187.md#high-impact-pitfalls) and a shared clock for replay.
 
 ## 1. Quantized Toon Ramps (`MeshToonNodeMaterial`)
 
@@ -16,12 +16,12 @@ For chromatic separation in a warm-key palette, try a cooler shadow band
 (`#263859`, `#352f5b`) under warm light (or warm umber under cool overcast) using `fwidth`
 anti-aliased transitions.
 
-### A. Shadow-receiving `THREE.LightingModel` subclass (recommended)
+### A. Shadow-receiving `THREE.LightingModel` subclass
 
 In Three.js r187, `LightingModel.direct()` receives view-space `lightDirection` (dot with
-`normalView`), and `lightColor` **already carries shadow-map attenuation**. Apply `shadowTint` ONLY
-on the key light (never stack shadow tints across fill/practical lights) and normalize `lightColor`
-by `uKeyIntensity` so dim/moonlit keys never misclassify as shadow:
+`normalView`), and `lightColor` **already carries shadow-map attenuation**. This example tints
+one key shadow and scales by key intensity. A saturated light can also have low luminance.
+Test the unoccluded color before treating the threshold as visibility.
 
 ```ts
 class HueShiftedCelLightingModel extends THREE.LightingModel {
@@ -91,8 +91,11 @@ with two `fwidth`-smoothed `smoothstep` bands (`-0.08` and `0.42`) plus view-spa
 - **A. Built-in `toonOutlinePass` (`three@0.187.0`):**
   `renderPipeline.outputNode = toonOutlinePass(scene, camera, new THREE.Color('#1a1d2e'), 0.0035, 1);`
 - **B. Distance-stabilized inverted hull with `_smoothnormal`:** flat-shaded creases split vertices
-  and tear if extruded along `normalLocal`. Bake area-weighted `_SMOOTHNORMAL` in Blender
-  (`vitrine-blender` → `terrain-cutaways-and-hard-surface.md` §9; `GLTFLoader` lowercases it):
+  and tear if extruded along `normalLocal`. For a static mesh, bake a shared direction
+  across split vertices in the decoded mesh's **local** frame. `GLTFLoader` lowercases
+  `_SMOOTHNORMAL`. Compare a rotated instance with the original. The node rotation
+  should affect both surface and hull once. Check thickness separately under nonuniform
+  scaling and move the direction with any skinning or deformation.
 
 ```ts
 const distScale = clamp(

@@ -124,7 +124,7 @@ at landing, especially if the elapsed flight time spans a significant part of it
 
 ## Source notes
 
-AnyWater, revision `1cee9b08e344`, demonstrates three distinct paths.
+[AnyWater, revision `1cee9b08e344`](https://github.com/apekshik/anywater/tree/1cee9b08e3442ab40cca994e403ec5f08f35542e), demonstrates three distinct paths.
 
 - `web/fft.js` lines 63–98 and 144–153 invert lateral displacement approximately on three
   bands and reduce live probes to camera height and orientation.

@@ -50,9 +50,10 @@ export function softClipCurve(drive = 2.6, n = 512) {
 `ctx.destination`, with `verb` (`ConvolverNode` loaded with `outdoorIR`) → `verbReturn` (`0.22`) →
 `bus`.
 
-- **Exact W3C hard-knee (`knee = 0`) auto-makeup formula:** `makeupDb = -0.6 * threshold * (1 - 1 / ratio)`
-  (`+0.86 dB` for `threshold = -1.5, ratio = 20`). Set `trimDb = -(makeupDb + 1.65)` →
-  `trim.gain = 10^(trimDb / 20) ≈ 0.75` (`−2.5 dB`) so `master = 1.0` stays cleanly under `−1 dBFS`.
+- With a hard knee, estimate the last compressor's makeup as
+  `−0.6 × threshold × (1 − 1 / ratio)` dB, about +0.86 dB here. Start with trim 0.75
+  (−2.5 dB). A short attack can still overshoot. [Measure overlapping transients](web-audio-profile.md)
+  through the full graph and check true peak after encoding.
 - Return `{ bus, verb, trim, master, dispose }` where `dispose()` disconnects every master node in a
   `try/catch`.
 
@@ -188,23 +189,24 @@ export function syncListener(
 
 ## 7. `SoundscapeController` & Hybrid External Stream Layer
 
-Design `SoundscapeController` around `type LayerFactory = (ctx: BaseAudioContext, dest: AudioNode, noise: (c: NoiseColor) => AudioBuffer) => () => void`:
+One controller can register factories with the signature `(ctx: BaseAudioContext, dest: AudioNode, noise: (c: NoiseColor) => AudioBuffer) => () => void`.
+The important behavior is what happens across activation, interruption and disposal.
 
 - Store pending `specs: Map<id, { make, gain }>` so `addLayer()` and `setLayerGain()` called
   **before** unlock preserve updated gains until `unlock()` starts them.
-- **Synchronous iOS unlock:** inside `unlock()`, construct `new AudioContext()` and call `void ctx.resume()`
-  **before** any `await`; check `if (this.disposed || !this.ctx) return false;` after `await`; start
-  every pending spec ramping from `0.0001` (`τ = 0.08 s`) with a `0.22` reverb send.
-- **Click-free removal & mute:** `removeLayer()` ramps gain to `0.0001` (`τ = 0.05 s`) and schedules
-  `stop() + disconnect()` after `300 ms` via a tracked `timers: Set<number>`. `setMuted(m)` calls
-  `unlock()` on unmute, then ramps `chain.master` (`0.0001`, `τ = 0.08 s` mute; `volume`, `τ = 0.16 s` unmute).
+- **Activation** — In an eligible gesture, request `ctx.resume()` before awaiting unrelated
+  work. On completion check that the context is running and still owned by this instance.
+  Apply current preferences and start each pending layer once. Drop expired transients.
+- **Mute and removal** — After a short fade, set the master to zero for silence. Cancel
+  a pending mute when unmuting. For a removed layer stop and detach it after its fade,
+  keeping cleanup valid across suspension and teardown.
 - **Hybrid clip/stream layer (`mediaStreamLayer`):** guard `if (!(ctx instanceof AudioContext)) return () => {};`
   (skip live network streams during `OfflineAudioContext`), set `el.crossOrigin = 'anonymous'`,
   `el.preload = 'none'`, wire `ctx.createMediaElementSource(el)` → optional `BiquadFilterNode` → `dest`,
   attach `error` / `play().catch(onFallback)` handler, and on teardown `pause()`, `removeAttribute('src')`,
   `load()`, and `disconnect()`.
 - **`dispose()`:** set `disposed = true`, `clearTimeout` all tracked timers, stop/disconnect all live
-  layers, call `chain.dispose()`, clear all maps/caches, `void ctx.close().catch(() => {})`.
+  layers and release the owned graph. Close a context only if owned and no longer shared.
 
 ## 8. Offline Render, 16-bit WAV Export & FFmpeg `ebur128` Mastering
 
@@ -227,12 +229,12 @@ export async function renderSoundtrack(
 }
 ```
 
-Enforce **`<= −1.0 dBTP`** true peak before muxing (ambient beds `−24 to −18 LUFS`, hero foley `−18 to −14 LUFS`):
+For a `−1.0 dBTP` delivery ceiling, reserve headroom for encoding and check decoded peaks.
 
 ```bash
-# Option A: transparent 4x-oversampled brickwall ceiling at -1.0 dBTP (level=false disables auto-boost)
+# Option A: compensate limiter lookahead on a 48 kHz input.
 ffmpeg -y -i mix.wav \
-  -af "aresample=192000,alimiter=limit=-1.0dB:attack=1:release=50:level=false:asc=false,aresample=48000" \
+  -af "aresample=192000,alimiter=limit=-1.0dB:attack=1:release=50:level=false:asc=false:latency=true,aresample=48000" \
   -c:a pcm_s16le mix-master.wav
 
 # Option B: two-pass linear EBU R128 loudness normalization + -1.0 dBTP ceiling
@@ -245,8 +247,12 @@ ffmpeg -y -i mix.wav \
 ffmpeg -i mix-master.wav -af ebur128=peak=true -f null -
 ```
 
+For option A, check `ffmpeg -h filter=alimiter` for latency compensation. With a build
+that lacks it, allow for the lookahead, pad the tail and align the result. Compare an
+early impulse and one near the end before and after processing. Verify both survive.
+
 ## Source notes
 
-OpenAI's Afterlight development account describes footsteps and camera response timed by
+[OpenAI's Afterlight development account](https://developers.openai.com/blog/building-afterlight-with-astra) describes footsteps and camera response timed by
 actual travel after collision handling, with sound arriving through architectural openings.
 The synthesis and mix settings here are independent examples.

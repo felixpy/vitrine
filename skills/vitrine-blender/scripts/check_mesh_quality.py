@@ -10,13 +10,12 @@ Audits every visible mesh object across 6 model quality dimensions:
   1. Topology & Watertight Integrity  non-manifold edges, zero-area faces (< 1e-10 m^2),
                                       open boundary edges (respecting --allow-open),
                                       inverted signed volume on closed shells, duplicate faces.
-  2. Transform & Scale Hygiene        negative/mirrored scale, unapplied non-uniform scale,
+  2. Transform & Scale Hygiene        singular transform, mirrored and non-uniform scale,
                                       unapplied uniform scale (!= 1.0).
-  3. UV Coverage & Integrity          missing UV layer, degenerate/zero-area UV faces.
+  3. UV Coverage & Integrity          missing/degenerate active UVs (advisory unless --require-uv).
   4. Texel Density & Consistency      per-object estimated px/m at --tex-size and scene-wide
                                       max/min ratio check (warns when > --max-td-ratio, default 4.0).
-  5. Vertex Color & AO Hygiene        multiple color attributes (COLOR_0/COLOR_1 risk),
-                                      BYTE_COLOR (sRGB) on AO-named layers instead of FLOAT_COLOR.
+  5. Vertex Color & AO Hygiene        color encoding and render layer selection.
   6. Polycount & Shading/Detail       per-object & total triangles vs --max-tris,
                                       flat-shaded/low-segment faceted curves & unbeveled sharp edges.
 
@@ -40,8 +39,6 @@ DEFAULT_ALLOW_OPEN = (
     "*terrain*,*ground*,*water*,*river*,*surface*,*pane*,*window*,*glass*,"
     "*billboard*,*cloth*,*ribbon*,*flag*,*paper*,*curtain*,*cape*,*wing*,*snow*skin*"
 )
-
-AO_NAME_HINTS = ("ao", "occlusion", "cavity", "ambient")
 
 
 def split_patterns(value: str) -> list[str]:
@@ -88,6 +85,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--include-hidden", action="store_true", help="also check objects hidden in viewport/render"
     )
     parser.add_argument(
+        "--require-uv",
+        action="store_true",
+        help="fail for missing or degenerate active UVs on audited faces",
+    )
+    parser.add_argument(
         "--tex-size",
         type=int,
         default=1024,
@@ -102,8 +104,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--max-tris",
         type=int,
-        default=1_500_000,
-        help="maximum total visible triangle budget across audited meshes (default 1500000)",
+        default=None,
+        help="enforce a total visible triangle budget (default reports counts only)",
     )
     parser.add_argument(
         "--max-obj-tris",
@@ -120,7 +122,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="treat warnings (texel-density ratio, color attribute hygiene, faceted curves) as failures",
+        help="treat all warnings, including UV and transform diagnostics, as failures",
     )
     parser.add_argument(
         "--json",
@@ -139,13 +141,6 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def collection_objects(coll: Any) -> list[Any]:
-    out = list(coll.objects)
-    for child in coll.children:
-        out.extend(collection_objects(child))
-    return out
-
-
 def _uv_polygon_area(uvs: list[tuple[float, float]]) -> float:
     n = len(uvs)
     if n < 3:
@@ -158,14 +153,6 @@ def _uv_polygon_area(uvs: list[tuple[float, float]]) -> float:
     return 0.5 * abs(acc)
 
 
-def _is_ao_attr_name(name: str) -> bool:
-    low = name.lower()
-    if low in AO_NAME_HINTS:
-        return True
-    tokens = [t for t in low.replace("-", "_").replace(" ", "_").split("_") if t]
-    return any(t in AO_NAME_HINTS for t in tokens) or "occlusion" in low or "cavity" in low
-
-
 def audit_object(
     obj: Any,
     depsgraph: Any,
@@ -173,6 +160,7 @@ def audit_object(
     tex_size: int,
     scale_eps: float,
     max_obj_tris: int,
+    require_uv: bool = False,
 ) -> tuple[dict[str, Any], int]:
     """Audit one mesh object and return (object_report, unique_data_tris_if_needed)."""
     import bmesh
@@ -181,24 +169,26 @@ def audit_object(
     warnings: list[str] = []
 
     # Dimension 2: Transform & Scale Hygiene
-    sx, sy, sz = (float(obj.scale.x), float(obj.scale.y), float(obj.scale.z))
-    world_scale = obj.matrix_world.to_scale()
+    eval_obj = obj.evaluated_get(depsgraph)
+    sx, sy, sz = map(float, eval_obj.scale)
+    world_scale = eval_obj.matrix_world.to_scale()
     wsx, wsy, wsz = (float(world_scale.x), float(world_scale.y), float(world_scale.z))
-    det = float(obj.matrix_world.determinant())
+    det = float(eval_obj.matrix_world.determinant())
 
     has_negative_scale = det < 0.0 or sx < 0.0 or sy < 0.0 or sz < 0.0
     abs_s = (abs(wsx), abs(wsy), abs(wsz))
     is_non_uniform_scale = (max(abs_s) - min(abs_s)) > scale_eps
     is_unapplied_scale = max(abs(wsx - 1.0), abs(wsy - 1.0), abs(wsz - 1.0)) > scale_eps
 
+    if not math.isfinite(det) or det == 0:
+        errors.append("singular_or_invalid_transform")
     if has_negative_scale:
-        errors.append(f"negative_scale({sx:.3f},{sy:.3f},{sz:.3f})")
+        warnings.append(f"negative_scale({sx:.3f},{sy:.3f},{sz:.3f})")
     if is_non_uniform_scale:
-        errors.append(f"non_uniform_scale({wsx:.3f},{wsy:.3f},{wsz:.3f})")
+        warnings.append(f"non_uniform_scale({wsx:.3f},{wsy:.3f},{wsz:.3f})")
     elif is_unapplied_scale:
         warnings.append(f"unapplied_scale({wsx:.3f},{wsy:.3f},{wsz:.3f})")
 
-    eval_obj = obj.evaluated_get(depsgraph)
     mesh = eval_obj.to_mesh()
     try:
         # Dimension 5: Vertex Color & AO Hygiene
@@ -209,9 +199,6 @@ def audit_object(
         if len(color_attrs_info) > 1:
             names = ",".join(ca["name"] for ca in color_attrs_info)
             warnings.append(f"multiple_color_attributes({len(color_attrs_info)}:{names})")
-        for ca in color_attrs_info:
-            if ca["data_type"] == "BYTE_COLOR" and _is_ao_attr_name(ca["name"]):
-                warnings.append(f"byte_color_ao_layer({ca['name']})")
         if color_attrs_info and mesh.color_attributes.render_color_index < 0:
             warnings.append("no_render_color_attribute")
 
@@ -280,8 +267,8 @@ def audit_object(
             inverted_volume = False
             if boundary_edges == 0 and non_manifold_edges == 0 and faces_count >= 4:
                 signed_volume = float(bm.calc_volume(signed=True))
-                if signed_volume < -1e-9:
-                    inverted_volume = True
+                # A reflected instance reverses the measured winding in world space.
+                inverted_volume = (signed_volume if det >= 0 else -signed_volume) < -1e-9
 
             if non_manifold_edges > 0:
                 errors.append(f"non_manifold_edges({non_manifold_edges})")
@@ -294,14 +281,11 @@ def audit_object(
             if duplicate_faces > 0:
                 errors.append(f"duplicate_faces({duplicate_faces})")
 
+            uv_issues = errors if require_uv else warnings
             if not has_uv and faces_count > 0:
-                errors.append("missing_uv_layer")
-            elif has_uv and faces_count > 0 and degenerate_uv_faces > 0:
-                deg_pct = 100.0 * degenerate_uv_faces / faces_count
-                if deg_pct >= 50.0:
-                    errors.append(f"degenerate_uv_faces({degenerate_uv_faces}/{faces_count})")
-                else:
-                    warnings.append(f"degenerate_uv_faces({degenerate_uv_faces}/{faces_count})")
+                uv_issues.append("missing_uv_layer")
+            elif degenerate_uv_faces:
+                uv_issues.append(f"degenerate_uv_faces({degenerate_uv_faces}/{faces_count})")
 
             texel_density: float | None = None
             if total_world_area > 1e-10 and total_uv_area > 1e-10:
@@ -432,9 +416,10 @@ def audit_object(
 
 
 def print_summary(report: dict[str, Any], stream: Any = sys.stdout) -> None:
+    budget = f"{report['max_tris']:,}" if report["max_tris"] is not None else "unspecified"
     print(
         f"[mesh_quality] checked={report['checked']} total_tris={report['total_tris']:,} "
-        f"(budget {report['max_tris']:,}) errors={report['error_objects']} "
+        f"(budget {budget}) errors={report['error_objects']} "
         f"warnings={report['warning_objects']} => {report['status']}",
         file=stream,
     )
@@ -481,7 +466,7 @@ def run(args: argparse.Namespace) -> int:
         if coll is None:
             print(f"error: collection {args.collection!r} not found", file=sys.stderr)
             return 2
-        candidates = [o for o in collection_objects(coll) if o.type == "MESH"]
+        candidates = [o for o in coll.all_objects if o.type == "MESH"]
     else:
         candidates = [o for o in scene.objects if o.type == "MESH"]
 
@@ -507,6 +492,7 @@ def run(args: argparse.Namespace) -> int:
             tex_size=args.tex_size,
             scale_eps=args.scale_eps,
             max_obj_tris=args.max_obj_tris,
+            require_uv=args.require_uv,
         )
         results.append(obj_report)
         total_tris += tris
@@ -518,7 +504,7 @@ def run(args: argparse.Namespace) -> int:
     scene_errors: list[str] = []
     scene_warnings: list[str] = []
 
-    if total_tris > args.max_tris:
+    if args.max_tris is not None and total_tris > args.max_tris:
         scene_errors.append(f"total_tris_exceeded({total_tris}>{args.max_tris})")
 
     # Cross-object texel density consistency check (Dimension 4)
@@ -593,7 +579,7 @@ def main() -> int:
     if (
         args.tex_size <= 0
         or args.max_td_ratio <= 1.0
-        or args.max_tris <= 0
+        or (args.max_tris is not None and args.max_tris <= 0)
         or args.max_obj_tris < 0
     ):
         parser.error(

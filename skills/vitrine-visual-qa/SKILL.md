@@ -5,9 +5,10 @@ description: 'Evaluate live real-time 3D, compare visual references, diagnose op
 
 # Visual review and delivery
 
-Judge the delivered experience in its intended conditions. Technical checks locate defects.
-The visual judgment needs actual frames or footage. If direct inspection is unavailable,
-separate what supplied material establishes from what remains unverified.
+Judge the delivered experience in its intended conditions. Use the requested format,
+viewing context and project limits to decide what to measure. Technical checks locate
+defects. A visual judgment needs actual frames or footage. If direct inspection is
+unavailable, separate what supplied material establishes from what remains unverified.
 
 ## Perceptual review
 
@@ -65,11 +66,13 @@ cost and a result that survives a new condition.
   depth of field, judder and shutter integration.
 - [Controlled comparisons](references/controlled-comparisons.md) covers matched observations,
   pulse and recovery, tracked regions, local photo review, drift and cost.
-- [Capture profile](references/capture-profile.md) gives example audit commands, measurement
-  limits and delivery targets. Match the host's actual tools and output specification.
+- [Capture profile](references/capture-profile.md) covers event timing through edits,
+  audit commands, measurement limits and delivery targets.
 - [Stage protocol](references/stage-protocol.md) covers deterministic stepping, adapters
   and cue plans for the bundled driver.
 - [Mastering](references/ffmpeg-mastering.md) covers encoding, color, audio and verification.
 
 For the bundled adapters see `scripts/capture_stage.mjs --help`, `scripts/image_audit.py --help`
-and `scripts/contact_sheet.py --help`. Equivalent observations can come from another harness.
+and `scripts/contact_sheet.py --help`. The example mastering profile targets SDR MP4.
+For timing across codecs use `--profile frames` with the contact sheet tool or inspect
+presentation times in another harness.

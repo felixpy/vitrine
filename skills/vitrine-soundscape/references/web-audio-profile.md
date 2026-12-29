@@ -33,18 +33,27 @@ Distinguish requested sound state from the platform's permission to play. Reques
 within an eligible user gesture when required. Resume pending layers once and preserve
 their latest settings. Recheck after interruption and handle disposal during unlock.
 
-- **Example envelope** — Smooth changes from the current audible value. A positive floor
-  supports exponential ramps. After fading, mute or disconnect to reach digital silence.
-  Handle scheduled ramp interruptions using a continuous handoff.
+- **Example envelope** — The [Web Audio exponential ramp](https://www.w3.org/TR/webaudio-1.1/#dom-audioparam-exponentialramptovalueattime)
+  rejects a zero target. Use a positive floor for that ramp, then set zero or disconnect
+  for silence. The following continuous control uses `setTargetAtTime`, which also accepts
+  zero. Hold any ramp in progress. If the host lacks `cancelAndHoldAtTime`, the sampled
+  value is an approximation. Listen for clicks during a rapid reversal.
 
 ```ts
 const now = ctx.currentTime;
-gain.gain.cancelScheduledValues(now);
-gain.gain.setTargetAtTime(Math.max(0.0001, target), now, rampSeconds / 3); // ≈ 95% at 3τ
+const param = gain.gain;
+if (typeof param.cancelAndHoldAtTime === 'function') {
+  param.cancelAndHoldAtTime(now);
+} else {
+  const value = param.value;
+  param.cancelScheduledValues(now);
+  param.setValueAtTime(value, now);
+}
+param.setTargetAtTime(target, now, rampSeconds / 3); // ≈ 95% at 3τ
 ```
 
-- Mute `0.0001` (`τ = 0.08 s`), unmute `volume` (`τ = 0.16 s`). New layers fade up from `0.0001`;
-  removed layers ramp to `0.0001` before `stop()`. One-shots: `setValueAtTime(0.0001, t)` →
+- Example fade toward `0.0001` (`τ = 0.08 s`), then mute. Fade back to `volume` on unmute. New layers fade up from `0.0001`.
+  Removed layers ramp to `0.0001` before `stop()`. For one-shots try `setValueAtTime(0.0001, t)` →
   `linearRampToValueAtTime(peak, t + attack)` → `exponentialRampToValueAtTime(0.0001, t + decay)`.
   For continuous controls, schedule changes only when the target moves enough to matter.
   A slower, smoothed control rate can remove main-thread churn. Check fast panning for
@@ -93,8 +102,11 @@ can survive a visual reset. A delayed first unlock can replay a backlog of expir
 
 ## Offline Deterministic Capture & References
 
-Capture video muted, render audio offline via `OfflineAudioContext(2, Math.ceil(48000 * duration), 48000)`
-using the same `buildMasterChain(ctx)`, seeded `mulberry32`, and context-agnostic `(ctx: BaseAudioContext, dest, t, rng)`
-synths (mix static clips via `decodeAudioData`; omit live streams). For a `−1.0 dBTP` target use FFmpeg
-`alimiter`/`loudnorm`, audit with `ffmpeg -i mix-master.wav -af ebur128=peak=true -f null -`, and
-mux (`-c:v copy -c:a aac -b:a 256k -ar 48000 -shortest`).
+For an offline render, share the cue sequence and graph between playback and a compatible
+`OfflineAudioContext`. Preserve the timing and source of live inputs that belong in the
+deliverable. A recording or a synchronized live capture may be needed for non-replayable
+events. Measure the decoded mix, including true peak, a known transient and the last tail.
+
+```bash
+ffmpeg -i final.mp4 -af ebur128=peak=true -f null -
+```

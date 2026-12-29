@@ -4,9 +4,8 @@ The bundled driver uses `window.__STAGE__` by default. Preserve the capabilities
 caller needs when adapting a different engine or capture path. The timing conventions
 below describe these examples. Verify the effective clock and the frame actually returned.
 
-> **Quick QA stills, perf & remount audits:** run `node skills/vitrine-visual-qa/scripts/capture_stage.mjs`
-> directly instead of hand-writing CDP scripts. Use the loop in §7 when piping a multi-cue stepped
-> video into FFmpeg.
+With a compatible adapter, `node <skill-dir>/scripts/capture_stage.mjs` supports stills,
+performance and remount checks. Section 7 gives a separate stepped video example.
 
 ## 1. Contract (`StageController`)
 
@@ -48,7 +47,7 @@ export function installStage(stage: StageController, globalKey = '__STAGE__'): (
 | `setTimeScale(s)`         | Scale simulation `dt` only                                                                 | Scale camera director tracks driven by the capture script |
 | `setPaused(p)`            | Pass `dt = 0` to simulation, still render                                                  | Stop rendering (screenshots go stale)                     |
 | `setParticlesVisible?(v)` | Toggle transient particle layers (snow, rain, sparks) for clean temporal flicker scans     | Dispose GPU particle buffers or alter lights              |
-| `reset()`                 | Return to exact frame-0 state (elapsed = 0, PRNG reseeded, Shot 1)                         | Re-download assets                                        |
+| `reset()`                 | Restore frame zero, unit playback, unpaused state, initial pose and random seed            | Re-download assets                                        |
 | `call(name, ...args)`     | Route to action map; return `undefined` on unknown names                                   | Throw on unknown names                                    |
 
 The sample adapters clamp the input to 0.1 s. Split larger intervals if elapsed time
@@ -69,7 +68,8 @@ Its optional `events` use integer step indices. The video cue example below uses
    The capture CLI checks the displayed width to allow a capped drawing buffer. Inspect both
    dimensions before assessing sharpness. A frame grab can include upsampling or compositing.
 3. Wait for critical resources to finish. Set `setManualLoop(true)` and `await stage.reset()`
-   before setting the initial controls. A reset can discard choices supplied in the URL. For
+   before setting the initial controls. For an existing adapter set pause and speed explicitly.
+   A reset can discard choices supplied in the URL. For
    warm-up, a positive `stepFrame(dt)` consumes simulation time. Use `stepFrame(0)` if appropriate
    for a redraw and check histories that can change even when time is stopped.
 4. **Clean mode (`?clean=1`):** hide every DOM overlay from first paint (not via timeout), and
@@ -115,7 +115,7 @@ export function mountStage(opts: {
   render: () => void;
   actions: Record<string, DirectorAction>;
   hud: HTMLElement;
-  onReset: () => void;
+  onReset: () => void | Promise<void>;
   onParticlesVisible?: (v: boolean) => void;
 }) {
   let elapsed = 0,
@@ -151,7 +151,10 @@ export function mountStage(opts: {
     setParticlesVisible: opts.onParticlesVisible,
     reset: () => {
       elapsed = 0;
-      opts.onReset();
+      paused = false;
+      timeScale = 1;
+      last = performance.now();
+      return opts.onReset();
     },
     call: (n, ...a) => opts.actions[n]?.(...a),
     actions: () => Object.keys(opts.actions),
@@ -172,7 +175,7 @@ export function StageBridge(props: {
   id: string;
   actions: Record<string, DirectorAction>;
   onHud: (v: boolean) => void;
-  onReset: () => void;
+  onReset: () => void | Promise<void>;
   onParticlesVisible?: (v: boolean) => void;
 }) {
   const { gl, advance, setFrameloop, clock } = useThree();
@@ -204,10 +207,12 @@ export function StageBridge(props: {
         setParticlesVisible: (v) => cb.current.onParticlesVisible?.(v),
         reset: () => {
           s.elapsed = 0;
+          s.paused = false;
+          s.timeScale = 1;
           clock.elapsedTime = 0;
           clock.oldTime = 0;
           if (clock.running) clock.start();
-          cb.current.onReset();
+          return cb.current.onReset();
         },
         call: (n, ...a) => cb.current.actions[n]?.(...a),
         actions: () => Object.keys(cb.current.actions),
@@ -218,7 +223,9 @@ export function StageBridge(props: {
 }
 ```
 
-Inside `useFrame((state, delta) => ...)`, read only `delta` / `state.clock.elapsedTime`—never `performance.now()`.
+For stepped replay, drive `useFrame` from `delta` or `state.clock.elapsedTime`. Compare
+one frame after a fresh reset with the same frame after a paused or half-speed take.
+At unit speed a `1/24` second step should advance about 41.67 ms in each case.
 
 ## 7. Headless Video Recording Driver (CDP + FFmpeg Pipe)
 
@@ -234,14 +241,14 @@ const cdp = await page.createCDPSession(); // Playwright: page.context().newCDPS
 for (let f = 0; f < totalFrames; f++) {
   for (const c of byFrame.get(f) ?? []) {
     if (c.shot !== undefined)
-      await page.evaluate((k, n) => window[k].call('setShot', n), KEY, c.shot);
+      await page.evaluate(([k, n]) => window[k].call('setShot', n), [KEY, c.shot]);
     if (c.call)
-      await page.evaluate((k, n, a) => window[k].call(n, ...a), KEY, c.call, c.args ?? []);
+      await page.evaluate(([k, n, a]) => window[k].call(n, ...a), [KEY, c.call, c.args ?? []]);
     if (c.timeScale !== undefined)
-      await page.evaluate((k, s) => window[k].setTimeScale(s), KEY, c.timeScale);
+      await page.evaluate(([k, s]) => window[k].setTimeScale(s), [KEY, c.timeScale]);
   }
   // Dispatch eased CDP Input.dispatchMouseEvent tracks (or prefer orbitBy action) here
-  await page.evaluate((k, dt) => window[k].stepFrame(dt), KEY, 1 / FPS);
+  await page.evaluate(([k, dt]) => window[k].stepFrame(dt), [KEY, 1 / FPS]);
   const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true });
   if (!ff.stdin.write(Buffer.from(data, 'base64')))
     await new Promise((r) => ff.stdin.once('drain', r));

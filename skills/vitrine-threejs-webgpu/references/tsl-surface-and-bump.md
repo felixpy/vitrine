@@ -206,8 +206,8 @@ matters. A short uniform loop, a texture lookup and another draw have different 
 - Mikkelsen's surface gradient method is described in _Surface Gradient–Based Bump Mapping
   Framework_, JCGT 9(3), 2020. Three.js r187 examples refer to `BumpMapNode`, `Normal`,
   `TriplanarTextures` and `DecalGeometry`.
-- OpenAI's Afterlight development account distinguishes ceramic color from glaze and
+- [OpenAI's Afterlight development account](https://developers.openai.com/blog/building-afterlight-with-astra) distinguishes ceramic color from glaze and
   places damage according to the structure of the building.
-- AnyWater, revision `1cee9b08e344`, adapts Humpalumps' Ultra Water. `web/vendor/sea.js`
+- [AnyWater, revision `1cee9b08e344`](https://github.com/apekshik/anywater/tree/1cee9b08e3442ab40cca994e403ec5f08f35542e), adapts Humpalumps' Ultra Water. `web/vendor/sea.js`
   lines 4–11, 155–179 and 355–369 describe the source, the slope moments and their use
   with unresolved energy and screen derivatives in a custom width model.

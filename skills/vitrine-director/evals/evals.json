@@ -208,6 +208,29 @@
         "Distinguishes evidence about establishing a pattern from evidence about the best treatment of every later strike",
         "Judges the remaining uncertainty in terms of anticipation, allowing different ways to preserve or deepen it within the specified shot"
       ]
+    },
+    {
+      "id": 19,
+      "type": "positive-trigger",
+      "prompt": "The case in our silent watch ad rotates on a hidden display motor, but everyone thinks the camera orbits the case. We have one continuous shot and the mechanism must stay hidden. What would you try before finishing the engraving?",
+      "expected_output": "Finds a piece of evidence that distinguishes object rotation from camera movement while preserving the hidden mechanism and the continuous shot.",
+      "assertions": [
+        "Explains how both readings could produce the current visible motion",
+        "Proposes staging with a reference that behaves differently under the two interpretations",
+        "Tests the unaided reading in a rough cut at the planned viewing scale without depending on an explanation outside the film"
+      ]
+    },
+    {
+      "id": 20,
+      "type": "positive-trigger",
+      "prompt": "Our walk-through sculpture is a field of bells. A visitor can silence one and wander away. The sound stays with the bell keeper at the far door. We like the cut-paper look, but a new real-time metal simulation has become available. What direction would you take for the installation and its silent festival trailer?",
+      "expected_output": "Makes a creative choice about what remains after an intervention and how to recognize it from another place. Judges the new capability against that experience.",
+      "assertions": [
+        "Keeps the listening position intelligible as visitors move and considers the effect of silencing a bell at that position",
+        "Gives the action an observable consequence that can be recognized after moving away, including in the silent cut",
+        "Explains when the simulation would help or hurt this treatment and what could change the decision",
+        "Distinguishes a test of the walk-through experience from a test of what the edited trailer communicates"
+      ]
     }
   ]
 }

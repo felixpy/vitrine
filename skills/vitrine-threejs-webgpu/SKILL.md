@@ -43,8 +43,8 @@ and delivery cost. Reconsider which shortcut, bake or resource can now be remove
 
 - [Photographic calibration](references/lookdev-calibration.md) — perspective, source extent,
   reflectance, exposure, reference renders and diagnosis of soft or unstable images.
-- [Hybrid light transport](references/hybrid-light-transport.md) — irradiance, moving bounce,
-  visibility behind partitions and missing off-camera contributors.
+- [Hybrid light transport](references/hybrid-light-transport.md) — irradiance, live shadows on
+  rendered backgrounds, moving bounce, visibility behind partitions and off-camera contributors.
 - [Surface structure and filtering](references/tsl-surface-and-bump.md) — material coordinates,
   procedural gradients, slope statistics, fabrication, deposits and decals.
 - [Participating media](references/participating-media.md) — optical integration, near and
@@ -77,9 +77,9 @@ mirror, how a gray ramp passes through output encoding, or how a paused frame re
 
 [Renderer bootstrap](references/renderer-bootstrap.md) and the
 [r187 implementation notes](references/three-r187.md) document the environment used for the
-bundled examples. Treat code, hardware figures, fallback choices and `scripts/check_webgpu.mjs`
-diagnostics as versioned references. Preserve applicable project checks and delivery constraints.
-A different release or tool can implement the same observable behavior through other APIs.
+bundled examples. Use `scripts/check_webgpu.mjs --help` for static checks. Investigate
+cost and migration warnings against the installed code and a live measurement. A new API
+can change the cost model. Keep the project's required behavior and delivery limits.
 
 For production, confirm the selected backend after initialization. Keep physical quantities
 in compatible units and color encodings. Make capture time controllable when replay matters.

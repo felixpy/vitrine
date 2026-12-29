@@ -5,13 +5,13 @@
     {
       "id": 1,
       "type": "positive-trigger",
-      "prompt": "My Three.js r187 WebGPURenderer scene feeds a TSL positionWorld noise height into bumpMap(), but the rock surface renders completely flat. Also my smoothstep(float(12), float(3), camDist) throws a WGSL validation error. How do I fix both?",
-      "expected_output": "Diagnoses the r187 UV offset assumption for a position-only height field. Gives a working procedural relief method and preserves the requested falling smooth transition with valid WGSL.",
+      "prompt": "My Three.js r187 WebGPURenderer scene feeds a TSL positionWorld noise height into bumpMap(), but the rock surface renders completely flat. A checker flags smoothstep(float(12), float(3), camDist) as invalid WGSL. We also support a GLSL fallback. What needs to change?",
+      "expected_output": "Diagnoses the r187 UV offset assumption for a position-only height field. Gives a working relief method and preserves the falling transition across the requested backends.",
       "assertions": [
         "Explains why changing UVs leaves the supplied position-only height unchanged",
         "Produces a valid shading normal from the height variation in a consistent space, with a test under changing light",
         "Treats relief strength and numerical stability explicitly, including a flat-height control",
-        "Preserves the direction and endpoints of the transition with valid bounds and checks r187 compatibility"
+        "Checks the reported diagnostic against WGSL and GLSL separately and preserves the direction and endpoints on both backends"
       ]
     },
     {
@@ -227,6 +227,18 @@
         "Tests continuity of the offscreen contribution at the same world time, including an observation after re-entry",
         "Distinguishes a legitimately changed illumination or view from an unintended phase or material change",
         "Allows culling, analytic reconstruction, direct evaluation or another solution that preserves the claimed result"
+      ]
+    },
+    {
+      "id": 19,
+      "type": "positive-trigger",
+      "prompt": "Our loading bay is a Cycles render behind a live Three.js forklift. Its shadow turns the whole floor black in the shade. During a short camera slide the ramp looks fine but the forklift passes through a column. We have two graded renders with the overhead lamp on and off. Which parts can we keep?",
+      "expected_output": "Identifies the light contribution the forklift can block and the views for which the supplied images contain enough geometry and lighting information.",
+      "assertions": [
+        "Accounts for remaining fill, static shadows and changes to bounce when toggling the whole lamp",
+        "Separates an appearance approximation with graded images from a radiometric reconstruction and checks the limiting visibility states",
+        "Checks depth ordering and disocclusion on the moving view and proposes a remedy for missing surfaces",
+        "Allows recapture, additional geometry or a different renderer when the supplied data cannot support the requested result"
       ]
     }
   ]

@@ -164,6 +164,28 @@
         "Identifies a credible competing explanation and a comparison that could reveal whether the grade contributes to the effect",
         "Considers a condition under which the result could change and limits any recommendation to the available evidence"
       ]
+    },
+    {
+      "id": 15,
+      "type": "positive-trigger",
+      "prompt": "Two gripper jaws lose contact at simulation times 1.8 and 2.3 seconds. Playback is real time until 2 seconds, then half speed. A 30 fps clip starts at master frame 45, counting from zero at the same rate. On my phone the two releases look simultaneous. Where should I look and what would establish what viewers can see?",
+      "expected_output": "Maps contact times to delivered frame indices and independently checks whether the projected releases remain visible after sampling and encoding.",
+      "assertions": [
+        "Locates nominal events at master frames 54 and 78, hence trimmed frames 9 and 33",
+        "Distinguishes contact in the simulation from the opening in projection and inspects the frames around both predicted events",
+        "Compares the delivered cut to a matched reference at the target viewing scale and allows uncertainty in the first readable frame"
+      ]
+    },
+    {
+      "id": 16,
+      "type": "positive-trigger",
+      "prompt": "Our festival master is 2048×858 ProRes at 24000/1001 fps with intentional held frames. The player stutters at the first pan even though both reported frame rates agree. How would you distinguish a bad encode from our animation or the player?",
+      "expected_output": "Tests the delivered master against its actual contract. Separates frame timestamps, picture content, authored holds and playback pacing.",
+      "assertions": [
+        "Preserves the requested codec, size and rational frame rate",
+        "Checks successive decoded timestamps against the time base and the content of adjacent frames against the intended pan and holds",
+        "Separates source timing and encoded defects from player performance without claiming a diagnosis from reported rates alone"
+      ]
     }
   ]
 }

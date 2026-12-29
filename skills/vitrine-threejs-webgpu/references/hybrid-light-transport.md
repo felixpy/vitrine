@@ -72,6 +72,37 @@ keep source radiance fixed, and recompute affected terms. An unchanged bounce ca
 a stale bake. The direct patch can also lose some indirect fill. Use linear pass outputs to
 attribute the change and restore the final display transform for perceptual judgment.
 
+## Cast a live shadow onto a rendered background
+
+For a locked view or a short camera move, an offline renderer can supply the static
+surroundings. Decide which contribution a moving object can block. A useful test is
+a matte receiver crossed by a shadow while other light still reaches it.
+
+1. Share the camera pose, projection, crop, world units, receiver geometry and source
+   direction between the offline and live renderers. Check a near corner and a distant
+   edge at both ends of the move. Exclude the live object and its shadow from the bake.
+2. Store scene-linear outgoing radiance with the key visible (`full`) and with only its
+   direct contribution to the receiver removed (`base`). A direct-light pass can supply
+   the difference. Switching off the entire lamp can also remove its bounce. Inspect the
+   difference on a surface reached only by indirect light. It should be near zero.
+3. For a narrow source, use `base + V * (full - base)` at the receiver, where `V` is the
+   fraction of the remaining direct light that reaches it past the moving object.
+   Check `V = 0` and `V = 1` against both endpoints. Where the static set already blocks
+   all direct light the two endpoints agree. If two soft shadows intersect, evaluate
+   joint visibility over the source or compare the approximation to a reference.
+4. Match the live object's incident light with a local probe and the same key. Check
+   that the probe does not add a second copy of the key. Composite in a
+   [common linear space](https://threejs.org/manual/pages/color-management.html) and apply
+   one display transform. A pair of tone-mapped plates supports an appearance match only.
+   Decoding sRGB leaves the baked tone curve in place.
+
+For camera translation, intersect each camera ray with the actual receiver or a validated
+depth proxy, then project that point through the source camera. Extra image margin handles
+crop changes. It cannot recover a newly exposed surface behind a foreground post. Test
+depth boundaries, occlusion by static surfaces, reflections and focus at the widest travel
+and aspect. Use another view or live geometry where those errors remain visible. A static
+pair also omits changes in indirect light caused by the moving object.
+
 ## A bounded estimate of moving diffuse bounce
 
 Useful when a localized source sweeps across colored surfaces and the spill is readable.
@@ -127,7 +158,7 @@ See [offscreen passes](multipass-and-offscreen.md) for clipping and resource lif
 
 ## Source notes
 
-OpenAI's Afterlight development account, _Building a photorealistic browser game with
+[OpenAI's Afterlight development account](https://developers.openai.com/blog/building-afterlight-with-astra), _Building a photorealistic browser game with
 GPT-6.3 Astra_, describes the separate sky and bounce data, probes, moving light and reflected
 doorway in a WebGL 2 scene. The patch estimator and r187 integration above are adaptations.
 The account leaves the exact estimator unspecified.

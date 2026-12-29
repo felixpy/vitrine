@@ -155,7 +155,7 @@ export function createAssetLoader(renderer: THREE.WebGPURenderer) {
 }
 ```
 
-### Zero-freeze cold-start checklist
+### Cold-start diagnostics
 
 1. **Overlap I/O with GPU setup:** start GLB/texture fetches before synchronous `PMREMGenerator` bakes.
 2. **Off-thread `createImageBitmap` gotchas:** decode with `{ imageOrientation: flipY ? 'flipY' : 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }`,
@@ -163,11 +163,11 @@ export function createAssetLoader(renderer: THREE.WebGPURenderer) {
    WebGPU applies it; apply `tex.flipY = flipY` only on `TextureLoader` fallback), set `tex.colorSpace`,
    set **`tex.needsUpdate = true`**, and register `bitmap.close()` in your disposable bag
    (`texture.dispose()` does not release `ImageBitmap` memory).
-3. **Sync JS startup noise `<= 256²`:** larger maps belong offline as WebP/KTX2 or on GPU.
-4. **Sequential `compileAsync` per target:** yield between heavy stages, then run `await renderer.compileAsync(scene, camera)`.
-   **Never** `Promise.all([renderer.compileAsync(...), ...])` on one renderer (single-slot state;
-   already parallelizes up to 16 pipelines internally). For offscreen/portal scenes, bind the target first:
-   `renderer.setRenderTarget(rt); try { await renderer.compileAsync(destScene, destCam); } finally { renderer.setRenderTarget(null); }`.
+3. **Generated assets** — Time generation and upload separately. Compare loading, worker
+   generation or compute if a synchronous task delays the first usable frame.
+4. **Compilation** — In a renderer with shared mutable pass state, serialize calls that
+   change the active target. Save the previous target and restore it in `finally`. Check
+   the installed renderer's concurrency model before scheduling independent work.
 5. **Caching and prefetch** — Match retention to content identity and the host's cache policy.
    A gallery hint should name a resource the selected work actually consumes. Check the
    network trace from a cold card through entry, including fast pointer passes over other

@@ -1,14 +1,14 @@
 ---
 name: vitrine-blender
-description: 'Author and inspect production 3D assets in Blender for real-time use. Use for metric modeling, headless Python builds, shading, baking, UVs, rigging, animation, GLB export, compression or diagnosing source-to-runtime differences.'
+description: 'Author and inspect Blender assets for real-time use. Use for sourcing PBR scans and HDRIs from libraries such as Poly Haven, metric modeling, headless Python builds, shading, baking, UVs, rigging, animation, GLB export, compression and diagnosing runtime differences.'
 ---
 
 # Asset construction and export
 
 Work back from the closest meaningful view and the physical evidence it exposes. Check the
-target runtime, installed Blender version, exporter and decoder. The bundled implementations
-describe Blender 5.x and a particular delivery pipeline. Preserve the visible construction and
-runtime behavior when choosing different methods or versions.
+target runtime, Blender version, exporter and decoder. The Blender 5.x examples describe one
+pipeline. When a better representation is available, compare its decoded silhouette, contact,
+material response and cost in the same demanding view.
 
 ## Model the assembly
 
@@ -32,6 +32,10 @@ runtime behavior when choosing different methods or versions.
 
 ## Preserve the response through baking
 
+For [scanned surfaces and HDRIs](references/scanned-materials-and-hdris.md), check delivery
+rights, real-world coverage and which light paths the asset supplies. Test a small patch
+under moving light before applying a finish across an assembly.
+
 Identify the receiver, coordinate frame, units, channel meanings and decode at the point of
 use. Store albedo separately from lighting for relightable parts. Decide whether a bake holds
 irradiance, outgoing color, occlusion, a directional response or a material attribute. A
@@ -50,7 +54,7 @@ the UV set survives export. A material chart shared for symmetry can duplicate u
 
 ## Find the first lossy operation
 
-Compare a source view, the uncompressed export and the delivered asset with matched lens,
+Where possible, compare the source, an uncompressed export and the delivered asset with matched lens,
 pose, lighting, display transform and scale. Use whatever views reveal the construction,
 including a profile or the extremes of mechanism travel. Isolate one conversion at a time.
 
@@ -78,6 +82,6 @@ including a profile or the extremes of mechanism travel. Isolate one conversion 
 - [Characters, bakes and animation](references/characters-fauna-and-animation.md) covers
   rigged assets, Geometry Nodes, Cycles, LODs, lightmap UVs and NLA.
 
-Check `scripts/check_glb_budget.py`, `scripts/check_mesh_quality.py` and
-`scripts/check_grounding.py` with `--help` for this package's inspection options.
-`vitrine-threejs-webgpu` covers runtime shading and `vitrine-visual-qa` covers live comparisons.
+For folder size, mesh integrity or support contacts, see `scripts/check_glb_budget.py`,
+`scripts/check_mesh_quality.py` or `scripts/check_grounding.py` with `--help`. Match the
+limits to the delivery contract. Check warnings against the actual material and decoder.

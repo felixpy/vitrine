@@ -13,33 +13,28 @@ export const SKILLS_GITHUB_ROOT_URL = 'https://github.com/felixpy/vitrine/tree/m
 const RAW_SKILLS: ReadonlyArray<Omit<SkillEntry, 'githubUrl'>> = [
   {
     slug: 'vitrine-director',
-    role: 'Orchestrator',
-    summary:
-      'Clean-room ideation, capability-boundary honesty, unconstrained sourcing, and adaptive budgets.',
+    role: 'Direction',
+    summary: 'Develop an idea, stage it across views and refine the experience through critique.',
   },
   {
     slug: 'vitrine-blender',
-    role: 'Blender 5.x',
-    summary:
-      'Headless Python modeling, 4-view EEVEE pre-flight, Cycles bakes, Draco GLB export, and mesh QA.',
+    role: 'Blender',
+    summary: 'Build and bake assets, then check scale, surfaces and motion after export.',
   },
   {
     slug: 'vitrine-threejs-webgpu',
     role: 'WebGPU + TSL',
-    summary:
-      'TSL node materials, calibrated AgX LookDev, optical water, volumetric clouds, NPR, and physics.',
+    summary: 'Choose how to render light, materials and motion within the available GPU budget.',
   },
   {
     slug: 'vitrine-soundscape',
     role: 'Web Audio',
-    summary:
-      'Procedural ambience and foley, hybrid live or external audio, IR reverb, and loudness mastering.',
+    summary: 'Design sounds that respond to motion, space and the listener’s point of view.',
   },
   {
     slug: 'vitrine-visual-qa',
     role: 'QA & Capture',
-    summary:
-      '0.5-second perceptual QA, ruthless subtraction, CDP audits, lens optics, and 60fps BT.709 capture.',
+    summary: 'Compare live views, diagnose visual defects and verify the final recording.',
   },
 ];
 

@@ -40,21 +40,21 @@
 
 ## 开源 Agent Skills
 
-Vitrine 背后的洁净室 3D 构思与编排、Blender 5.x 无头建模管线、Three.js WebGPU + TSL 与物理 LookDev、程序化与混合 Web Audio 声景、0.5 秒感官门禁视觉 QA 与 60fps 虚拟摄影方法论，已沉淀为 **5 个独立的开源 Agent Skills**（位于 [skills/](skills/README.md)）：
+Vitrine 的 [5 个开源 Agent Skills](skills/README.md) 可以独立使用。每个技能都说明如何选择实现方式、判断效果。示例中的工具、参数和交付规格可按项目调整。
 
 ```sh
 npx skills add felixpy/vitrine
 ```
 
-| 技能                                                               | 角色           | 一句话说明                                                                       |
-| ------------------------------------------------------------------ | -------------- | -------------------------------------------------------------------------------- |
-| [`vitrine-director`](skills/vitrine-director/SKILL.md)             | 总控与构思     | 洁净室第一性原理构思、能力边界诚实评估、开放手段选型与自适应资源预算。           |
-| [`vitrine-blender`](skills/vitrine-blender/SKILL.md)               | Blender 5.x    | 无头 Python 建模、四视角 EEVEE 预检、Cycles 烘焙、Draco GLB 导出与网格体检。     |
-| [`vitrine-threejs-webgpu`](skills/vitrine-threejs-webgpu/SKILL.md) | WebGPU + TSL   | TSL 节点材质、校准 AgX LookDev、光学折射水体、体积大气云层、NPR 与物理交互。     |
-| [`vitrine-soundscape`](skills/vitrine-soundscape/SKILL.md)         | Web Audio      | 程序化环境音与拟音、混合外部/实时音频、卷积混响与响度母带处理。                  |
-| [`vitrine-visual-qa`](skills/vitrine-visual-qa/SKILL.md)           | 视觉 QA 与录制 | 0.5 秒真实参考感官门禁、狠心减法、CDP 自动化审计、镜头光学与 60fps BT.709 母带。 |
+| 技能                                                               | 角色           | 一句话说明                                              |
+| ------------------------------------------------------------------ | -------------- | ------------------------------------------------------- |
+| [`vitrine-director`](skills/vitrine-director/SKILL.md)             | 创作指导       | 从构思到镜头与交互设计，根据观众的实际感受调整作品。    |
+| [`vitrine-blender`](skills/vitrine-blender/SKILL.md)               | Blender        | 建模与烘焙，检查导出后的比例、材质和运动表现。          |
+| [`vitrine-threejs-webgpu`](skills/vitrine-threejs-webgpu/SKILL.md) | WebGPU + TSL   | 根据画面目标和 GPU 预算选择光照、材质与运动的实现方式。 |
+| [`vitrine-soundscape`](skills/vitrine-soundscape/SKILL.md)         | Web Audio      | 设计随运动、空间和听者位置变化的声景，检查混音与同步。  |
+| [`vitrine-visual-qa`](skills/vitrine-visual-qa/SKILL.md)           | 视觉 QA 与录制 | 对照实机画面，排查视觉问题并检查最终录制效果。          |
 
-可在 [felixpy.com/vitrine/skills](https://felixpy.com/vitrine/skills) 在线浏览，或查看 [skills/README.md](skills/README.md) 了解路由流程与内置脚本。
+可在 [felixpy.com/vitrine/skills](https://felixpy.com/vitrine/skills) 在线浏览，或查看 [skills/README.md](skills/README.md) 了解各技能的适用范围和内置脚本。找模型、贴图和环境光时，可参考[免费 3D 素材收藏夹](docs/free-3d-resources.zh-CN.md)。
 
 ## 本地运行
 

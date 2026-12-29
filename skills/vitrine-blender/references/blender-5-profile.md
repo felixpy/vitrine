@@ -66,8 +66,8 @@ highlight as well as the source image.
 
 ## 4. Export Invariants, Budgets & Verification
 
-- Keep editable sources outside the shipping directory. For a single GLB, choose a geometry
-  codec supported by the runtime, e.g. Draco or Meshopt. Probe `bpy.ops.export_scene.gltf.get_rna_type().properties`
+- Keep editable sources outside the shipping directory. Compare a raw export with supported
+  codecs such as Draco or Meshopt. A small mesh can cost less than loading its decoder. Probe `bpy.ops.export_scene.gltf.get_rna_type().properties`
   before passing version-specific flags. See [pipeline and export](pipeline-and-export.md).
 - **Skinned rigs & shape keys:** `export_apply=False` (apply static modifiers before armature
   parenting) and measure the decoded pose at the extremes of motion.
@@ -75,26 +75,36 @@ highlight as well as the source image.
   `EXT_mesh_gpu_instancing` (`export_gpu_instances=True`), and keep per-object transforms separate
   to reduce the quantized extent. Check decoded error against the actual tolerances.
 
-The bundled audit measures totals in MiB and the PNG/JPG limit in KiB. Exceeding
-either limit is an error. Map dimensions are examples. For a custom 3 MiB ceiling
-use `--limit-mb 3`. The diorama preset allows 3.5 MiB.
+Use a staged delivery folder. The audit counts **every file** under the root, including
+HDRIs, audio, metadata and custom formats. Add any dependencies shipped outside it to
+your accounting. The total limit is enforced. Use `--limit-mb 3` for an exact 3 MiB cap.
+The preset PNG/JPEG thresholds are warnings. An explicit `--max-texture-kb` sets a hard
+per-file PNG/JPEG cap. Map dimensions are examples.
 
-| Preset (`--preset`) | Scope                                      | Total Budget  | Hero Maps      | Secondary Maps | PNG/JPG limit |
-| ------------------- | ------------------------------------------ | ------------- | -------------- | -------------- | ------------- |
-| `diorama`           | Compact diorama or standalone prop         | `<= 3.5 MiB`  | `1024 px`      | `512–1024 px`  | `256 KiB`     |
-| `hero` _(default)_  | Close-up hero vehicle, cockpit, or product | `<= 10.0 MiB` | `2048–4096 px` | `1024 px`      | `1024 KiB`    |
-| `world`             | Walkable multi-room interior or large set  | `<= 15.0 MiB` | `2048 px`      | `1024–2048 px` | `1024 KiB`    |
+| Preset (`--preset`) | Scope                                      | Total Budget  | Hero Maps      | Secondary Maps | PNG/JPEG warning |
+| ------------------- | ------------------------------------------ | ------------- | -------------- | -------------- | ---------------- |
+| `diorama`           | Compact diorama or standalone prop         | `<= 3.5 MiB`  | `1024 px`      | `512–1024 px`  | `256 KiB`        |
+| `hero` _(default)_  | Close-up hero vehicle, cockpit, or product | `<= 10.0 MiB` | `2048–4096 px` | `1024 px`      | `1024 KiB`       |
+| `world`             | Walkable multi-room interior or large set  | `<= 15.0 MiB` | `2048 px`      | `1024–2048 px` | `1024 KiB`       |
 
-The commands below use Vitrine paths and example tolerances. Choose audits for the asset
-and inspect any files the checker ignored. For a standalone installation resolve the
-commands against the skill directory.
+Treat codec declarations as hints. Inspect the decoded primitives, precision and startup
+cost before choosing a codec. The budget tool checks the container and basic manifest
+structure. Use a glTF validator for conformance. Measure streamed data separately.
+
+The mesh checker reports triangle counts and warns about missing UVs, mirrored or
+nonuniform transforms. Select meshes whose material actually reads the active UV set
+with `--collection` and use `--require-uv` for that contract. Use `--max-tris` to enforce
+an explicit cap. Both tools support `--strict` to promote all warnings.
+
+These examples use Vitrine paths. For a standalone installation resolve the commands
+against the skill directory.
 
 ```bash
 python3 skills/vitrine-blender/scripts/check_glb_budget.py public/assets/<scene> --preset hero
-blender -b --factory-startup studio/<scene>/scene.blend \
+blender -b --factory-startup --python-exit-code 1 studio/<scene>/scene.blend \
   --python skills/vitrine-blender/scripts/check_mesh_quality.py -- \
   --allow-open "*leaf*,*terrain*,*water*" --tex-size 1024 --max-tris 1500000
-blender -b --factory-startup studio/<scene>/scene.blend \
+blender -b --factory-startup --python-exit-code 1 studio/<scene>/scene.blend \
   --python skills/vitrine-blender/scripts/check_grounding.py -- \
   --support Ground,Terrain --tolerance 0.005 --max-penetration 0.05 --allow-embed "*rock*"
 ```

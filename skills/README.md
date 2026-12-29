@@ -1,8 +1,11 @@
 # 3D Craft Agent Skills
 
 Five independently installable skills for directing, building and evaluating real-time 3D.
-The entry points describe decisions and observations. Bundled references contain the technical
-derivations, example implementations and delivery profiles.
+Start with the intended experience and the constraints of the target project. Each skill
+identifies observable signs of success and failure. Use the relevant references for
+derivations, techniques and worked examples. A recipe or preset applies when its assumptions
+hold. If a new approach removes a limitation, compare it on the view, action or sound that
+exposed the limitation and check what else changed.
 
 ## Install
 
@@ -12,10 +15,10 @@ npx skills add felixpy/vitrine
 
 The installer copies the `skills/` folders into your agent's skills directory. Each skill is
 self-contained and uses progressive disclosure: a focused `SKILL.md` entry point, on-demand
-`references/` (read only what matches the current task), executable `scripts/`, and outcome-based
-`evals/evals.json` specifications (any paths in `files` such as `qa/hero.webp`,
-`exports/showcase.mp4`, or `assets/sample-scene/scene.glb` are synthetic placeholder fixtures for
-eval runners, not committed binaries).
+`references/` for specific problems, optional `scripts/`, and `evals/evals.json` scenarios.
+To evaluate a skill, give the agent the prompt and any fixtures, then assess its work
+against the assertions. File paths in those scenarios describe fixtures for the evaluator
+to supply. Repository checks do not run these model evaluations.
 
 ## Choose a skill
 
@@ -29,6 +32,15 @@ eval runners, not committed binaries).
 - [Visual QA](vitrine-visual-qa/SKILL.md) — inspect live results, isolate artifacts, compare
   alternatives and verify delivery.
 
+## Expressive work
+
+- [Creative iteration](vitrine-director/references/creative-iteration.md) helps distinguish
+  what people can see, what they infer and what to leave ambiguous.
+- [Stylized rendering](vitrine-threejs-webgpu/references/npr-and-stylized.md) explores
+  tonal bands, outlines and hatching. Check whether the marks keep their identity in motion.
+- [Listening across a cut](vitrine-soundscape/references/web-audio-profile.md#listen-across-a-cut)
+  separates the listener's position from the camera.
+
 ## Photographic rendering
 
 Follow the observed problem. Each linked reference ships with its owning skill. The studies
@@ -38,6 +50,8 @@ visual questions intact.
 - [Art direction](vitrine-director/references/photographic-direction.md) and
   [calibration](vitrine-threejs-webgpu/references/lookdev-calibration.md) separate scale,
   composition, fabrication, lighting and lens effects.
+- [Scanned surfaces and HDRIs](vitrine-blender/references/scanned-materials-and-hdris.md)
+  covers Poly Haven sourcing, distribution rights, metric texture scale and lighting checks.
 - [Hybrid light transport](vitrine-threejs-webgpu/references/hybrid-light-transport.md)
   covers static and changing paths, diffuse bounce, occlusion and view-dependent reflections.
 - [Participating media](vitrine-threejs-webgpu/references/participating-media.md)
@@ -70,15 +84,15 @@ implementations. Check the actual target and its delivery constraints before reu
 
 ## Bundled Scripts
 
-| Script                                            | Runtime     | Purpose                                                                                                                                                     |
-| ------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vitrine-blender/scripts/check_glb_budget.py`     | Python 3.9+ | Audit a scene asset folder against scale-adaptive size presets (`diorama` / `hero` / `world`) and flag uncompressed or stray files                          |
-| `vitrine-blender/scripts/check_mesh_quality.py`   | Blender 5.x | 6-dimension static `.blend` audit: topology, transforms/scale, UVs, texel-density ratio, vertex-color/AO hygiene, polycount                                 |
-| `vitrine-blender/scripts/check_grounding.py`      | Blender 5.x | Raycast visible supports inside Blender to catch floating or deeply interpenetrating meshes                                                                 |
-| `vitrine-threejs-webgpu/scripts/check_webgpu.mjs` | Node 22+    | Zero-dependency static audit for deprecated Three.js WebGPU/TSL APIs, `PointLight.castShadow`, inverted WGSL `smoothstep`, `bumpMap()`, and Web Audio traps |
-| `vitrine-visual-qa/scripts/capture_stage.mjs`     | Node 22+    | Chrome CDP stills, timed `--compare` A/B/repeat viewer, local photo comparison, GPU checks, frame timing and remount probe                                  |
-| `vitrine-visual-qa/scripts/image_audit.py`        | Python 3.9+ | Automated histogram clipping, `#000000` void (`--allow-black-backdrop` for space), smooth-gradient banding, and temporal flicker heatmap                    |
-| `vitrine-visual-qa/scripts/contact_sheet.py`      | Python 3.9+ | Timestamped 4×2 visual contact sheet + `ffprobe` mastering spec audit (H.264 High@4.2, `yuv420p`, TV-range BT.709, CFR, `+faststart`)                       |
+| Script                                            | Runtime     | Purpose                                                                                                                                  |
+| ------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `vitrine-blender/scripts/check_glb_budget.py`     | Python 3.9+ | Count all files in a delivery folder against a preset or custom cap. Inspect manifests and flag authoring files                          |
+| `vitrine-blender/scripts/check_mesh_quality.py`   | Blender 5.x | Inspect mesh topology, transforms, UVs, texel density, vertex colors and triangle counts                                                 |
+| `vitrine-blender/scripts/check_grounding.py`      | Blender 5.x | Raycast visible supports inside Blender to catch floating or deeply interpenetrating meshes                                              |
+| `vitrine-threejs-webgpu/scripts/check_webgpu.mjs` | Node 22+    | Check WGSL and TSL edges and Web Audio targets. Review r187 migration, portability and shadow costs                                      |
+| `vitrine-visual-qa/scripts/capture_stage.mjs`     | Node 22+    | Chrome CDP stills, timed `--compare` A/B/repeat viewer, local photo comparison, GPU checks, frame timing and remount probe               |
+| `vitrine-visual-qa/scripts/image_audit.py`        | Python 3.9+ | Automated histogram clipping, `#000000` void (`--allow-black-backdrop` for space), smooth-gradient banding, and temporal flicker heatmap |
+| `vitrine-visual-qa/scripts/contact_sheet.py`      | Python 3.9+ | Sample frames, inspect showcase MP4 metadata or check decoded presentation times across codecs                                           |
 
 The scripts above print usage with `--help`, support `--json`, and exit non-zero on failure.
 

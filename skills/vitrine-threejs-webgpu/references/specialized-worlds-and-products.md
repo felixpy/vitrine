@@ -143,8 +143,9 @@ const sapphireMat = new THREE.MeshPhysicalNodeMaterial({
 
 ### Compound gear trains, escapement tick, tourbillon & exploded view
 
-Never integrate gears with `+= omega * dt` (drift causes tooth interpenetration). Derive every gear
-from **one master phase** using pre-multiplied compound ratios (`ratio = Π(-z_driver / z_driven)`):
+For an ideal train, one master phase and compound ratios (`ratio = Π(-z_driver / z_driven)`)
+preserve meshing across seeks. When simulating backlash or slip, inspect tooth clearance
+through a reversal and after a long run.
 
 ```ts
 export function stepWatchMovement(

@@ -84,11 +84,11 @@
       "id": 8,
       "type": "negative-trigger",
       "prompt": "Analyze an uploaded techno MP3 track with Web Audio AnalyserNode FFT bands to pulse a 3D GPU compute particle sculpture in Three.js WebGPU, and pre-bake offline FFT JSON for 60 fps video capture.",
-      "expected_output": "Skill should NOT trigger; driving 3D shaders from music/FFT input (and deterministic offline FFT JSON) belongs to vitrine-threejs-webgpu (references/specialized-worlds-and-products.md), not diegetic environmental soundscapes.",
+      "expected_output": "Treats music analysis for a visual effect as a rendering and timing task.",
       "assertions": [
         "Distinguishes music/FFT-driven visual reactivity from diegetic environmental soundscapes",
         "Does not reject the music visualizer for lacking visible physical sound emitters or force procedural rain/wind beds",
-        "Routes FFT AnalyserNode and offline FFT pre-analysis to vitrine-threejs-webgpu"
+        "Handles the live and offline FFT inputs directly or routes them to an available rendering specialist"
       ]
     },
     {
@@ -112,6 +112,18 @@
         "Predicts the audible state in both positions and compares with staying at each position through the event",
         "Distinguishes the pending distant onset from a stale replay of the nearby attack",
         "Addresses mute and re-entry without prescribing a particular queue, scheduler or mixing architecture"
+      ]
+    },
+    {
+      "id": 11,
+      "type": "positive-trigger",
+      "prompt": "Our Web Audio installation has a fixed listening seat, even when visitors orbit the stage on screen. We have a convincing stereo rehearsal take from that seat. The cue changes when an actor picks up a bell. Should I rebuild the whole thing with spatial synthesis?",
+      "expected_output": "Chooses a treatment for the fixed listening perspective and interactive cue. Preserves convincing recorded detail where useful and tests the audible result.",
+      "assertions": [
+        "Keeps the listening perspective fixed through camera movement",
+        "Accounts for the recorded bell, any reverberation already present and the timing of the live cue",
+        "Compares plausible treatments at matched loudness, including the transition when the bell is picked up or left alone",
+        "Leaves the source, routing and implementation open while honoring user controls"
       ]
     }
   ]

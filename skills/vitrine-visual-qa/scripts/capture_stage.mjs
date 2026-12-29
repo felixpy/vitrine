@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { connectCdp } from './cdp.mjs';
-import { captureComparison, comparisonPlan, stageSurface } from './comparison.mjs';
+import { captureComparison, comparisonPlan, rendererWebGPU, stageSurface } from './comparison.mjs';
 
 const HELP = `Usage: node skills/vitrine-visual-qa/scripts/capture_stage.mjs --url <scene-url> [options]
 
@@ -45,7 +45,7 @@ Options:
   --hide-particles        Hide particles during --temporal when supported
   --perf                  Measure 120-frame CPU/rAF + WebGPU GPU timestamp p95 & draw stats
   --perf-frames <n>       Frame count for --perf sampling (default: 120)
-  --allow-webgl           Allow WebGL2 fallback without failing --perf WebGPU gate
+  --allow-webgl           Collect --perf timings without requiring verified WebGPU
   --remount               Run a 3x in-SPA route mount/unmount memory disposal probe
   --remount-cycles <n>    Cycles for --remount probe (default: 3)
   --remount-route <path>  In-SPA path to navigate away to during --remount (default: /)
@@ -196,7 +196,7 @@ async function measurePerf(cdp, stageKey, frames) {
     const stage = window[${JSON.stringify(stageKey)}];
     const r = stage?.getRenderer?.();
     const hasGpu = Boolean(navigator.gpu);
-    const isWebGPU = Boolean(r?.backend?.isWebGPUBackend);
+    const isWebGPU = (${rendererWebGPU})(r);
     const trackTimestamp = Boolean(r?.backend?.trackTimestamp);
     const frameTimes = [];
     const animationIntervals = [];
@@ -814,7 +814,9 @@ async function main() {
         );
         if (webgpuGateFailed) {
           console.error(
-            '  ! WebGPU gate failed: renderer fell back to WebGL2 (pass --allow-webgl to permit fallback)',
+            perfReport.isWebGPU === null
+              ? '  ! Cannot verify WebGPU. The stage exposes no recognized renderer backend.'
+              : '  ! Renderer reports WebGL. Pass --allow-webgl if WebGPU is optional.',
           );
         }
       }

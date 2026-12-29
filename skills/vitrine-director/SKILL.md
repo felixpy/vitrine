@@ -11,7 +11,9 @@ the scale, pace and degree of control they have? Choose which expectations to sa
 which to unsettle and what to leave open. Clarity, realism and surprise can each help
 or hurt that choice.
 
-Inspect existing work directly. Read supplied references for specific qualities.
+Separate the requested experience from choices inherited from a previous version.
+A fixed camera might be the whole idea, or it might hide an unfinished set. Find out
+which before adding movement. Inspect the work and the supplied references directly.
 Where the design is open, seek evidence that could change it. A building section, a
 maker's account or a measured sample can reveal how parts belong together even in an
 invented world. Decide which relationships to preserve and where to take liberties.
@@ -64,10 +66,9 @@ visible or audible contribution, including time to first usable frame.
 
 ## Revise the direction
 
-For a sketch, test the idea directly. For a revision, locate the feedback in the version,
-view and moment that prompted it. Respect explicit choices. Treat explanations and
-suggested fixes, including your own, as hypotheses. What would you expect to see if a
-different explanation were right?
+Locate feedback in the version, view and moment that prompted it. Respect explicit choices.
+Treat explanations and suggested fixes, including your own, as hypotheses. What would you
+expect to see if a different explanation were right?
 
 When feedback pulls in different directions or polish has stopped helping,
 [reconsider the composition](references/creative-iteration.md). Give a promising departure

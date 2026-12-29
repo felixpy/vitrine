@@ -122,7 +122,7 @@ Use these as framing experiments. Perspective changes with viewpoint.
 Compare a foreground edge against a distant landmark. If one lines up and the other misses, move
 the optical center before editing proportions. In an embodied view use the actual observing position.
 In a product view let the intended depth relationship and reflected environment suggest the distance.
-Check occlusion, parallax and HUD clearance in the reachable extremes, including `1440×700`.
+Check occlusion, parallax and HUD clearance at the target extremes. In Vitrine include `1440×700`.
 
 To preserve projected height for a single front-facing plane, change distance with field of view
 as `d₂ = d₁ · tan(v₁ / 2) / tan(v₂ / 2)`. Other depths will project differently. Fit the near and
@@ -231,6 +231,6 @@ the focus plane or the foreground moves.
 ## Source notes
 
 _Physically Based Rendering_, fourth edition, describes thin-lens sampling in “Projective
-Camera Models”. The foreground example draws on AnyWater, revision `1cee9b08e344`,
+Camera Models”. The foreground example draws on [AnyWater, revision `1cee9b08e344`](https://github.com/apekshik/anywater/tree/1cee9b08e3442ab40cca994e403ec5f08f35542e),
 `film/encounter/flyby.js` lines 52–73. Its stratified shutter and pupil samples cover
 a foreground pass.

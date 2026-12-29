@@ -155,24 +155,28 @@ headless `scene.rigidbody_world` (`~120` fixed substeps, convex hulls) then `vis
 ## 9. Smooth Outline Normals (`_SMOOTHNORMAL`) for NPR Hulls
 
 Hard-edged meshes split vertices on export, tearing inverted-hull outlines at corners. Bake
-area-weighted smooth vertex normals into custom `FLOAT_VECTOR` attribute `_SMOOTHNORMAL`:
+area-weighted directions in the **decoded mesh local space** for a local-space hull.
+This example assumes a static mesh with matching BMesh indices, a retained node transform,
+`export_yup=True` and an exporter that passes custom vector components through unchanged.
 
 ```python
-def bake_smooth_outline_normals(bm, mesh, obj=None):
+def bake_smooth_outline_normals(bm, mesh):
     bm.normal_update()
-    n_mat = obj.matrix_world.to_3x3().inverted_safe().transposed() if obj is not None else None
+    bm.verts.index_update()
     smooth = {}
     for v in bm.verts:
         acc = sum((f.normal * f.calc_area() for f in v.link_faces), Vector())
         n = acc.normalized() if acc.length > 1e-8 else v.normal.normalized()
-        smooth[v.index] = (n_mat @ n).normalized() if n_mat is not None else n
+        smooth[v.index] = n
     attr = mesh.attributes.new(name='_SMOOTHNORMAL', type='FLOAT_VECTOR', domain='POINT')
     for i in range(len(mesh.vertices)):
         n = smooth[i]
-        # glTF exporter does NOT axis-convert or apply object transforms to custom attributes:
         attr.data[i].vector = (n.x, n.z, -n.y)  # Blender Z-up -> glTF Y-up
 ```
 
-Apply rotation/scale before baking (or pass `obj`), export with `export_attributes=True` (probe RNA
-props first), and read in Three.js TSL via `attribute('_smoothnormal', 'vec3')` (`GLTFLoader`
-lowercases custom attribute names).
+Export with `export_attributes=True` and read `attribute('_smoothnormal', 'vec3')` in
+Three.js TSL. If transforms are baked into geometry, compute on that final mesh. Compare
+a single face's custom vector with its decoded normal. With a retained 90° rotation about
+Blender Z, local +X should still be local +X and should point along world −Z after
+the glTF node transform. Also check an oblique edge under nonuniform scale. A constant
+local offset can change apparent thickness as an instance stretches.

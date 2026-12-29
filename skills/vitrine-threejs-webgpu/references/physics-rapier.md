@@ -96,11 +96,14 @@ checking motion blur, rendering history or frame hashes.
 
 ## 3. Collider Selection, CCD & Anti-Jitter Tuning
 
-**Never attach `ColliderDesc.trimesh` to a dynamic rigid body** (no closed volume for mass/inertia).
+For moving concave solids, prefer a compound of convex parts. [Rapier discourages dynamic
+triangle meshes](https://rapier.rs/docs/user_guides/javascript/colliders/#triangle-mesh)
+because their hollow surfaces can trap other bodies. Check contacts through narrow openings
+and under impact when choosing a decomposition.
 
 | Scene role                       | RigidBody type                  | Collider shape                                        | Notes                                                                    |
 | -------------------------------- | ------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------ |
-| Static terrain, cliff, buildings | `fixed()` (or collider-only)    | `ColliderDesc.trimesh(verts, indices)`                | Static ONLY; bake `mesh.matrixWorld` into `verts` before creating        |
+| Static terrain, cliff, buildings | `fixed()` (or collider-only)    | `ColliderDesc.trimesh(verts, indices)`                | Bake `mesh.matrixWorld` into `verts` for a world-space collider          |
 | Crates, planks, vehicle chassis  | `dynamic()`                     | `ColliderDesc.cuboid(hx, hy, hz)` (or compound parts) | Takes **half-extents** (`w/2, h/2, d/2`)                                 |
 | Spheres, wheels, projectiles     | `dynamic()`                     | `ColliderDesc.ball(radius)`                           | Fastest broadphase & contact stability                                   |
 | Walking players / NPCs           | `kinematicPositionBased()`      | `ColliderDesc.capsule(halfHeight, radius)`            | `totalH = 2*halfHeight + 2*radius`                                       |
@@ -114,8 +117,8 @@ checking motion blur, rendering history or frame hashes.
 - **Dynamic `convexHull` + world scale:** decompose `mesh.matrixWorld` into `(pos, quat, scale)`,
   multiply hull vertices by `worldScale`, configure `RigidBodyDesc.dynamic().setTranslation(...).setRotation(quat).setCanSleep(true).setLinearDamping(0.15).setAngularDamping(0.25)`,
   and fall back to half-extent `cuboid` if `convexHull(pts)` returns `null`.
-- **Anti-jitter stacks:** keep restitution low (`0.0–0.15`; `0.6–0.85` only for rubber), mass ratios
-  `<= 10:1`, `setCanSleep(true)`, subtle damping (`0.1–0.3`), `numSolverIterations = 8`. For concave
+- **Stack jitter:** try low restitution (`0.0–0.15`), mass ratios `<= 10:1`, `setCanSleep(true)`,
+  subtle damping (`0.1–0.3`) or `numSolverIterations = 8`. Recheck the intended rebound and settling time. For concave
   props (chairs, L-walls, arches), attach multiple offset `ColliderDesc.cuboid(...)` to one `RigidBody`.
 
 ## 4. Kinematic Character Controller (Stairs, Slopes & Wall Sliding)

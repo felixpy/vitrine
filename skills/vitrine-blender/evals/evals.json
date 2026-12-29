@@ -106,6 +106,29 @@
         "Uses an observation independent of the generator to locate the first failing stage",
         "Permits a different construction or data transport when the delivered edges and wear remain correct"
       ]
+    },
+    {
+      "id": 10,
+      "type": "positive-trigger",
+      "prompt": "I have a 6 m by 4 m shop facade in Blender and a Poly Haven tile scan covering 2 m by 1.6 m. The grout appears twice, the embossing looks inverted and our HDR sky makes a second sun. Can I ship the same material in a public GLB and in a film? We might let people browse the library live later.",
+      "expected_output": "Separates material registration, normal orientation and illumination. Distinguishes a rendered film, redistributed source assets and a future connection to the provider.",
+      "assertions": [
+        "Derives a repeat of 3 by 2.5 for the stated alignment and looks for duplication between the scan and physical joints",
+        "Checks the UV set, data decoding and normal convention with a visible ridge under changed lighting",
+        "Isolates the two lighting contributions with a receiver or reflection under fixed exposure",
+        "Uses current source terms to distinguish downloaded assets, website previews and a live integration without importing unnecessary files"
+      ]
+    },
+    {
+      "id": 11,
+      "type": "positive-trigger",
+      "prompt": "For our real-time installation, Blender exports a 36 KiB uncompressed sculpture shaded with object coordinates. Its HDRI is 480 KiB and the sound loop is 60 KiB. Everything ships together under a 560 KiB cap. Should we add UVs and Draco to pass review?",
+      "expected_output": "Accounts for 576 KiB and a 16 KiB overage. Resolves the actual budget problem while protecting the decoded silhouette and lighting.",
+      "assertions": [
+        "Counts the complete delivery and distinguishes its cap from example project presets",
+        "Checks whether any stage consumes UVs before changing the mesh",
+        "Compares a plausible saving against its visual or audible cost, including any new decoder, without requiring one codec or asset change"
+      ]
     }
   ]
 }

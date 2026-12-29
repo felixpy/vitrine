@@ -112,13 +112,6 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def collection_objects(coll: Any) -> list[Any]:
-    out = list(coll.objects)
-    for child in coll.children:
-        out.extend(collection_objects(child))
-    return out
-
-
 def evaluated_world_mesh(obj: Any, depsgraph: Any):
     """Return (world_verts, polygons as index tuples, polygon normals) of the evaluated mesh."""
     eval_obj = obj.evaluated_get(depsgraph)
@@ -159,7 +152,7 @@ def run(args: argparse.Namespace) -> int:
         if coll is None:
             print(f"error: collection {args.collection!r} not found", file=sys.stderr)
             return 2
-        candidates = [o for o in collection_objects(coll) if o.type == "MESH"]
+        candidates = [o for o in coll.all_objects if o.type == "MESH"]
     else:
         candidates = meshes
     support_names = {o.name for o in supports}

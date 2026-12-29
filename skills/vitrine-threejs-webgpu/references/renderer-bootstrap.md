@@ -5,7 +5,8 @@ Verified against `three@0.187.0` (`three/webgpu` and `three/tsl`).
 ## 1. Pixel-Budget DPR & `WebGPURenderer` Bootstrap
 
 Bounds fillrate cleanly across HiDPI 2×/3×, ultrawide, and 4K displays while keeping 1:1 CSS
-crispness on 1× screens (lower `floorDpr` to `0.75` only if strict sub-1× scaling is desired):
+crispness on 1× screens. This example floors the ratio at 1 on those screens. Remove or
+lower that floor for a hard pixel cap and check the actual drawing-buffer dimensions.
 
 ```ts
 import * as THREE from 'three/webgpu';
@@ -121,10 +122,11 @@ mat.emissiveNode = color('#ff8a3c').mul(2.5); // linear HDR > 1 before tone mapp
 ```
 
 - Use `Fn(([a, b]) => ...)` + `.toVar()` to cache expensive intermediates.
-- **Material selection:** `MeshBasicNodeMaterial` (unlit FX/water), `MeshStandardNodeMaterial`
-  (default PBR), `MeshPhysicalNodeMaterial` (only for clearcoat/transmission/sheen/anisotropy/iridescence),
-  `SpriteNodeMaterial` (particles).
-- **Pipeline sharing:** never bake per-object seeds as `float(seed)` literals inside a loop—share one
-  material via `InstancedMesh` + `instanceIndex` / `instancedBufferAttribute` or per-instance `uniform()`.
+- **Material examples** — Choose `MeshBasicNodeMaterial` for unlit effects,
+  `MeshStandardNodeMaterial` for common PBR surfaces or `MeshPhysicalNodeMaterial`
+  for additional lobes. Check which lighting the graph already supplies.
+- **Pipeline sharing** — Per-object literals such as `float(seed)` can specialize a shader.
+  Compare compilation counts with instance attributes or shared uniforms. A specialized
+  shader can still pay off when it removes enough work in a hot path.
 - `scene.backgroundNode` takes linear TSL color (dither post-`renderOutput()`, never here);
   `scene.environment` takes PMREM; `scene.fogNode = fog(color, factor)`.

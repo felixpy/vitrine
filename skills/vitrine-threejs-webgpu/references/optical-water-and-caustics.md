@@ -228,7 +228,7 @@ not demonstrate two-way coupling.
 ## Source notes
 
 _Physically Based Rendering_, fourth edition, describes transmittance in participating
-media. The following examples come from distinct parts of AnyWater, revision `1cee9b08e344`.
+media. The following examples come from distinct parts of [AnyWater, revision `1cee9b08e344`](https://github.com/apekshik/anywater/tree/1cee9b08e3442ab40cca994e403ec5f08f35542e).
 
 - The live ocean adapts Humpalumps' Ultra Water. `web/vendor/sea.js` lines 4–11 and
   114–179 cover attribution, shared phase for displacement and derivatives, and

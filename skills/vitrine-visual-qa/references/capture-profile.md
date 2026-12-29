@@ -37,9 +37,13 @@ delivery and hardware requirements.
 | **Disposal (`--remount`)**  | `geometries` & `textures` return to baseline across `3×` mount/unmount                      | Zero upward trend in GPU memory or JS heap                                   |
 | **Audio (when shipped)**    | True peak `<= -1.0 dBTP`, zero clicks (`ffmpeg -i mix.wav -af ebur128=peak=true -f null -`) | Ambient `-24` to `-18 LUFS`; music/social `-14 LUFS`                         |
 
-**No-browser fallback:** if live rendering is unavailable, state clearly that live visuals are
-**unverified**, run static checks (`lint`, `typecheck`, `build`, asset audits, `image_audit.py` on
-provided frames), and identify the missing evidence.
+`--perf` requires a confirmed WebGPU backend by default. The report uses `false` for
+recognized WebGL and `null` when the stage exposes no recognized backend. Use `--allow-webgl`
+to collect timings without requiring WebGPU. Browser support alone cannot identify the active renderer.
+
+If live rendering is unavailable, identify the missing views or measurements. Report what
+can be established from supplied frames, a build or a relevant static check. Leave live
+appearance and motion unverified.
 
 ## Turn a fix into a regression test
 
@@ -68,6 +72,26 @@ tolerances from the scale of the actual defect, repeat variation and the consequ
 of missing it. Keep art judgments in the visual comparison. A new design can change
 composition, part counts or even the appropriate test.
 
+## Verify the order of visible events
+
+For a claim about timing, distinguish a transition in the model, its projection and
+the first frame in which someone can see it. Two separated surfaces can still overlap
+from the chosen camera. A thin opening can close again after shutter integration or
+downsampling.
+
+- Predict the order from an independent construction, measured path or reference run.
+  Sample just before and after each boundary. Try a control where the lead should
+  vanish, keeping camera, exposure and playback fixed.
+- For a speed change, record the mapping from presentation time to simulation time.
+  Locate the event on that mapping before subtracting a cut offset. For a same-rate
+  trim starting at master frame `a`, delivered frame `j` samples master frame `a + j`.
+  Test the first and last included frames and a frame inside any speed ramp.
+- Decode the actual cut. Inspect a narrow region across the gap or track the relevant
+  silhouettes. Check adjacent frames and vary the threshold to expose compression noise
+  or a bright reflection masquerading as a gap. Compare with the master at matched size.
+  Report a range when the first readable frame depends on the threshold. Confirm the
+  intended reading at normal speed.
+
 ## Deterministic capture and example deliverables
 
 With `window.__STAGE__`, match output pixels, wait for the actual stage and
@@ -86,12 +110,25 @@ The profiles below are examples. Choose the format and framing for the requested
 | Deliverable        | Spec                                                                                                                                               |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Showcase 16:9**  | `1920×1080`, **60 fps CFR**, H.264 **High@4.2**, `yuv420p`, **TV range BT.709** (`setparams` + tags), CRF `16`, `16M/32M`, GOP `2 s`, `+faststart` |
-| **Vertical 9:16**  | `1080×1920`, **60 fps CFR**, same H.264/BT.709 profile — **reframe natively in 3D**, never blind center-crop                                       |
+| **Vertical 9:16**  | `1080×1920`, **60 fps CFR**, same H.264/BT.709 profile — review framing at portrait size, including the edges of motion                            |
 | **With audio**     | Mux offline WAV: `-c:v copy -c:a aac -b:a 256k -ar 48000 -ac 2 -shortest`                                                                          |
-| **Hover / poster** | VP9 WebM (`960×600`, `30 fps`, `lanczos`, CRF `34`, silent, `<= 1.5 MB`) + WebP poster (`q 90`) — never GIF                                        |
+| **Hover / poster** | VP9 WebM (`960×600`, `30 fps`, `lanczos`, CRF `34`, silent, `<= 1.5 MB`) + WebP poster (`q 90`)                                                    |
 
 ```bash
 python3 skills/vitrine-visual-qa/scripts/contact_sheet.py master.mp4 -o /tmp/sheet.png --expect-fps 60 --expect-size 1920x1080
 ```
 
-Run `ffmpeg -f framemd5` on two takes only as an opt-in debug check when non-determinism is observed.
+The default `showcase` profile checks MP4 container brands, stream metadata and atom order. A different target can
+use `--no-audit` for a contact sheet alone. For a constant-rate cut in any supported codec,
+check dimensions and decoded presentation times with the `frames` profile.
+
+```bash
+python3 <skill-dir>/scripts/contact_sheet.py cut.mov --audit-only --profile frames \
+  --expect-size 2048x858 --expect-fps 24000/1001
+```
+
+This reads the full video, checks each decoded frame size and compares each presentation
+timestamp (PTS) with `first PTS + frame index / requested frame rate`. The allowed
+rounding error is less than one time-base tick. Give fractional rates exactly. Regular timestamps can still contain repeated
+pictures. Inspect motion and compare to the intended event sequence. For an intentionally
+variable rate, compare against the edit's actual timing map.

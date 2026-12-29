@@ -36,10 +36,10 @@ export function resetMixer(
   and **skip** `setEffectiveTimeScale()` until `warpRemaining === 0`. Afterward scale playback speed
   to match ground speed (`clamp(speed / walkClipSpeed, 0.55, 1.5)` for `1.45 m/s` walk;
   `clamp(speed / runClipSpeed, 0.70, 1.45)` for `4.2 m/s` run).
-- **Capsule-driven vs. root-motion:** default to capsule-driven (`hipInfluence = Vector3(0, 1, 0)`
-  strips horizontal hip XZ drift, capsule drives translation, `timeScale = speed / clipSpeed`). For
-  cinematic root-motion, sample per-step hip XZ delta before zeroing it and feed the world-rotated
-  delta into the physics controller.
+- **Translation** — Give translation one owner. With a capsule in control,
+  `hipInfluence = Vector3(0, 1, 0)` strips horizontal hip drift. For root motion,
+  pass the world-rotated hip delta to the controller and account for loop wrap and
+  blocked travel. Check the loaded foot against its support in both cases.
 - **Additive upper-body layers (`AnimationUtils.makeClipAdditive`):** mutates its first argument in
   place and sets `AdditiveAnimationBlendMode`, so always `.clone()` reusable clips first:
 
@@ -60,18 +60,20 @@ root. Move one instance and verify the original pose stays put.
 
 ### `SkeletonUtils.retargetClip` (`three@0.187.0` exact contract)
 
-- **Critical `target` requirement:** `target` **must** be a `THREE.SkinnedMesh` (has `.skeleton`),
-  **never** a bare `THREE.Group`. `retargetClip` emits `.bones[<targetBoneName>].position/quaternion`.
-- **Critical `AnimationMixer` binding:** bind `new THREE.AnimationMixer(targetSkinnedMesh)` (or pass
-  `targetSkinnedMesh` as `optionalRoot` to `mixer.clipAction(clip, targetSkinnedMesh)`), otherwise
-  `PropertyBinding` fails with `Can not bind to bones as node does not have a skeleton`. Multi-mesh
-  characters sharing the same `Bone` instances deform automatically from one mixer on the primary mesh.
+- [`retargetClip`](https://threejs.org/docs/pages/module-SkeletonUtils.html) needs a target
+  `Object3D` with a compatible `.skeleton`. A `SkinnedMesh` supplies it. A group with that
+  property and the intended bones can work too. A plain group containing a skinned child
+  lacks the property on the group itself.
+- The emitted `.bones[name]` tracks resolve on the mixer root or the optional root passed to
+  `mixer.clipAction(clip, target)`. Verify a known pose on the actual bound bones. In r187
+  supply the target-to-source mapping even for identical names (e.g. `names: { hip: 'hip' }`).
+  A track can exist while sampling an unchanged bone. Check a non-rest frame.
 
 | Option (`RetargetOptions`) | Default             | Exact behavior in `three@0.187.0`                                                      |
 | -------------------------- | ------------------- | -------------------------------------------------------------------------------------- |
 | `names` / `getBoneName`    | `{}` / `undef`      | Maps **`target` bone name → `source` bone name** (`getBoneName` overrides `names`)     |
 | `hip` / `hipInfluence`     | `'hip'` / `(1,1,1)` | **Source** hip bone name; `Vector3(0, 1, 0)` strips XZ drift for capsule walkers       |
-| `scale` / `hipPosition`    | `1` / `undef`       | Hip translation scale: set `targetHipY / sourceHipY` (rest pose) to prevent foot skate |
+| `scale` / `hipPosition`    | `1` / `undef`       | Try a rest hip-height ratio in matching frames. Measure residual planted-foot drift    |
 | `preserveBonePositions`    | `true`              | Keeps target rig's bone lengths for every bone except `hip`                            |
 | `preserveBoneMatrix`       | `true`              | Resets target world matrix during retargeting, then restores it                        |
 | `localOffsets`             | `undefined`         | `Record<targetBone, Matrix4>` — rest-pose rotation delta (e.g. Mixamo T-pose → A-pose) |
@@ -193,7 +195,7 @@ distribution to the rig. Evaluate the base pose before applying the gaze.
 `AnimationMixer` caches `PropertyBinding` graphs keyed by both `root` and `clip`:
 
 1. `mixer.stopAllAction()` → `for (const c of clips) mixer.uncacheClip(c)` → `mixer.uncacheRoot(mixer.getRoot())`.
-2. Call `skinnedMesh.skeleton.dispose()` on every `SkinnedMesh` (frees `boneTexture` /
+2. Dispose each owned skeleton once after its last user (frees `boneTexture` /
    `previousBoneTexture` `DataTexture`s under WebGL2 and under WebGPU rigs exceeding the UBO bone
    limit `bones * 64 > getUniformBufferLimit()`, ~256 bones WebGL2 / ~1024 WebGPU; standard UBO-backed
    WebGPU rigs upload `boneMatrices` via UBOs, so don't expect bone entries in `renderer.info.memory.textures`).

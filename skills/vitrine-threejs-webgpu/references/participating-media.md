@@ -154,7 +154,7 @@ and calibrate tolerances against the actual viewing conditions.
 
 ## Source notes
 
-Cloud Lab, revision `ca81df11147c`, illustrates the following choices.
+[Cloud Lab, revision `ca81df11147c`](https://github.com/lovisdotio/cloud-lab/tree/ca81df11147cdfc32b9a65cac83fc8c7dc6e5ba3), illustrates the following choices.
 
 - `engine/forms.mjs` lines 13–60 and `engine/trace.glsl` lines 36–73 separate a seeded
   scaffold from drift, lift, rotation and erosion.

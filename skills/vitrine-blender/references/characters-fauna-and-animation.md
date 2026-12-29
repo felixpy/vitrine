@@ -125,7 +125,7 @@ Box projection works for tileable stone and timber; hero characters, fauna and b
 continuous islands with seams tucked out of camera sight.
 
 - Mark seams (`edge.seam = True`) along sharp edges (`calc_face_angle > 50°`), clothing seams,
-  inner limbs, belly centerlines and undersides — never across a forehead or snout.
+  inner limbs, belly centerlines and undersides. Check seams across expressive features in motion.
 - Unwrap with `bpy.ops.uv.unwrap(method='ANGLE_BASED', margin=0.008)` for organic forms (lowest
   angular stretch) or `method='CONFORMAL'` for hard-surface plates. Use `bpy.ops.uv.smart_project`
   (`angle_limit=math.radians(66)`, `island_margin=0.02`) for quick mechanical shells.
@@ -159,13 +159,12 @@ to curvature and the actual bend. Add corrective shapes, muscle response or a di
 deformation model if weight edits no longer preserve volume. Check the decoded runtime
 animation as well as the source rig.
 
-- **Layered fur, hair and feather cards**: build on top of a watertight base skin mesh using 3 card
-  tiers — dense broad undercoat cards hiding the base mesh, mid directional tuft cards following
-  muscle flow, and sparse tapered silhouette cards along spines, ears, tails and wings. Root every
-  strand at `V = 0`, bend cards along 3–5 segments so they never vanish edge-on, and follow the
-  edge-dilation (`-exact`) and mip-coverage rules in `references/organic-and-botanicals.md`.
-- **Custom normal transfer from a smooth proxy hull**: individual fur/feather cards flash harsh
-  facets under directional light unless their normals inherit the smooth macro volume of the body.
+- **Layered fur, hair and feather cards** — Try a dense undercoat, directional tufts following
+  muscle flow and a few tapered silhouette cards. For a root at `V = 0`, check the tip after
+  loading. Inspect edge-on views, [edge dilation and mip coverage](organic-and-botanicals.md#3-alpha-cutout-atlases)
+  under motion.
+- **Custom normal transfer** — If cards flash harsh facets, compare normals transferred from
+  a smooth proxy with the original response under a moving key.
 
 ```python
 cards_obj.data.shade_smooth()

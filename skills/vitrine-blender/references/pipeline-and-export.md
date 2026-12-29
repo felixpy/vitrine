@@ -1,8 +1,8 @@
 # Blender 5.x Pipeline & Export Boilerplate
 
-Copy-ready helpers for deterministic headless `build.py` scripts: CLI parsing, axis conjugation,
-4-view EEVEE pre-flight renders, mesh integrity checks, tileable `box_uv`, linear `float_color` BVH
-AO/cavity baking, PNM/Sobel texture writing, and Draco/Meshopt GLB export.
+Examples for headless `build.py` scripts. Choose the checks, bake and export options that
+match the asset and decoder. A neutral preview can isolate construction errors. Confirm
+the final appearance under the intended lighting.
 
 ## 1. CLI Bootstrap & Determinism
 
@@ -17,7 +17,7 @@ argv = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
 ap = argparse.ArgumentParser()
 ap.add_argument('--out', required=True)
 ap.add_argument('--seed', type=int, default=7)
-ap.add_argument('--codec', default='draco', choices=('draco', 'meshopt'))
+ap.add_argument('--codec', default='raw', choices=('raw', 'draco', 'meshopt'))
 ap.add_argument('--renders', default=None)
 args = ap.parse_args(argv)
 
@@ -115,12 +115,14 @@ def box_uv(bm, repeats_per_m=0.5):  # tileable secondary materials only
 
 ## 5. Linear Vertex AO (`float_color`) & Texture Writers
 
-Use **`float_color`** (byte color attributes export as sRGB and collapse midtones) and assign as
-the sole active/render color set after `bm.to_mesh(mesh)`:
+This example uses `float_color` for bake precision and selects AO as the active color
+for export. Byte storage alone does not establish the exported transfer function. Try a
+known linear ramp including 0.5, read the normalized `COLOR_0` values after decoding and
+check the error where the material uses them. Test any additional color sets separately.
 
 ```python
 def bake_ao_cavity(bm, bvh=None, rays=32, max_dist=0.6, bias=0.004, floor=0.3, cavity=0.24):
-    bm.normal_update(); bvh = bvh or BVHTree.FromBMesh(bm)
+    bm.verts.index_update(); bm.normal_update(); bvh = bvh or BVHTree.FromBMesh(bm)
     golden = math.pi * (3.0 - math.sqrt(5.0))
     dirs = [
         (math.cos(i * golden) * math.sqrt(max(0.0, 1.0 - z * z)),
@@ -180,10 +182,13 @@ contact, visibility or wear stays behind, find which derived asset still uses th
 inputs. Regenerate the affected set together. Stable identifiers or input fingerprints
 help when independent builds can serve incompatible versions.
 
-## 6. `.blend` Save & Single-Codec GLB Export
+## 6. `.blend` Save & GLB Export
+
+This example leaves texture delivery to the runtime. Include images and tangents as needed
+for a self-contained material. Check the emitted file and decode it in the target loader.
 
 ```python
-def save_and_export(script_file, out_glb, codec='draco', skinned=False):
+def save_and_export(script_file, out_glb, codec='raw', skinned=False):
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(script_file).resolve().with_name('scene.blend')))
     props = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()
     kw = dict(
@@ -200,7 +205,12 @@ def save_and_export(script_file, out_glb, codec='draco', skinned=False):
             export_draco_normal_quantization=10, export_draco_texcoord_quantization=10,
             export_draco_color_quantization=8,
         )
-    elif 'export_meshopt_compression_enable' in props:
+    elif codec == 'meshopt':
+        if 'export_meshopt_compression_enable' not in props:
+            raise RuntimeError('Selected exporter lacks Meshopt support')
         kw.update(export_meshopt_compression_enable=True)
-    bpy.ops.export_scene.gltf(**kw)
+    elif codec != 'raw':
+        raise ValueError(codec)
+    if 'FINISHED' not in bpy.ops.export_scene.gltf(**kw):
+        raise RuntimeError('GLB export cancelled')
 ```

@@ -228,6 +228,13 @@ export async function beginTake(s, calls, observe, warmup, otherCalls = []) {
   return results;
 }
 
+export function rendererWebGPU(renderer) {
+  if (renderer?.backend?.isWebGPUBackend === true) return true;
+  if (renderer?.backend?.isWebGLBackend === true || renderer?.isWebGLRenderer === true)
+    return false;
+  return null;
+}
+
 export async function sampleTake(s, steps, dt, observe, start = 0, changes = []) {
   const schedule = new Map(changes);
   const applied = [];
@@ -248,7 +255,7 @@ export async function sampleTake(s, steps, dt, observe, start = 0, changes = [])
   return {
     ...(applied.length ? { applied } : {}),
     drawingBuffer: canvas ? [canvas.width, canvas.height] : null,
-    webgpu: r?.backend ? Boolean(r.backend.isWebGPUBackend) : null,
+    webgpu: rendererWebGPU(r),
     exposure: r?.toneMappingExposure ?? null,
     readings: Object.fromEntries(readings),
   };
@@ -273,7 +280,9 @@ export async function captureComparison({
   const stage = 'window[' + JSON.stringify(stageKey) + ']';
   const onStage = (fn, ...args) => {
     const data = JSON.stringify(JSON.stringify(args));
-    return cdp.evalJs(`(${fn})(${stage}, ...JSON.parse(${data}))`);
+    return cdp.evalJs(
+      `((rendererWebGPU) => (${fn})(${stage}, ...JSON.parse(${data})))(${rendererWebGPU})`,
+    );
   };
   const samples = plan.frames.map((frame) => ({
     frame,

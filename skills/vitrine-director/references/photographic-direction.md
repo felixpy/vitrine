@@ -97,6 +97,24 @@ midway should give the intended next observation. Replaying the start on every c
 an ongoing event feel like a button. Independent studies, explicit replays and editorial
 time jumps can have a different relationship to time.
 
+### Test what the shot explains
+
+When a hidden process matters, separate the change someone can see from the explanation
+they might give it. A widening patch of light could mean a shutter opened, the source
+moved or the receiver tilted. A more detailed patch can still fit all three accounts.
+
+Try a short, silent version with simple surfaces. Identify a visible feature that would
+behave differently under the most plausible alternative. For a moving shutter, frame its
+edge against a fixed jamb and keep the patch in view through the change. If the action is
+hidden, try a reflected view, a reverse movement or a second angle at the same instant.
+Keep a recognizable landmark across views so the viewer can connect cause and effect.
+
+Review at delivery size before committing to fine material work. Can a fresh viewer
+predict what will happen when the motion reverses? Ask what led to that prediction.
+If only the effect reads, revise the staging or narrow what the shot claims to explain.
+An optional inspection view can test the mechanism. Review the final cut using only
+the views its audience will see.
+
 ## Distinguish plausible causes
 
 Pick an inexpensive observation that would give different answers for competing causes.

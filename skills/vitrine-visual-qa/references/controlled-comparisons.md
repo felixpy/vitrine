@@ -159,5 +159,5 @@ A successful exit describes the capture and requested technical probes. There is
 
 ## Source notes
 
-Cloud Lab, revision `ca81df11147c`, `tests/stability.mjs` lines 1–26, follows a small
+[Cloud Lab, revision `ca81df11147c`](https://github.com/lovisdotio/cloud-lab/tree/ca81df11147cdfc32b9a65cac83fc8c7dc6e5ba3), `tests/stability.mjs` lines 1–26, follows a small
 moving feature with per-frame crop coordinates and a brightness trace in encoded values.

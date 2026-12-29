@@ -1,7 +1,8 @@
 # Organic Assets and Botanicals
 
-Purpose: build believable trees, foliage, grass, aquatic plants, rocks and moss procedurally in
-Blender `bmesh` + NumPy, light enough for the web and free of the classic cutout artifacts.
+These Blender `bmesh` and NumPy examples target real-time plants and rocks. Fit the
+branching, scale and placement to the species and site. Choose geometry, cards or
+another representation by silhouette, shadow, motion and cost at the actual screen size.
 
 ## Contents
 
@@ -29,7 +30,7 @@ Blender `bmesh` + NumPy, light enough for the web and free of the classic cutout
 | Hierarchy depth   | 3 orders of geometry; 4th+ order as foliage cards                            | geometry where silhouette needs it, cards for mass |
 
 `add_tapered_tube(bm, pts, r0, r1, sides)` builds a minimal-twist parallel-transport tube along a
-polyline (matching the non-linear taper and integrity rules in `vitrine-blender/SKILL.md` §4):
+polyline with a varying radius.
 
 ```python
 GOLDEN = math.radians(137.5)
@@ -97,19 +98,18 @@ physical. Map V by trunk length and U around circumference so texel density matc
 | Distant canopy                         | > 15 m           | crown proxy mesh with noise normals, or impostor | < 500 tris per tree              |
 | Needles on a hero branch               | < 0.5 m          | geometry tufts                                   | expensive, isolate to one branch |
 
-Bend every card: subdivide along its length (3–6 segments) and curve it 10–25°. Flat quads go
-paper-thin edge-on and flash when the camera orbits past 90°.
+If a flat card disappears edge-on during an orbit, try a bend (3–6 segments, 10–25°)
+or a different representation. Check the shadow from the light's viewpoint too.
 
 ## 3. Alpha-cutout atlases
 
-Authoring rules:
+Example atlas for a straight-alpha pipeline
 
-- RGBA WebP (`cwebp -q 88 -alpha_q 100 -exact`) or KTX2 UASTC. 512 px per sprite is enough for
-  mid-ground; reserve 1024 for hero sprites.
+- Compare RGBA WebP (`cwebp -q 88 -alpha_q 100 -exact`) or KTX2 UASTC at the measured
+  sprite footprint. Inspect thin stems after minification.
 - Stem/base at **V = 0** (bottom row of the image file). Wind weight, tip color ramps and
   "root at origin" placement all assume it. Build NumPy arrays bottom-up and write `arr[::-1]`.
-- Keep ≥ 8 px transparent padding per 512 px around each sprite (≥ 1 px per mip level kept),
-  or mip levels bleed neighbours into each other.
+- Pad for the coarsest sampled mip. An 8 px margin is just one texel at mip three.
 - Draw with analytic coverage (signed distance to a tapered segment, soft edge ~30 % of the
   radius) so the alpha edge is anti-aliased before compression.
 
@@ -130,16 +130,14 @@ def dilate_rgb(rgb, alpha, iterations=16, cutoff=0.02):   # float 0..1 inputs; r
     return rgb
 ```
 
-Then encode with `-exact`; without it the encoder zeroes RGB under alpha 0 and undoes dilation.
-If the runtime uses premultiplied alpha, premultiply after dilation, never before.
+Check that the codec and decoder preserve hidden RGB. For premultiplied filtering,
+weight the colors by alpha before averaging and match the blend convention.
 
-Alpha test vs alpha-to-coverage:
-
-| Mode                   | Look                                  | Cost / requirement             | Use for                      |
-| ---------------------- | ------------------------------------- | ------------------------------ | ---------------------------- |
-| Alpha test, cutoff 0.5 | crisp, aliased, sorting-free          | cheapest; writes depth         | default for all foliage      |
-| Alpha to coverage      | soft anti-aliased edges, sorting-free | needs MSAA (4×)                | hero foliage when MSAA is on |
-| Alpha blend            | smooth                                | sorting errors, no depth write | never for dense foliage      |
+| Mode              | Fit                                         | Inspect                                             |
+| ----------------- | ------------------------------------------- | --------------------------------------------------- |
+| Alpha test        | Binary coverage with depth writes           | Lost leaves, cutoff and shimmer in motion           |
+| Alpha to coverage | Fractional coverage on multisampled targets | Sample count and shadow pass                        |
+| Alpha blend       | Translucent layers                          | Ordering, depth writes and overdraw in dense stands |
 
 Averaging alpha into smaller mips can make a thin feature fall below the cutoff. Measure
 covered area after sampling and testing in the actual pass. In a hard test,
@@ -182,10 +180,9 @@ can connect it to a shadow.
 | Blades per clump   | 15–40       | 8–25                | 20–60         |
 | Lean from vertical | 0–15°       | 10–40°              | 20–60°        |
 
-Vary each clump on at least three independent axes: height (±30 %), hue/value (±8 % value,
-±10° hue toward straw), lean direction/amount, plus random yaw. One-axis variation reads as a
-carpet. Fade tips to dry straw over the top 30–50 %. Thin density near paths, rocks and trunk
-bases (trampling, shade), and densify along edges of water and walls.
+For a wild meadow, vary height, color and lean with moisture, prevailing wind and wear.
+Try dry tips on exposed stems and compare density along paths and shaded edges. A clipped
+lawn or a graphic field may depend on the very repetition a meadow should avoid.
 
 ## 6. Aquatic ribbons
 
@@ -218,12 +215,13 @@ def boulder(bm_out, rng, size=(1.2, 0.8, 0.9), cuts=4):
     # ... then integrity check, bake AO, join into bm_out
 ```
 
-- Sink every rock 10–30 % of its height into the ground; flatten the hidden bottom to save tris.
-- Size distribution: few large, many small (power law, roughly N(size) ∝ size^-2). Group in
-  3s and 5s with one dominant stone; smaller ones tuck against it on the uphill side.
+- For embedded boulders, derive depth from the surrounding sediment and exposed mass.
+  On a hard ledge, check the load-bearing contacts from a low angle.
+- Compare the distribution of sizes, clusters and empty spaces to the process that
+  placed them. A sorted riverbed differs from a fresh fracture.
 - Ridged noise for granite/sandstone edges, smooth fBm for river-worn cobbles (rounded, low
   displacement, more polished: roughness 0.35–0.5 when wet).
-- Allow-list rocks for embedded penetration in the grounding check.
+- Limit grounding exceptions to intentionally embedded pieces.
 
 ## 8. Moss and lichen placement
 

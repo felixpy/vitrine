@@ -29,8 +29,8 @@ do not transfer automatically to a higher resolution, HDR or a different capture
 ```
 
 From numbered files instead of a pipe: `-framerate 60 -i frames/%05d.png` (same output args).
-`-framerate` on the input produces CFR; never use `-r` on the output to "fix" a variable-rate
-capture — it duplicates or drops frames.
+`-framerate` sets the input cadence for the image sequence. Output `-r` can duplicate or
+drop frames during conversion. Check the motion if a rate conversion is intentional.
 
 | Flag                           | Why                                                                              |
 | ------------------------------ | -------------------------------------------------------------------------------- |
@@ -69,8 +69,8 @@ different transfer function. Apply any required conversion before labeling the r
 
 ## 3. Rate Control, GOP & Faststart
 
-- One-pass CRF + VBV (`maxrate`/`bufsize`) is right for showcase masters; use two-pass ABR only
-  when an exact file size is required (`-b:v 12M -pass 1 -f null /dev/null`, then `-pass 2`).
+- Try CRF with VBV (`maxrate`/`bufsize`) for a quality target with a peak rate bound.
+  For a size budget consider two-pass ABR. Include audio and container overhead in the final count.
 - Select the rate and buffer for the actual delivery limits. Compare a busy moving
   interval and a quiet gradient after the destination's transcode when available.
 - Optional closed-GOP loop tuning: `-x264-params keyint=120:min-keyint=120:scenecut=0` starts every
@@ -89,7 +89,7 @@ ffmpeg -y -i master-1080p60.mp4 -i soundtrack.wav \
 ```
 
 - `-c:v copy` keeps the video stream bit-exact.
-- `48 kHz` is the video standard (`44.1 kHz` sources get resampled by platforms).
+- This profile delivers `48 kHz`. Check for unwanted resampling in the playback path.
 - `-shortest` can cut the last frames or a sound decay. Use it only when the shorter
   stream defines the desired end. Verify the final picture and sound together.
 - Loudness target: `-af loudnorm=I=-14:TP=-1.5:LRA=11` for social/music masters; ambient beds sit
@@ -178,15 +178,15 @@ ffprobe -v error -select_streams v:0 -show_entries \
 | `color_space` / `primaries` / `transfer` | `bt709` / `bt709` / `bt709`               |
 | audio `codec_name` / `sample_rate`       | `aac` / `48000`                           |
 
-The bundled audit checks the example profile, including the position of `moov` before
-`mdat`. Matching rate fields can conceal uneven presentation intervals. For a cadence
-problem inspect successive presentation timestamps and the motion between decoded frames.
+The default audit checks stream metadata and the position of `moov` before `mdat`.
+Matching rate fields can hide uneven presentation intervals. Use the
+[frames profile](capture-profile.md#deterministic-capture-and-example-deliverables)
+for a constant cadence, then check motion across consecutive decoded frames.
 Duplicate pictures can have perfectly regular timestamps.
 
 ### Opt-in determinism debug (`framemd5`)
 
-Do **not** double-render every export by default. Run `framemd5` only when you suspect
-non-determinism (drifting cues, inconsistent takes, unseeded RNG, or a wall-clock leak):
+When investigating drifting cues or inconsistent takes, compare frame hashes.
 
 ```bash
 ffmpeg -v error -i take-a.mp4 -map 0:v -f framemd5 a.md5

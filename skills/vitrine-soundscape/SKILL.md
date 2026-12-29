@@ -5,20 +5,21 @@ description: 'Design and debug spatial Web Audio for browser 3D. Use for respons
 
 # Sound grounded in the scene
 
-Follow a sound from excitation through a vibrating body and its surroundings to a listener.
-Compare a recording at a similar distance and orientation. A small resonant detail can give
-a mechanism weight. A quiet background can make the contact easier to hear.
+Decide what the listener should infer and whose perspective they hear. A grounded effect
+can follow a strike through the vibrating body and the room. Compare with a recording at
+a similar distance and orientation. For expressive sound, check that the intended cue
+survives the mix, including a deliberate silence or a shift away from the camera.
 
 ## Motion and contact
 
-- Use actual motion after collision, constraint solving and animation. For rolling or walking,
+- For movement cues use actual motion after collision handling, constraints and animation. For gait,
   accumulate travel relative to the support during contact. A blocked command can still run
   a motor while producing no new footfalls. A conveyor can move the listener without a step.
   If a rig supplies precise contacts, check them against the visible foot and surface.
 - Distinguish impact, loaded sliding and release. A resolved impulse can drive an onset.
   Slip speed and load can drive friction continuously. The resonating body can keep ringing
-  after release. Give particles, audio and camera feedback access to the same event ID, time,
-  position, material and strength. Choose the perceptible layers for this subject.
+  after release. If the same strike drives multiple effects, preserve its timing, position
+  and strength across them. A shared contact event is one way to do this.
 - Correlate continuous motion at relevant scales. For wind, separate the broad pressure bed
   from local excitations at edges and openings. Condition both on the same airflow, with
   appropriate delays and bandwidth. Listen for a loop period and unrelated modulation.
@@ -44,7 +45,8 @@ in flight see [arrival timing](references/web-audio-profile.md#listen-across-a-c
 
 ## Playback and delivery
 
-Choose recording, physical synthesis, procedural layers or a hybrid by the audible result.
+Compare recording, synthesis or other candidates at matched perceived loudness. Listen
+through a change in motion, perspective or overlap that could expose the difference.
 Match the project's sound preference and controls. Browser activation and audio state are
 distinct. Request resume in an eligible gesture where necessary. Confirm actual playback,
 respect mute before unlock, and avoid duplicate starts after interruption. Route sources
@@ -63,5 +65,4 @@ teardown and release the context only if owned.
 - [Web Audio profile](references/web-audio-profile.md) gives an example bus, envelopes,
   trim, spatial settings and verification commands. Adapt to the installed tools and
   target playback conditions.
-- For an audio-driven visual use `vitrine-threejs-webgpu`. For synchronized delivery
-  use `vitrine-visual-qa`.
+- For related visual work, `vitrine-threejs-webgpu` and `vitrine-visual-qa` are optional.

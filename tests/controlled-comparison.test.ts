@@ -302,6 +302,19 @@ describe('controlled frame comparisons', () => {
     expect(await run('repeat')).toEqual(a);
   });
 
+  it.each([
+    [{ backend: {} }, null],
+    [{ backend: { isWebGLBackend: true } }, false],
+    [{ isWebGLRenderer: true }, false],
+    [undefined, null],
+  ] as const)(
+    'identifies WebGL only when the renderer reports it (%j)',
+    async (renderer, expected) => {
+      const sample = await sampleTake({ getRenderer: () => renderer }, 0, 0, []);
+      expect(sample.webgpu).toBe(expected);
+    },
+  );
+
   it('awaits reset, actions, frame zero, warm-up, incremental steps and observation in order', async () => {
     const stage = testStage();
     expect(await beginTake(stage, pair.b, ['getPose'], 1)).toEqual([true]);

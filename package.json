@@ -13,7 +13,7 @@
   },
   "description": "Vitrine — Real-time interactive 3D WebGPU works, worlds, and shader studies rendered live in the browser.",
   "engines": {
-    "node": ">=22"
+    "node": "^22.22.1 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
     "prepare": "husky",

@@ -58,7 +58,7 @@ Browse online at [felixpy.com/vitrine/skills](https://felixpy.com/vitrine/skills
 
 ## Run locally
 
-Use Node.js 22+ and `pnpm`.
+Use `pnpm` and the Node.js version in [`.nvmrc`](.nvmrc) to match CI.
 
 ```sh
 pnpm install

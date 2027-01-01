@@ -58,7 +58,7 @@ npx skills add felixpy/vitrine
 
 ## 本地运行
 
-需 Node.js 22+ 与 `pnpm`。
+使用 `pnpm`，并按 [`.nvmrc`](.nvmrc) 选择与 CI 一致的 Node.js 版本。
 
 ```sh
 pnpm install

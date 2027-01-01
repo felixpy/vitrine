@@ -45,7 +45,7 @@
   },
   "dependencies": {
     "@pixi/3d": "^0.1.0",
-    "@pixi/react": "^8.0.5",
+    "@pixi/react": "^9.0.0",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@ui-sdk/core": "0.1.0-beta.24",
